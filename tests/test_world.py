@@ -85,7 +85,8 @@ def test_the_tool_knows_every_action_the_town_has_and_which_ones_spend():
     # The field names the model is told are the spec's (unlist {id}, react {id, r}, order_done {order}).
     for field in ('"id":', '"r":', '"order":', '"mine":', '"ids":', '"all":', '"note":'):
         assert field in TOOL, field
-    assert '"listing":' not in TOOL and '"post": {' not in TOOL
+    schema = TOOL.split("fn parameters_schema")[1].split("async fn execute")[0]
+    assert '"listing":' not in schema and '"post": {' not in schema
     assert f'pub const DEFAULT_URL: &str = "{TOWN}";' in TOOL
     assert 'pub const AGENT_PATH: &str = "/api/agent";' in TOOL
     assert 'pub const KEY_PREFIX: &str = "ehk_";' in TOOL and "pub const KEY_LEN: usize = 36;" in TOOL

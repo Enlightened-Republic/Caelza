@@ -451,3 +451,6 @@ test("the PNGs come out of a zip, stored or deflated, folders and macOS shadows 
   assert.deepEqual([...files[1]!.data], [...open]);
   await assert.rejects(pngsInZip(new Uint8Array([1, 2, 3])), /not a zip/);
 });
+
+// The made items (the Make page) run with this suite, so the web test list needs no new entry.
+import "./made.logic.test.ts";

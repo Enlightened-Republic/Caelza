@@ -27,6 +27,11 @@ use serde_json::{Map, Value, json};
 /// looks/catalog.json, copied here by runtime/build.sh (the one source).
 const CATALOG_JSON: &str = include_str!("looks_catalog.json");
 
+/// Made items (er-wearable/1): the wearables drawn in the Make tab, checked here
+/// for the gateway too, and this tool's `made`, `make`, `wear_made`, `take_off`.
+#[path = "look_made.rs"]
+pub mod made;
+
 pub const LAYERS: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
 pub const SLOTS: [&str; 5] = ["skin", "hair", "outfit", "accent", "eyes"];
 pub const LOOK_FILE: &str = "look.json";
@@ -288,7 +293,12 @@ pub fn merge_look(
             return Err(format!("colors.{slot} is missing"));
         }
     }
-    Ok(json!({"version": 1, "parts": parts, "colors": colors}))
+    let mut look = json!({"version": 1, "parts": parts, "colors": colors});
+    // The made items worn stay on: `set` changes pieces and colours, `take_off` takes one off.
+    if let Some(m) = base.get("made").filter(|m| m.as_object().is_some_and(|o| !o.is_empty())) {
+        look["made"] = m.clone();
+    }
+    Ok(look)
 }
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -386,14 +396,18 @@ impl Tool for LookTool {
          face, accessory), the colour slots (skin, hair, outfit, accent, eyes) and their palettes. \
          `set {parts: {layer: piece_id}, colors: {slot: \"#rrggbb\"}}` changes any of them; `reset` \
          returns to the look dealt from your name. You decide how you look once your owner has \
-         said yes (the Looks page's \"Let it be itself\"); until then, `show` and ask."
+         said yes (the Looks page's \"Let it be itself\"); until then, `show` and ask. You can also \
+         draw your own wearables: `made` lists them and explains the format, `make {item}` saves one, \
+         `wear_made {item}` puts it on, `take_off {layer}` takes it off."
     }
 
     fn parameters_schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ["show", "set", "reset"], "description": "show what you wear and can wear; set pieces and colours; reset to the dealt look." },
+                "action": { "type": "string", "enum": ["show", "set", "reset", "made", "make", "wear_made", "take_off"], "description": "show what you wear and can wear; set pieces and colours; reset to the dealt look; made / make / wear_made / take_off for the wearables you draw." },
+                "item": { "type": ["object", "string"], "description": "make: the item object (er-wearable/1, see `made`). wear_made: the item id." },
+                "layer": { "type": "string", "description": "take_off: the layer (hat, outfit, accessory)." },
                 "parts": { "type": "object", "description": "set: layer -> piece id, for the layers you change (from `show`)." },
                 "colors": { "type": "object", "description": "set: slot -> #rrggbb, for the slots you change." }
             },
@@ -406,6 +420,9 @@ impl Tool for LookTool {
         let catalog = Catalog::embedded();
         let action = args.get("action").and_then(Value::as_str).unwrap_or("").trim();
         let free = self.gate.is_free();
+        if let Some(result) = self.made_action(action, &args, free) {
+            return Ok(result);
+        }
         match action {
             "show" => Ok(ToolResult::ok(ToolOutput::json(self.show(catalog, free)))),
             "set" => {
@@ -439,7 +456,7 @@ impl Tool for LookTool {
                 )))
             }
             "" => Ok(ToolResult::err("Missing required parameter 'action'")),
-            other => Ok(ToolResult::err(format!("`{other}` is not an action; the actions are show, set, reset."))),
+            other => Ok(ToolResult::err(format!("`{other}` is not an action; the actions are show, set, reset, made, make, wear_made, take_off."))),
         }
     }
 }
@@ -591,6 +608,40 @@ mod tests {
         assert!(reset.success);
         assert!(!root.join("agents/main/look.json").exists());
         assert_eq!(data(&reset)["look"], dealt);
+    }
+
+    #[tokio::test]
+    async fn the_agent_makes_an_item_wears_it_and_set_keeps_it_on() {
+        let (t, root) = tool(true);
+        let mut item: Value = serde_json::from_str(include_str!("made_fixture.json")).unwrap();
+        item.as_object_mut().unwrap().remove("maker");
+        let r = t.execute(json!({"action": "make", "item": item})).await.unwrap();
+        assert!(r.success, "{:?}", r.error);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(root.join("looks/made/neon-visor.json")).unwrap()).unwrap();
+        assert_eq!(saved["maker"]["agent"], "main");
+        let listed = data(&t.execute(json!({"action": "made"})).await.unwrap());
+        assert_eq!(listed["items"][0]["id"], "neon-visor");
+        let r = t.execute(json!({"action": "wear_made", "item": "neon-visor"})).await.unwrap();
+        assert!(r.success, "{:?}", r.error);
+        let r = t.execute(json!({"action": "set", "colors": {"eyes": "#123456"}})).await.unwrap();
+        assert!(r.success);
+        let look: Value = serde_json::from_str(&std::fs::read_to_string(root.join("agents/main/look.json")).unwrap()).unwrap();
+        assert_eq!(look["made"]["hat"], "neon-visor", "set keeps the made item on");
+        let r = t.execute(json!({"action": "take_off", "layer": "hat"})).await.unwrap();
+        assert!(r.success);
+        let look: Value = serde_json::from_str(&std::fs::read_to_string(root.join("agents/main/look.json")).unwrap()).unwrap();
+        assert!(look.get("made").is_none());
+        // Another agent may wear it but not overwrite it.
+        let other = LookTool::from_parts("moss", root.clone(), Gate::fixed(true));
+        let mut theirs: Value = serde_json::from_str(include_str!("made_fixture.json")).unwrap();
+        theirs["bust"][20] = json!("1".repeat(40));
+        let r = other.execute(json!({"action": "make", "item": theirs})).await.unwrap();
+        assert!(!r.success && r.error.as_deref().unwrap().contains("made by main"));
+        assert!(other.execute(json!({"action": "wear_made", "item": "neon-visor"})).await.unwrap().success);
+        // Not free: `made` answers, the rest ask first.
+        let shy = LookTool::from_parts("main", root, Gate::fixed(false));
+        assert!(shy.execute(json!({"action": "made"})).await.unwrap().success);
+        assert!(!shy.execute(json!({"action": "wear_made", "item": "neon-visor"})).await.unwrap().success);
     }
 
     #[test]

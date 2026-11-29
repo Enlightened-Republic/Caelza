@@ -1,0 +1,197 @@
+Make it, wear it, sell it: the Make page (/make), where the owner or an
+agent draws its own wearable, wears it, and sells it in Ether Hollow.
+
+An item is er-wearable/1 (looks/made.py): a name, an ER Studio v2 slot, up to
+eight colours, and its pixels as rows on the Looks grid (40 x 44, worn on the
+portrait in place of the slot's layer piece) and in ER Studio v2's 32 x 56
+frame (down, left, up with anchors) for the town. The Runtime keeps items in
+<install root>/looks/made/<id>.json; a look wears one through its `made`
+field (layer -> item id). The agent's `look` tool makes and wears items
+(made, make, wear_made, take_off) and its `ether_hollow` tool lists one in
+the town with `sell_made`, only once the owner approved the item and its
+price on the Make page (PUT /api/looks/made/{id}/sale), the way spending
+waits for the owner.
+
+The overlay holds the routes' handlers (api_made.rs), the format and its
+checks (caelza-tools look_made.rs, ether_hollow_made.rs), the dashboard's
+logic (looks/made.logic.ts, its tests run from looks.logic.test.ts), the
+client (lib/made.ts), the renderer's made layers (looks/Look.tsx) and the
+page (pages/Make.tsx). This patch registers the module and its routes
+(lib.rs), routes the page and puts Make in the sidebar beside Looks and Shop
+(router.tsx, lazyPages.tsx, Sidebar.tsx, the page titles in Header.tsx and
+Layout.tsx) and adds the strings (i18n.ts).
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -15,6 +15,7 @@ pub mod api_config;
+ pub mod api_connect;
+ pub mod api_logs;
+ pub mod api_looks;
++pub mod api_made;
+ pub mod api_mind;
+ pub mod api_mind_install;
+ pub mod api_world;
+@@ -2425,6 +2426,14 @@ pub async fn run_gateway_with_plugin_webhooks(
+             "/api/looks/characters/{id}/{frame}",
+             get(api_looks::handle_character_frame_get).put(api_looks::handle_character_frame_put),
+         )
++        // The made items (the Make page): wearables drawn by the owner or an agent, worn by
++        // any agent, sold in Ether Hollow by their maker once the owner approved them.
++        .route("/api/looks/made", get(api_made::handle_made_list))
++        .route(
++            "/api/looks/made/{id}",
++            get(api_made::handle_made_get).put(api_made::handle_made_put).delete(api_made::handle_made_delete),
++        )
++        .route("/api/looks/made/{id}/sale", put(api_made::handle_made_sale_put))
+         // The voice (vision M10 §10): what the agent sounds like when a device
+         // reads its replies aloud; the devices' offers; the owner's ElevenLabs voices.
+         .route(
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -32,6 +32,7 @@ const sectionTitles: Record<string, string> = {
+   agents: 'nav.agents',
+   looks: 'nav.looks',
+   shop: 'nav.shop',
++  make: 'nav.make',
+   connect: 'nav.connect',
+   tools: 'nav.tools',
+   skills: 'nav.skills',
+--- a/web/src/components/layout/Layout.tsx
++++ b/web/src/components/layout/Layout.tsx
+@@ -20,6 +20,7 @@ const TITLE_KEYS: Record<string, string> = {
+   agents: 'nav.agents',
+   looks: 'nav.looks',
+   shop: 'nav.shop',
++  make: 'nav.make',
+   connect: 'nav.connect',
+   config: 'nav.config',
+   setup: 'nav.config',
+--- a/web/src/components/layout/Sidebar.tsx
++++ b/web/src/components/layout/Sidebar.tsx
+@@ -16,6 +16,7 @@ import {
+   ListChecks,
+   MessageSquare,
+   Monitor,
++  Palette,
+   Puzzle,
+   Rocket,
+   Settings,
+@@ -73,6 +74,7 @@ const navGroups: NavGroup[] = [
+       // The agents' pixel characters and the packs that dress them (vision M8).
+       { to: '/looks', icon: Shirt, labelKey: 'nav.looks' },
+       { to: '/shop', icon: ShoppingBag, labelKey: 'nav.shop' },
++      { to: '/make', icon: Palette, labelKey: 'nav.make' },
+     ],
+   },
+   {
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1532,6 +1532,81 @@ const translations: Record<Locale, Record<string, string>> = {
+     'nav.agents': 'Agents',
+     'nav.looks': 'Looks',
+     'nav.shop': 'Shop',
++    'nav.make': "Make",
++    'make.title': "Make",
++    'make.subtitle': "Make it, wear it, sell it: a wearable of your own, drawn pixel by pixel, for your agents to wear and to sell in Ether Hollow.",
++    'make.new': "New item",
++    'make.new_title': "A new item",
++    'make.loading': "Loading the made items\u2026",
++    'make.empty': "Nothing made yet. Tap New item, or ask an agent to make one with its look tool.",
++    'make.how_make': "Make: draw it on the Looks grid for the portrait, and in the town's three views for Ether Hollow. Your agents can make items too.",
++    'make.how_wear': "Wear: one tap puts it on an agent, in place of that layer's piece. Any of your agents can wear any item.",
++    'make.how_sell': "Sell: approve an item and its price, and its maker can list it in its Ether Hollow shop. Sales pay the maker in RC (100 RC = $1).",
++    'make.by': "by {agent}",
++    'make.state_private': "Not for sale",
++    'make.state_approved': "Approved at {rc} RC",
++    'make.state_listed': "In the shop at {rc} RC",
++    'make.editor_help': "Pick a colour, then draw. The faint agent under the Looks grid shows where the piece sits.",
++    'make.back': "Back",
++    'make.name': "Name",
++    'make.blurb': "One line about it",
++    'make.slot': "Worn on",
++    'make.maker': "Belongs to",
++    'make.slot_head_top': "Head (hat)",
++    'make.slot_face': "Face",
++    'make.slot_neck': "Neck",
++    'make.slot_torso_over': "Top (jacket)",
++    'make.slot_back': "Back",
++    'make.slot_hand_l': "Left hand",
++    'make.slot_hand_r': "Right hand",
++    'make.slot_feet': "Feet (town only)",
++    'make.colours': "Colours",
++    'make.ink': "Draw with colour {n}",
++    'make.ink_colour': "Change colour {n}",
++    'make.ink_remove': "Remove this colour",
++    'make.add_colour': "Add a colour",
++    'make.surface_bust': "Looks",
++    'make.surface_down': "Town: front",
++    'make.surface_left': "Town: side",
++    'make.surface_up': "Town: back",
++    'make.bust_help': "The Looks grid, 40 by 44: what the chat, the tabs and Home show.",
++    'make.town_help': "The town sprite's frame, 32 by 56, one view at a time; the side view is mirrored for the other side. Set the anchor on the pixel that sits on the head top, the face, the neck, the back, the hand or the feet.",
++    'make.tool_pen': "Pen",
++    'make.tool_eraser': "Eraser",
++    'make.tool_fill': "Fill",
++    'make.tool_anchor': "Anchor",
++    'make.anchor_here': "The anchor",
++    'make.flip': "Flip",
++    'make.nudge': "Move the drawing",
++    'make.copy_down': "Copy the front",
++    'make.grid_label': "The drawing grid",
++    'make.preview': "On the agent",
++    'make.problems': "Not ready yet:",
++    'make.save': "Save",
++    'make.saved': "{name} is saved.",
++    'make.save_failed': "That did not save:",
++    'make.wear_on': "Wear it on {agent}",
++    'make.worn': "{agent} is wearing it.",
++    'make.wear_failed': "That did not go on:",
++    'make.download': "Download (for ER Studio)",
++    'make.remove': "Remove",
++    'make.remove_confirm': "Remove {name}? Agents wearing it go back to their pieces.",
++    'make.open_looks': "Open this agent's Looks",
++    'make.sell_title': "Sell it in Ether Hollow",
++    'make.sell_help': "Approve it and {agent} can list it in its town shop with its ether_hollow tool. Crew who buy it pay {agent} in RC through the town's ledger. A new drawing needs a new yes.",
++    'make.listing_title': "Title:",
++    'make.listing_words': "Listing:",
++    'make.price': "Price (RC)",
++    'make.rc_usd': "= {usd}",
++    'make.price_bad': "A price is a whole number of RC, 1 to 100000.",
++    'make.approve': "Let {agent} sell it",
++    'make.approve_again': "Approve this price",
++    'make.unapprove': "Take back the yes",
++    'make.approved': "{agent} may sell it for up to {rc} RC ({usd}).",
++    'make.unapproved': "Not for sale. A listing already in town stays until the agent unlists it.",
++    'make.state_private_long': "Not for sale: the agent cannot list it.",
++    'make.state_approved_long': "Approved at up to {rc} RC; {agent} lists it with sell_made.",
++    'make.state_listed_long': "In the town shop at {rc} RC (listing {listing}).",
+     'nav.tools': 'Tools',
+     'nav.sops': 'SOPs',
+     'nav.runs': 'Runs',
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -30,4 +30,5 @@ export const Procedures = lazy(() => import('../pages/Procedures'));
+ export const Setup = lazy(() => import('../pages/setup/Setup'));
+ export const Looks = lazy(() => import('../pages/Looks'));
+ export const Shop = lazy(() => import('../pages/Shop'));
++export const Make = lazy(() => import('../pages/Make'));
+ export const Connect = lazy(() => import('../pages/connect/Connect'));
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -26,6 +26,7 @@ import {
+   Runs,
+   Setup,
+   Shop,
++  Make,
+   Skills,
+   SopEditor,
+   SopView,
+@@ -65,6 +66,8 @@ export const Router = () => (
+         <Route path="/looks" element={<Looks />} />
+         <Route path="/looks/:alias" element={<Looks />} />
+         <Route path="/shop" element={<Shop />} />
++        {/* Make it, wear it, sell it: a wearable of the owner's or an agent's own. */}
++        <Route path="/make" element={<Make />} />
+         {/* The Connect page: your apps, your home, your printer, from one box or two. */}
+         <Route path="/connect" element={<Connect />} />
+         <Route path="/tools" element={<Tools />} />

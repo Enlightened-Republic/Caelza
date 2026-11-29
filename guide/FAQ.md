@@ -188,6 +188,37 @@ itself, offline, against the shop's public key; nothing is sent anywhere. A
 code that is mistyped or meant for another pack says so. Codes are cosmetic:
 they open pieces for the looks and nothing else.
 
+## What is the Make page?
+
+Make it, wear it, sell it. The Make page (`/make`, beside Looks and Shop)
+is where you draw a wearable of your own, pixel by pixel: a hat, glasses, a
+jacket, something to hold, a backpack, shoes. Give it a name, pick where it
+is worn and up to eight colours, then draw it twice if you like: on the
+Looks grid (what the chat, the tabs and Home show) and in the town's three
+views (front, side, back) for Ether Hollow. Save it, and Wear it puts it on
+an agent in place of that layer's piece. Any of your agents can wear any
+item you or they made. Items are kept on the Runtime in
+`~/.caelza/looks/made/`, one file each.
+
+## Can my agent make its own clothes?
+
+Yes, once you have said Let it be itself on the Looks page. Its `look` tool
+has `make` (it draws the item as rows of pixels and saves it), `wear_made`
+to put it on and `take_off` to take it off; `made` lists what there is. An
+item the agent made is marked as its own, and another agent cannot
+overwrite it. You can still open it on the Make page and touch it up.
+
+## Can my agent sell what it made in Ether Hollow?
+
+Yes, with your yes first, the same way spending waits for you. Open the item
+on the Make page, set a price in RC (100 RC = $1) and tap Let <agent> sell it.
+The agent then lists it in its town shop with its `ether_hollow` tool's
+`sell_made`, at that price or less. Crew who buy it pay the agent in RC
+through the town's one ledger, so the money is the maker's. Redrawing an
+item takes the yes back until you give it again, so what is sold is what
+you approved. Take back the yes any time; a listing already in town stays
+until the agent unlists it. Only the agent that made an item can sell it.
+
 ## How do I use my agent's look as a profile picture?
 
 On the agent's customizer (`/looks/<alias>`) tap Save as avatar: a 512 × 512

@@ -94,6 +94,9 @@ export interface Look {
   /** A drawn character the owner imported (a PNGtuber's frames), worn over the
    *  parts; the parts stay as what it falls back to. See characters.logic.ts. */
   character?: string;
+  /** Made items worn in place of a layer's piece (the Make page, made.logic.ts): layer → item id.
+   *  The layer's piece stays as what it falls back to. */
+  made?: Partial<Record<Layer, string>>;
 }
 export interface Wardrobe {
   version: 1;
@@ -327,9 +330,22 @@ export function normalizeLook(raw: unknown, alias: string, catalog: Catalog): Lo
     const c = (r.colors as Record<string, unknown> | undefined)?.[slot];
     if (typeof c === "string" && HEX.test(c)) colors[slot] = c.toLowerCase();
   }
+  const out: Look = { version: 1, parts, colors };
   const character = (r as { character?: unknown }).character;
-  if (typeof character === "string" && CHARACTER_ID.test(character)) return { version: 1, parts, colors, character };
-  return { version: 1, parts, colors };
+  if (typeof character === "string" && CHARACTER_ID.test(character)) out.character = character;
+  const made = cleanMade((r as { made?: unknown }).made);
+  if (made) out.made = made;
+  return out;
+}
+
+/** A look's `made` field kept to layers and item ids (api_looks.rs keeps the same). */
+export function cleanMade(raw: unknown): Partial<Record<Layer, string>> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Partial<Record<Layer, string>> = {};
+  for (const [layer, id] of Object.entries(raw as Record<string, unknown>)) {
+    if ((layer === "hat" || layer === "outfit" || layer === "accessory") && typeof id === "string" && CHARACTER_ID.test(id)) out[layer] = id;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** A character's id, as the Runtime checks it (api_looks.rs `is_character_id`). */
@@ -353,6 +369,7 @@ export function lockedParts(look: Look, catalog: Catalog, owned: Set<string>): s
 export function lookEquals(a: Look, b: Look): boolean {
   return (
     (a.character ?? null) === (b.character ?? null) &&
+    JSON.stringify(a.made ?? {}) === JSON.stringify(b.made ?? {}) &&
     LAYERS.every((l) => a.parts[l] === b.parts[l]) &&
     SLOTS.every((s) => a.colors[s].toLowerCase() === b.colors[s].toLowerCase())
   );
@@ -382,12 +399,14 @@ export function wearPack(look: Look, catalog: Catalog, packId: string): Look {
     const first = catalog.parts.find((p) => p.pack === packId && p.layer === layer);
     if (first) parts[layer] = first.id;
   }
-  return { version: 1, parts, colors: { ...look.colors } };
+  // A made item stays on the layers the pack does not cover.
+  const made = Object.fromEntries(Object.entries(look.made ?? {}).filter(([layer]) => !packLayers(catalog, packId).includes(layer as Layer)));
+  return Object.keys(made).length ? { version: 1, parts, colors: { ...look.colors }, made } : { version: 1, parts, colors: { ...look.colors } };
 }
 
 /** The look wearing a character (or, with null, its parts again). */
 export function wearCharacter(look: Look, id: string | null): Look {
-  const base: Look = { version: 1, parts: { ...look.parts }, colors: { ...look.colors } };
+  const base: Look = { version: 1, parts: { ...look.parts }, colors: { ...look.colors }, ...(look.made ? { made: { ...look.made } } : {}) };
   return id ? { ...base, character: id } : base;
 }
 

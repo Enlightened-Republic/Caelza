@@ -101,6 +101,7 @@ pub(crate) fn alias_ok(alias: &str) -> bool {
         && alias.len() <= 64
         && alias != "wardrobe"
         && alias != CHARACTERS_DIR
+        && alias != caelza_tools::look::made::MADE_DIR
         && alias
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -217,6 +218,10 @@ pub(crate) fn validate_look(value: &Value) -> Result<Value, String> {
         None | Some(Value::Null) => {}
         Some(Value::String(id)) if is_character_id(id) => clean["character"] = Value::String(id.clone()),
         Some(other) => return Err(format!("character: {other} is not a character id")),
+    }
+    // Made items worn in place of a layer's piece (the Make tab, api_made.rs); the parts stay as the fallback.
+    if let Some(made) = caelza_tools::look::made::clean_look_made(obj.get("made"))? {
+        clean["made"] = made;
     }
     Ok(clean)
 }

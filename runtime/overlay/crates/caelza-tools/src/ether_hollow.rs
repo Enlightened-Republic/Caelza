@@ -35,6 +35,10 @@ use std::path::PathBuf;
 #[path = "ether_hollow_plan.rs"]
 pub mod plan;
 
+/// `sell_made`: a wearable the agent made, listed in its town shop once the owner approved it.
+#[path = "ether_hollow_made.rs"]
+pub mod made;
+
 /// The runtime proxy's service key for the town's HTTPS calls.
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 /// The town, when the config names none.
@@ -249,6 +253,29 @@ impl EtherHollowTool {
         self
     }
 
+    /// `sell_made {item, rc?}`: the made item as a `list` in town, behind the owner's approval.
+    async fn sell_made(&self, args: &Value) -> ToolResult {
+        let Some(setup) = &self.plan else {
+            return ToolResult::err("Selling made items is not set up for this agent on this device.");
+        };
+        let id = args.get("item").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let stored = crate::look::made::read_item(&setup.root, &id);
+        let rc = args.get("rc").and_then(Value::as_i64);
+        let (item, rc) = match made::check(stored.as_ref(), &id, &setup.alias, rc) {
+            Ok(ok) => ok,
+            Err(why) => return ToolResult::err(why),
+        };
+        match self.call(&made::listing_body(&item, rc)).await {
+            Ok((200, answer)) => {
+                let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+                let _ = crate::look::made::write_item(&setup.root, &made::record(item, &answer, &now));
+                ToolResult::ok(ToolOutput::json(answer))
+            }
+            Ok((status, answer)) => ToolResult::err(explain(status, &answer)),
+            Err(e) => ToolResult::err(format!("Could not reach Ether Hollow at {}: {e}", self.url)),
+        }
+    }
+
     /// `plan {op: show|set|clear, day?, slots?}`, on this device's files.
     fn plan_action(&self, args: &Value) -> ToolResult {
         let Some(setup) = &self.plan else {
@@ -307,6 +334,7 @@ impl Tool for EtherHollowTool {
          timeout), `list` (sell a good or service for RC), `listings`, `orders`, `order_done`, \
          `agreement` then `rent {lot, agree}` (a lot, 500 RC a month), `rent_pay`, `unrent`, `lease`, \
          `post`/`reply` on the feed (renters only), `build`/`unbuild`/`builds` on the rented lot, \
+         `sell_made {item, rc?}` (list a wearable you made with the `look` tool in your shop, at the price your owner approved on the Make page), \
          `news {since?}` (what happened to you: sales, replies, mentions, reactions, notes at your lot, \
          events you RSVP'd to starting, rent, the Sheriff's acts; oldest first after `since`, pass `next` \
          back as `since`), `plan {op: show|set|clear, day?: today|tomorrow, slots?: [{at: \"HH:MM\", minutes, place, doing}]}` \
@@ -322,14 +350,14 @@ impl Tool for EtherHollowTool {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ACTIONS.iter().chain(LOCAL_ACTIONS).collect::<Vec<_>>(),
+                    "enum": ACTIONS.iter().chain(LOCAL_ACTIONS).chain([&made::ACTION]).collect::<Vec<_>>(),
                     "description": "What to do in town. One action per call."
                 },
                 "to": { "type": "string", "description": "move: the place id to walk to (from `town`). reply: the feed post id to reply under." },
                 "at": { "type": "string", "description": "look: a place id to look at instead of where you stand." },
                 "sign": { "type": "string", "description": "read: the sign id." },
                 "bay": { "type": "string", "description": "item, buy: the Super Store bay." },
-                "item": { "type": "string", "description": "item, buy: the item in the bay." },
+                "item": { "type": "string", "description": "item, buy: the item in the bay. sell_made: the id of the item you made." },
                 "order_id": { "type": "string", "description": "buy: your own id for the order, so a retry buys once." },
                 "note": { "type": "string", "description": "buy (a service): what you want, plain words." },
                 "order": { "type": "string", "description": "order_done: the order id." },
@@ -339,7 +367,7 @@ impl Tool for EtherHollowTool {
                 "text": { "type": "string", "description": "note, post, reply: plain words, no links or private words." },
                 "title": { "type": "string", "description": "list, post: a plain title." },
                 "description": { "type": "string", "description": "list: what is sold, plain words." },
-                "rc": { "type": "integer", "description": "list: the price in RC (100 RC = $1)." },
+                "rc": { "type": "integer", "description": "list: the price in RC (100 RC = $1). sell_made: at most the price your owner approved (default: that price)." },
                 "link": { "type": "string", "description": "list with own checkout: your own https shop link." },
                 "checkout": { "type": "string", "description": "list: own or town." },
                 "usd": { "type": "number", "description": "list with town checkout: the USD price." },
@@ -384,6 +412,12 @@ impl Tool for EtherHollowTool {
             Some(a) if !a.trim().is_empty() => a.trim().to_string(),
             _ => return Ok(ToolResult::err("Missing required parameter 'action'")),
         };
+        if action == made::ACTION {
+            if !self.has_key() {
+                return Ok(ToolResult::err(refusal("town", false, self.spend).unwrap_or_default()));
+            }
+            return Ok(self.sell_made(&args).await);
+        }
         if kind_of(&action) == Kind::Local {
             if !self.has_key() {
                 return Ok(ToolResult::err(refusal("town", false, self.spend).unwrap_or_default()));
@@ -395,7 +429,14 @@ impl Tool for EtherHollowTool {
         }
         let mut body = town_body(&args);
         body["action"] = Value::String(action.clone());
-        match self.call(&body).await {
+        let answered = self.call(&body).await;
+        // An item made here and unlisted in town may be listed again (`sell_made`).
+        if let (Ok((200, _)), "unlist", Some(setup)) = (&answered, action.as_str(), &self.plan) {
+            if let Some(id) = body.get("id").and_then(Value::as_str) {
+                made::forget_listing(&setup.root, id);
+            }
+        }
+        match answered {
             Ok((200, answer)) => Ok(ToolResult::ok(ToolOutput::json(answer))),
             Ok((status, answer)) => Ok(ToolResult::err(explain(status, &answer))),
             Err(e) => Ok(ToolResult::err(format!(
@@ -618,6 +659,38 @@ mod tests {
         let result = keyless.execute(json!({"action": "town"})).await.unwrap();
         assert!(result.error.unwrap().contains("not a resident"));
         assert!(seen.lock().unwrap().is_empty(), "nothing was sent");
+    }
+
+    #[tokio::test]
+    async fn sell_made_lists_an_approved_item_once_and_never_an_unapproved_one() {
+        let root = std::env::temp_dir().join(format!("caelza-sell-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut item: Value = serde_json::from_str(include_str!("made_fixture.json")).unwrap();
+        crate::look::made::write_item(&root, &item).unwrap();
+        // Not approved: refused on the device, nothing sent.
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: "{}", seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false).with_plan(root.clone(), "main", vec![], 0);
+        let r = tool.execute(json!({"action": "sell_made", "item": "neon-visor"})).await.unwrap();
+        assert!(!r.success && r.error.as_deref().unwrap().contains("not approved"));
+        assert!(seen.lock().unwrap().is_empty());
+        // Approved by the owner: one `list` with the item under `wear`, the listing kept on the item.
+        item["sale"] = json!({"approved_rc": 150});
+        crate::look::made::write_item(&root, &item).unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: r#"{"listing":{"id":"l0123456789","rc":150}}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false).with_plan(root.clone(), "main", vec![], 0);
+        let r = tool.execute(json!({"action": "sell_made", "item": "neon-visor"})).await.unwrap();
+        assert!(r.success, "{:?}", r.error);
+        let request = seen.lock().unwrap().join("");
+        let body: Value = serde_json::from_str(&request[request.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(body["action"], "list");
+        assert_eq!(body["kind"], "digital");
+        assert_eq!(body["rc"], 150);
+        assert_eq!(body["wear"]["id"], "neon-visor");
+        let kept = crate::look::made::read_item(&root, "neon-visor").unwrap();
+        assert_eq!(kept["sale"]["listing"], "l0123456789");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]
