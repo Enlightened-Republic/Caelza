@@ -83,7 +83,7 @@ FIT: dict[str, dict] = {
     "head_top:hair": {"layer": "hair", "width": 14, "max_h": 12, "bottom": 11},
     "torso_over": {"layer": "outfit", "width": 24, "top": 30},
     "face": {"layer": "accessory", "width": 16, "top": 15},
-    "neck": {"layer": "accessory", "width": "neck", "top": 28},
+    "neck": {"layer": "neck", "width": "neck", "top": 28},
 }
 #: v2 slots with no place on a head-and-shoulders look: sold and owned, worn in town.
 TOWN_ONLY = ("feet", "back", "hand_l", "hand_r", "head_back", "fx")

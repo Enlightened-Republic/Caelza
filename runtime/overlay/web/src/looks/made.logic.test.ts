@@ -61,6 +61,7 @@ test("bad items say what is wrong, like made.py", () => {
 test("every slot is worn on a Looks layer except the feet", () => {
   assert.equal(SLOT_LAYER.head_top, "hat");
   assert.equal(SLOT_LAYER.torso_over, "outfit");
+  assert.equal(SLOT_LAYER.neck, "neck", "a made choker or scarf goes on the neck, so shades stay on");
   assert.equal(SLOT_LAYER.feet, null);
   const shoes = withSlot(fixture(), "feet");
   assert.equal(shoes.bust, null);

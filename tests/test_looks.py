@@ -34,6 +34,8 @@ PATCH_UNLOCK = (REPO_ROOT / "runtime" / "patches" / "0014-unlock-codes.patch").r
 PATCH_CHARACTERS = (REPO_ROOT / "runtime" / "patches" / "0031-looks-packs-and-characters.patch").read_text(encoding="utf-8")
 # The Ether Hollow clothing store's strings (tests/test_looks_store.py pins the rest of it).
 PATCH_STORE = (REPO_ROOT / "runtime" / "patches" / "0036-looks-store-rc.patch").read_text(encoding="utf-8")
+# The neck layer's tab name (tests/test_looks_neck.py pins the rest of it).
+PATCH_NECK = (REPO_ROOT / "runtime" / "patches" / "0040-looks-neck.patch").read_text(encoding="utf-8")
 BUILD_SH = (REPO_ROOT / "runtime" / "build.sh").read_text()
 MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())
 
@@ -124,7 +126,7 @@ def test_the_gateway_keeps_the_look_and_the_wardrobe_on_the_runtime():
     for handler in ("handle_look_get", "handle_look_put", "handle_look_delete", "handle_wardrobe_get", "handle_wardrobe_put"):
         assert f"pub async fn {handler}(" in API_RS, handler
         assert f"api_looks::{handler}" in PATCH, handler
-    assert f'LAYERS: [&str; 7] = {json.dumps(lib.LAYER_ORDER)}' in API_RS
+    assert f'LAYERS: [&str; {len(lib.LAYER_ORDER)}] = {json.dumps(lib.LAYER_ORDER)}' in API_RS
     assert f'SLOTS: [&str; 5] = {json.dumps(list(lib.SLOTS))}' in API_RS
     assert 'alias != "wardrobe"' in API_RS, "the wardrobe route never collides with an agent"
     assert "require_auth(&state, &headers)" in API_RS
@@ -158,7 +160,7 @@ def test_patch_touches_only_the_files_it_claims():
 def test_every_string_the_pages_use_is_in_the_patch():
     used = set(re.findall(r'"((?:looks|shop)\.[a-z_]+)"', LOOKS_PAGE + SHOP_PAGE))
     used |= {f"looks.layer_{layer}" for layer in lib.LAYER_ORDER} | {f"looks.slot_{slot}" for slot in lib.SLOTS}
-    added = set(re.findall(r"^\+    '((?:looks|shop)\.[a-z_]+)': ", PATCH + PATCH_UNLOCK + PATCH_CHARACTERS + PATCH_STORE, re.M))
+    added = set(re.findall(r"^\+    '((?:looks|shop)\.[a-z_]+)': ", PATCH + PATCH_UNLOCK + PATCH_CHARACTERS + PATCH_STORE + PATCH_NECK, re.M))
     removed = set(re.findall(r"^-    '((?:looks|shop)\.[a-z_]+)': ", PATCH_UNLOCK, re.M))
     assert used and used <= added - removed, sorted(used - (added - removed))
     assert "+    'nav.looks': 'Looks'," in PATCH and "+    'nav.shop': 'Shop'," in PATCH

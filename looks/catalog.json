@@ -1,7 +1,7 @@
 {
   "_": "The pack catalog behind the Looks and the Shop (vision M8). A look is one part per layer (looks/parts.py draws them; scripts/looks.py export writes the PNGs the dashboard composes) and one colour per slot. Packs are what the Shop sells: `free` packs join the wardrobe with one tap, a priced pack takes an unlock code (`unlock: \"code\"`) signed by the owner's key and checked by the gateway against `unlock.public_key` (scripts/unlock_codes.py mints them); `soon` packs are announced and empty. Add a pack by drawing its parts in parts.py, listing them here, running `python3 scripts/looks.py export`, and `check` keeps everything in step.",
   "version": 1,
-  "updated": "2026-11-02",
+  "updated": "2026-11-29",
   "canvas": {
     "width": 40,
     "height": 44
@@ -12,6 +12,7 @@
     "outfit",
     "hair",
     "hat",
+    "neck",
     "face",
     "accessory"
   ],
@@ -708,6 +709,13 @@
       "slots": []
     },
     {
+      "id": "neck.none",
+      "layer": "neck",
+      "name": "None",
+      "pack": "starter",
+      "slots": []
+    },
+    {
       "id": "accessory.glasses",
       "layer": "accessory",
       "name": "Glasses",
@@ -816,8 +824,8 @@
       "slots": []
     },
     {
-      "id": "accessory.eh_spiked_choker",
-      "layer": "accessory",
+      "id": "neck.eh_spiked_choker",
+      "layer": "neck",
       "name": "Spiked Choker",
       "pack": "eh_spiked_choker",
       "slots": []
@@ -837,8 +845,8 @@
       "slots": []
     },
     {
-      "id": "accessory.eh_cable_scarf",
-      "layer": "accessory",
+      "id": "neck.eh_cable_scarf",
+      "layer": "neck",
       "name": "Cable Knit Scarf",
       "pack": "eh_cable_scarf",
       "slots": []
@@ -858,6 +866,7 @@
       "outfit": "outfit.constellation",
       "hair": "hair.swoop",
       "hat": "hat.none",
+      "neck": "neck.none",
       "face": "face.galaxy",
       "accessory": "accessory.none"
     },

@@ -135,6 +135,8 @@ def test_slots_layers_and_sizes_match_everywhere():
     ts = dict(re.findall(r"^  ([a-z_]+): (?:\"([a-z]+)\"|null),$", LOGIC.split("SLOT_LAYER")[1].split("};")[0], flags=re.M))
     assert {k: (v or None) for k, v in ts.items()} == made.SLOT_LAYER
     assert set(made.SLOT_LAYER.values()) - {None} <= set(parts.LAYER_ORDER)
+    assert made.SLOT_LAYER["neck"] == "neck", "a made choker or scarf is worn on the neck layer"
+    assert made.SLOT_LAYER["face"] == "accessory"
     assert f"BUST: (usize, usize) = {made.BUST}" in RUST and f"TOWN: (usize, usize) = {made.TOWN}" in RUST
     assert f"SLEEVE: (usize, usize) = {made.SLEEVE}" in RUST
     assert f"BUST = {{ width: {made.BUST[0]}, height: {made.BUST[1]} }}" in LOGIC

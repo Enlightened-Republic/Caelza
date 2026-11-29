@@ -30,7 +30,7 @@ export type ItemSlot = "head_top" | "face" | "neck" | "torso_over" | "back" | "h
 export const SLOT_LAYER: Record<ItemSlot, Layer | null> = {
   head_top: "hat",
   face: "accessory",
-  neck: "accessory",
+  neck: "neck",
   torso_over: "outfit",
   back: "accessory",
   hand_l: "accessory",

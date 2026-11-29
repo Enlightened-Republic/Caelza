@@ -204,6 +204,8 @@ export function describeLook(look: Look, catalog: Catalog): string {
   if (face) bits.push(slotUsed(catalog, look, "eyes") ? `${face.toLowerCase()} eyes in ${c("eyes")}` : `a ${face.toLowerCase()} face`);
   const hat = piece(catalog, look, "hat");
   if (hat) bits.push(`a ${hat.toLowerCase()}`);
+  const neck = piece(catalog, look, "neck");
+  if (neck) bits.push(`a ${neck.toLowerCase()}`);
   const accessory = piece(catalog, look, "accessory");
   if (accessory) bits.push(accessory.toLowerCase());
   const backdrop = piece(catalog, look, "backdrop");

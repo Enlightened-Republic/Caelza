@@ -29,6 +29,8 @@ import {
 } from './home.logic.ts';
 // Home's town cards (friends in town, events, the wallet) run with this suite, already in the web test list.
 import './home.town.logic.test.ts';
+// The Town tab's logic (pages/town.logic.ts) runs with Home's.
+import './town.logic.test.ts';
 
 test('a disabled SOP engine is a state, not an error', () => {
   assert.ok(sopEngineOff('API 503: {"error":"SOP subsystem not enabled"}'));

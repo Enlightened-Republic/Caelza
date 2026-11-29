@@ -41,7 +41,7 @@ INKS = "12345678"
 SLOT_LAYER: dict[str, str | None] = {
     "head_top": "hat",
     "face": "accessory",
-    "neck": "accessory",
+    "neck": "neck",
     "torso_over": "outfit",
     "back": "accessory",
     "hand_l": "accessory",

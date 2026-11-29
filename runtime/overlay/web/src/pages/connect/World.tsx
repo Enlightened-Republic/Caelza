@@ -16,6 +16,7 @@ import { ExternalLink, Globe } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useAgentName } from "@/lib/agentName";
 import { townLookChanged } from "@/lib/townLook";
+import { announceTownChanged } from "@/lib/town";
 import WorldLook from "./WorldLook";
 import { getLook, getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -218,6 +219,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       } else {
         setNotice(fill(t("world.registered"), { name: r.name }));
         townLookChanged(picked);   // one look everywhere: its Looks outfit goes to town now
+        announceTownChanged();     // the sidebar's Town tab appears now, not on the next load
       }
       await load();
     } catch (e) {

@@ -1,7 +1,7 @@
 # Looks: every agent's pixel character
 
 Vision M8. An agent is a character, not a bot icon: one piece per layer
-(backdrop, body, outfit, hair, hat, face, accessory) in the owner's colours
+(backdrop, body, outfit, hair, hat, neck, face, accessory) in the owner's colours
 (skin, hair, outfit, accent, eyes), drawn on a 40 × 44 grid. It blinks, and it
 talks in the chat while the agent answers.
 
@@ -28,8 +28,16 @@ sheets, the checks) and in the browser (`looks.logic.ts`), and
 the layer order, the keys.
 
 Draw order: the backdrop; then the silhouette layers (body, outfit, hair,
-hat), which get one outline around their union; then the detail layers (face,
-accessory) on top. Faces have three frames: `closed`, `open`, `blink`.
+hat), which get one outline around their union; then the detail layers (neck,
+face, accessory) on top. Faces have three frames: `closed`, `open`, `blink`.
+
+The neck (a choker, a scarf) has its own layer so it is worn with shades or
+glasses. Every default wears a bare neck (`neck.none`) and is dealt over the
+other seven layers exactly as before the neck existed (`DEALT`). A look saved
+before it keeps working: no neck is a bare one, and an accessory that is now
+a neck piece (`accessory.<x>` gone, `neck.<x>` there) moves onto the neck
+(`upgrade_look` in parts.py, `upgradeParts` in looks.logic.ts, `upgrade_parts`
+in the agent's `look` tool; the gateway takes a look without a neck).
 
 ## Adding a pack
 

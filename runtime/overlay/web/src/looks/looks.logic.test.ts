@@ -46,6 +46,10 @@ import {
   storeRequest,
   type Buyer,
   type Catalog,
+  DEALT,
+  NECK_NONE,
+  STAGES,
+  upgradeParts,
 } from "./looks.logic.ts";
 import {
   CHARACTER_ID as CHARACTER_ID_FILES,
@@ -450,6 +454,57 @@ test("the PNGs come out of a zip, stored or deflated, folders and macOS shadows 
   assert.deepEqual([...files[0]!.data], [...closed], "deflate inflates back");
   assert.deepEqual([...files[1]!.data], [...open]);
   await assert.rejects(pngsInZip(new Uint8Array([1, 2, 3])), /not a zip/);
+});
+
+// ---- the neck: a choker or a scarf worn with shades ----------------------------------
+
+test("the neck is a detail layer between the outfit and the accessory, bare in every default", () => {
+  assert.ok(LAYERS.indexOf("neck") > LAYERS.indexOf("outfit") && LAYERS.indexOf("neck") < LAYERS.indexOf("accessory"));
+  assert.equal(STAGES.neck, "detail", "drawn over the collar and the hair, unoutlined, under the face and the accessory");
+  assert.deepEqual(DEALT, LAYERS.filter((l) => l !== "neck"), "the deal keeps the order it was first made in");
+  for (const alias of ["main", "niba", "atlas", "pixel", "juno"]) {
+    const look = defaultLook(alias, catalog);
+    assert.equal(look.parts.neck, NECK_NONE, alias);
+    const h = fnv1a(alias);
+    DEALT.forEach((layer, i) => {
+      const ids = catalog.parts.filter((p) => p.layer === layer && p.pack === STARTER);
+      assert.equal(look.parts[layer], ids[(h >>> (i * 4)) % ids.length]!.id, `${alias} ${layer}: the same face as before the neck`);
+    });
+  }
+  assert.equal(defaultLook("cael", catalog).parts.neck, NECK_NONE);
+});
+
+test("the choker and the scarf are neck pieces; the shades stay an accessory, so both are worn", () => {
+  const at = (id: string) => catalog.parts.find((p) => p.id === id)?.layer;
+  assert.equal(at("neck.eh_spiked_choker"), "neck");
+  assert.equal(at("neck.eh_cable_scarf"), "neck");
+  assert.equal(at("accessory.eh_wayfarer_shades"), "accessory");
+  assert.equal(at("accessory.eh_spiked_choker"), undefined, "no longer an accessory");
+  const look = defaultLook("main", catalog);
+  const both = { ...look, parts: { ...look.parts, neck: "neck.eh_spiked_choker", accessory: "accessory.eh_wayfarer_shades" } };
+  assert.deepEqual(validateLook(both, catalog), []);
+  assert.equal(partUrl("", "neck.eh_cable_scarf"), "/_app/looks/parts/neck/eh_cable_scarf.png");
+  assert.deepEqual(packLayers(catalog, "eh_cable_scarf"), ["neck"]);
+  assert.equal(wearPack(look, catalog, "eh_cable_scarf").parts.neck, "neck.eh_cable_scarf");
+});
+
+test("a look saved before the neck keeps working: a bare neck, a choker or a scarf moved onto it", () => {
+  const dealt = defaultLook("main", catalog);
+  const { neck: _gone, ...old } = dealt.parts;
+  // No neck at all: a bare one, everything else as saved.
+  const plain = normalizeLook({ version: 1, parts: { ...old, accessory: "accessory.glasses" }, colors: dealt.colors }, "main", catalog);
+  assert.equal(plain.parts.neck, NECK_NONE);
+  assert.equal(plain.parts.accessory, "accessory.glasses");
+  // The choker saved as the accessory: on the neck now, the accessory free for shades.
+  const choker = normalizeLook({ version: 1, parts: { ...old, accessory: "accessory.eh_spiked_choker" }, colors: dealt.colors }, "main", catalog);
+  assert.equal(choker.parts.neck, "neck.eh_spiked_choker");
+  assert.equal(choker.parts.accessory, "accessory.none");
+  assert.deepEqual(validateLook(choker, catalog), []);
+  // A neck already worn is not replaced by a stale accessory id; the stale one falls back to the default.
+  const kept = upgradeParts({ neck: "neck.eh_cable_scarf", accessory: "accessory.eh_spiked_choker" }, catalog);
+  assert.deepEqual(kept, { neck: "neck.eh_cable_scarf", accessory: "accessory.eh_spiked_choker" });
+  const unknown = upgradeParts({ accessory: "accessory.wings" }, catalog);
+  assert.deepEqual(unknown, { accessory: "accessory.wings", neck: NECK_NONE }, "only a piece that exists on the neck moves");
 });
 
 // The made items (the Make page) run with this suite, so the web test list needs no new entry.

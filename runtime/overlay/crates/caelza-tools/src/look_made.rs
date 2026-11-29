@@ -39,7 +39,7 @@ const INKS: &str = "12345678";
 pub const SLOT_LAYER: [(&str, Option<&str>); 8] = [
     ("head_top", Some("hat")),
     ("face", Some("accessory")),
-    ("neck", Some("accessory")),
+    ("neck", Some("neck")),
     ("torso_over", Some("outfit")),
     ("back", Some("accessory")),
     ("hand_l", Some("accessory")),
@@ -336,7 +336,7 @@ pub fn clean_look_made(raw: Option<&Value>) -> Result<Option<Value>, String> {
     let mut out = Map::new();
     for (layer, id) in map {
         if !SLOT_LAYER.iter().any(|(_, l)| *l == Some(layer.as_str())) {
-            return Err(format!("made.{layer}: made items are worn on hat, outfit or accessory"));
+            return Err(format!("made.{layer}: made items are worn on hat, outfit, neck or accessory"));
         }
         let id = id.as_str().filter(|i| is_item_id(i)).ok_or_else(|| format!("made.{layer} is not an item id"))?;
         out.insert(layer.clone(), Value::String(id.to_string()));
@@ -462,7 +462,7 @@ impl super::LookTool {
     fn take_off(&self, args: &Value) -> ToolResult {
         let layer = args.get("layer").and_then(Value::as_str).unwrap_or("").trim().to_string();
         if layer.is_empty() {
-            return ToolResult::err("`take_off` needs `layer` (hat, outfit or accessory)");
+            return ToolResult::err("`take_off` needs `layer` (hat, outfit, neck or accessory)");
         }
         self.change_made(|m| {
             m.remove(&layer);
@@ -490,6 +490,7 @@ mod tests {
     fn the_slots_and_layers_are_v2s_and_the_looks() {
         assert_eq!(layer_of("head_top"), Some(Some("hat")));
         assert_eq!(layer_of("torso_over"), Some(Some("outfit")));
+        assert_eq!(layer_of("neck"), Some(Some("neck")), "a made choker or scarf is worn on the neck, with shades");
         assert_eq!(layer_of("feet"), Some(None));
         assert_eq!(layer_of("fx"), None);
     }

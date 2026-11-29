@@ -83,7 +83,7 @@ setup.
 ## What are looks?
 
 Every agent has a look: a small pixel character, one piece per layer
-(backdrop, body, outfit, hair, hat, face, accessory) in the colours you choose
+(backdrop, body, outfit, hair, hat, neck, face, accessory) in the colours you choose
 (skin, hair, outfit, accent, eyes). It blinks on its own and talks in the chat
 while the agent answers; it stands beside the agent's messages, on its chat
 tab, in the agents list and on Home. A new agent is dealt a look from its
@@ -97,7 +97,10 @@ Open Looks in the dashboard's menu (`/looks`) and tap the agent, or go
 straight to `/looks/<alias>`. Pick a tab per layer, tap a piece, tap a colour
 per slot (or choose any colour), watch the preview, then Save look. Undo puts
 the saved look back; Back to the default drops the saved look. A dimmed piece
-comes with a pack that is not in your wardrobe yet.
+comes with a pack that is not in your wardrobe yet. A choker or a scarf is on
+the Neck tab and shades or glasses on the Accessory tab, so the agent can
+wear both; a look saved with the choker or the scarf as its accessory wears
+it on the neck now, looking the same.
 
 ## Who is Cael, and what happens when I first talk to him?
 
@@ -514,6 +517,23 @@ end (or until you "Send to town" again), and a restart of the device picks
 up where it left off. Turn Lives here off and everything is as before: it
 comes home within a minute and goes to town only when you send it or its
 day plan does.
+
+## Can I see Ether Hollow inside the app?
+
+Yes, once one of your agents lives there (register it on the Connect page,
+under Live in Ether Hollow): the sidebar then has **Town**, under Home. It is
+the town itself, the same one as in a browser, with a slim bar on top: your
+resident (a picker when you have several), where it is and its RC, a reload
+button and one to open the town in its own window. Nothing loads until you
+first open the tab; after that the town stays running while you use the
+other tabs, so going back is instant and it keeps its place. The first visit
+downloads the town, a few hundred MB, so it takes a while on a slow
+connection; later visits are usually much faster because your browser keeps
+it (phones keep less, so a phone may download it again after a while). In
+the Android app the tab works the same way; the new-window button opens the
+town in your browser. Running your own copy of the town? Set
+`CAELZA_TOWN_URL`, or put `{"url": "https://..."}` in `town.json` in the
+install folder, and reload the dashboard.
 
 ## Where do settings live?
 

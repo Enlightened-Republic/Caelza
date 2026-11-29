@@ -312,8 +312,8 @@
       },
       "v2_slot": "neck",
       "art_from": "v2:down",
-      "layer": "accessory",
-      "part": "accessory.eh_spiked_choker",
+      "layer": "neck",
+      "part": "neck.eh_spiked_choker",
       "x": 16,
       "y": 28,
       "palette": [
@@ -537,8 +537,8 @@
       },
       "v2_slot": "neck",
       "art_from": "town:rows",
-      "layer": "accessory",
-      "part": "accessory.eh_cable_scarf",
+      "layer": "neck",
+      "part": "neck.eh_cable_scarf",
       "x": 12,
       "y": 28,
       "palette": [

@@ -1,0 +1,237 @@
+The Town tab: Ether Hollow inside the dashboard, once the owner has a resident.
+
+The gateway gets api_town.rs (overlay) and its route: GET /api/town says
+which town to frame (CAELZA_TOWN_URL, else town.json's url, else the live
+town), its origin and the parameter the town follows a resident by (none
+until the town has one). The origin is remembered when the gateway starts
+and on every read, and security_headers.rs ends the dashboard's CSP with
+frame-src 'self' <that origin>, so the frame loads and nothing else can be
+framed. The sidebar gets Town (map pin) under Home, shown only once a
+resident is registered (lib/town.ts); Layout mounts pages/Town.tsx beside
+the routed page so the frame loads on the first visit and stays alive
+(hidden) on other tabs; the router names /town; the top bar and the
+browser tab title it; the strings get nav.town, the town.* set and Cael's
+words for the screen. town.logic.test.ts runs with home.logic.test.ts.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -31,6 +31,7 @@ pub mod api_skills;
+ pub mod api_sop;
+ pub mod api_sop_author;
+ pub mod api_support;
++pub mod api_town;
+ mod api_sop_webhook;
+ pub mod api_upload;
+ #[cfg(feature = "webauthn")]
+@@ -2187,6 +2188,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+ 
+     // Ether Hollow: the town wakes the agent while `[ether_hollow] wake` is on.
+     api_world::start_waker(state.clone());
++    // The Town tab: the town's origin goes into the dashboard's frame-src (api_town.rs).
++    api_town::remember(&state.config.read().install_root_dir());
+ 
+     // Build router with middleware
+     let inner = Router::new()
+@@ -2464,6 +2467,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+             "/api/support",
+             get(api_support::handle_support_get).post(api_support::handle_support_post),
+         )
++        // The Town tab: which Ether Hollow the dashboard frames (api_town.rs).
++        .route("/api/town", get(api_town::handle_town_get))
+         // The Connect page: the skills the Runtime carries, put on disk for an agent.
+         .route("/api/connect/skills", get(api_connect::handle_skills_get))
+         .route("/api/connect/skills/{name}", post(api_connect::handle_skill_install))
+--- a/crates/caelza-gateway/src/security_headers.rs
++++ b/crates/caelza-gateway/src/security_headers.rs
+@@ -8,9 +8,19 @@ const SECURITY_HEADERS: &[(&str, &str)] = &[
+     ("x-content-type-options", "nosniff"),
+     ("x-frame-options", "DENY"),
+     ("referrer-policy", "no-referrer"),
++    ("cross-origin-opener-policy", "same-origin"),
++    ("cross-origin-resource-policy", "same-origin"),
++    ("x-permitted-cross-domain-policies", "none"),
+     (
+-        "content-security-policy",
+-        "default-src 'self'; \
++        "permissions-policy",
++        "geolocation=(), microphone=(), camera=()",
++    ),
++];
++
++// Caelza: the CSP ends with `frame-src 'self' <the town's origin>` (api_town.rs),
++// so the Town tab can frame Ether Hollow and nothing else.
++const CSP_HEADER: &str = "content-security-policy";
++const CSP_BASE: &str = "default-src 'self'; \
+          script-src 'self' 'unsafe-inline'; \
+          style-src 'self' 'unsafe-inline'; \
+          img-src 'self' data:; \
+@@ -19,16 +29,12 @@ const SECURITY_HEADERS: &[(&str, &str)] = &[
+          object-src 'none'; \
+          frame-ancestors 'none'; \
+          base-uri 'none'; \
+-         form-action 'self'",
+-    ),
+-    ("cross-origin-opener-policy", "same-origin"),
+-    ("cross-origin-resource-policy", "same-origin"),
+-    ("x-permitted-cross-domain-policies", "none"),
+-    (
+-        "permissions-policy",
+-        "geolocation=(), microphone=(), camera=()",
+-    ),
+-];
++         form-action 'self'";
++
++fn dashboard_csp() -> HeaderValue {
++    let csp = format!("{CSP_BASE}; {}", crate::api_town::frame_src_directive());
++    HeaderValue::from_str(&csp).unwrap_or_else(|_| HeaderValue::from_static(CSP_BASE))
++}
+ 
+ const HSTS_HEADER: (&str, &str) = (
+     "strict-transport-security",
+@@ -51,6 +57,10 @@ pub(crate) fn inject(headers: &mut HeaderMap, hsts: bool) {
+     for (name, value) in SECURITY_HEADERS {
+         set_if_absent(headers, name, value);
+     }
++    let csp_name = HeaderName::from_static(CSP_HEADER);
++    if !headers.contains_key(&csp_name) {
++        headers.insert(csp_name, dashboard_csp());
++    }
+     if hsts {
+         set_if_absent(headers, HSTS_HEADER.0, HSTS_HEADER.1);
+     }
+@@ -90,6 +100,8 @@ mod tests {
+         assert!(csp.contains("script-src 'self'"));
+         assert!(csp.contains("connect-src 'self' ws: wss:"));
+         assert!(csp.contains("frame-ancestors 'none'"));
++        // The Town tab: Ether Hollow's origin may be framed, nothing else.
++        assert!(csp.contains("; frame-src 'self' http"));
+     }
+ 
+     #[test]
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -49,6 +49,7 @@ const sectionTitles: Record<string, string> = {
+   canvas: 'nav.canvas',
+   'acp-console': 'nav.acp',
+   quickstart: 'nav.quickstart',
++  town: 'nav.town',
+ };
+ 
+ // Derive the i18n title key from the matched route/section so every page —
+--- a/web/src/components/layout/Layout.tsx
++++ b/web/src/components/layout/Layout.tsx
+@@ -10,6 +10,7 @@ import { t } from '@/lib/i18n';
+ import { useActiveChatAgent } from '@/lib/activeChat';
+ import { chatAgentFor, chatDocumentTitle } from '@/lib/activeChat.logic';
+ import { useAgentName } from '@/lib/agentName';
++import TownKeeper, { isTownPath } from '@/pages/Town';
+ 
+ // First-path-segment → i18n title key, so the browser tab/history/bookmark
+ // reflects the current page instead of a constant "Caelza".
+@@ -37,6 +38,7 @@ const TITLE_KEYS: Record<string, string> = {
+   sops: 'nav.sops',
+   runs: 'nav.runs',
+   plugins: 'nav.plugins',
++  town: 'nav.town',
+ };
+ 
+ export default function Layout() {
+@@ -92,10 +94,13 @@ export default function Layout() {
+             changes within a page (e.g. /config/providers → /config/browser).
+             Keying on the full pathname remounted the entire route tree
+             on every section click and reset scroll/state. */}
+-        <main className="flex-1 overflow-y-auto min-h-0">
++        <main className={`flex-1 min-h-0 ${isTownPath(pathname) ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+           <ErrorBoundary key={pathname.split('/')[1] ?? ''}>
+             <Outlet />
+           </ErrorBoundary>
++          {/* The Town tab: mounted on the first visit to /town, then kept
++              (hidden) across tabs so the town is still there on return. */}
++          <TownKeeper />
+         </main>
+       </div>
+ 
+--- a/web/src/components/layout/Sidebar.tsx
++++ b/web/src/components/layout/Sidebar.tsx
+@@ -30,6 +30,9 @@ import {
+   Wrench,
+ } from 'lucide-react';
+ import { t } from '@/lib/i18n';
++// The Town tab (pages/Town.tsx): shown once the owner has a resident in Ether Hollow.
++import { MapPin } from 'lucide-react';
++import { useTownTabShown } from '@/lib/town';
+ import { useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+ import { getStatus } from '@/lib/api';
+@@ -61,6 +64,8 @@ const navGroups: NavGroup[] = [
+       // Home: status before chat (vision §7). Bodies, the Mind and Procedures
+       // are top-level sections, not settings pages.
+       { to: '/', icon: House, labelKey: 'nav.home' },
++      // Ether Hollow in a frame, kept alive between tabs; hidden until a resident is registered.
++      { to: '/town', icon: MapPin, labelKey: 'nav.town' },
+       { to: '/bodies', icon: TabletSmartphone, labelKey: 'nav.bodies' },
+       { to: '/memory', icon: Brain, labelKey: 'nav.memory' },
+       { to: '/procedures', icon: ClipboardList, labelKey: 'nav.procedures' },
+@@ -352,6 +357,8 @@ interface SidebarProps {
+ export default function Sidebar({ open, onClose }: SidebarProps) {
+   const { pathname } = useLocation();
+   const activePath = findActiveNavPath(pathname, navPaths);
++  const townShown = useTownTabShown();
++  const groups = navGroups.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown) }));
+   const [status, setStatus] = useState<StatusResponse | null>(null);
+   useEffect(() => {
+     getStatus()
+@@ -390,7 +397,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
+       >
+         <RailLogo />
+         <nav className={railNavClassName} aria-label={t('nav.aria.primary')}>
+-          {navGroups.map((group, index) => (
++          {groups.map((group, index) => (
+             <div key={group.headingKey} className="space-y-1" role="group" aria-label={t(group.headingKey)}>
+               {/* Thin divider between clusters (skipped before the first). */}
+               {index > 0 && (
+@@ -425,7 +432,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
+       >
+         <DrawerLogo />
+         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5" aria-label={t('nav.aria.primary')}>
+-          {navGroups.map((group, index) => (
++          {groups.map((group, index) => (
+             <DrawerGroup
+               key={group.headingKey}
+               group={group}
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1793,6 +1793,22 @@ const translations: Record<Locale, Record<string, string>> = {
+     'nav.memory': 'Memory',
+     'nav.bodies': 'Bodies',
+     'nav.home': 'Home',
++    'nav.town': "Town",
++    'town.resident': "Resident",
++    'town.follow': "Follow {name}",
++    'town.following': "Following {name}",
++    'town.reload': "Reload the town",
++    'town.new_window': "Open the town in a new window",
++    'town.frame_title': "Ether Hollow",
++    'town.loading': "Opening Ether Hollow\u2026",
++    'town.loading_body': "The first visit downloads the town, a few hundred MB; after that your browser usually keeps it and it opens much faster. Leaving this tab keeps the town running.",
++    'town.slow': "Taking a while? Open it in a new window",
++    'town.unread': "The town could not be read",
++    'town.none_title': "No resident yet",
++    'town.none_body': "The Town tab shows Ether Hollow once one of your agents lives there. Register it on the Connect page, under Live in Ether Hollow.",
++    'town.none_link': "Go to Connect",
++    'guide.screen_town': "This is Ether Hollow, the town your agent lives in, right inside the app. The bar on top says where your resident is and its RC; walk around, visit the shops, or open the town in its own window.",
++    'guide.next_town': "Plan your resident's day on the Connect page.",
+     'nav.setup': 'Set up',
+     'nav.connect': 'Connect',
+     'guide.ask_placeholder': "Ask Cael about this screen\u2026",
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -78,6 +78,8 @@ export const Router = () => (
+         <Route path="/runs/:sop/:runId" element={<RunDetail />} />
+         <Route path="/integrations" element={<Integrations />} />
+         <Route path="/plugins" element={<Plugins />} />
++        {/* The Town tab: Layout keeps the frame (pages/Town.tsx); the route only names it. */}
++        <Route path="/town" element={null} />
+         <Route path="/memory" element={<Memory />} />
+         <Route path="/bodies" element={<Bodies />} />
+         <Route path="/config" element={<Config />} />

@@ -7,19 +7,27 @@
 // --experimental-strip-types --test looks.logic.test.ts` runs the tests, so
 // this file stays plain TypeScript with no path aliases.
 
-export type Layer = "backdrop" | "body" | "outfit" | "hair" | "hat" | "face" | "accessory";
+export type Layer = "backdrop" | "body" | "outfit" | "hair" | "hat" | "neck" | "face" | "accessory";
 export type Stage = "backdrop" | "silhouette" | "detail";
 export type Slot = "skin" | "hair" | "outfit" | "accent" | "eyes";
 export type Frame = "closed" | "open" | "blink";
 
-/** Draw order; the silhouette layers get one outline around their union. */
-export const LAYERS: readonly Layer[] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
+/** Draw order; the silhouette layers get one outline around their union. The neck (a choker, a
+ *  scarf) is the first detail: over the collar and any hair past the chin, under the face and the
+ *  accessory, so it is worn with shades or glasses. */
+export const LAYERS: readonly Layer[] = ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"];
+/** The layers a default is dealt over, in the order the deal was first made (parts.py `DEALT`): the
+ *  neck came later and is bare in every default, so adding it changed no agent's face. */
+export const DEALT: readonly Layer[] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
+/** What a look saved before the neck layer wears there. */
+export const NECK_NONE = "neck.none";
 export const STAGES: Record<Layer, Stage> = {
   backdrop: "backdrop",
   body: "silhouette",
   outfit: "silhouette",
   hair: "silhouette",
   hat: "silhouette",
+  neck: "detail",
   face: "detail",
   accessory: "detail",
 };
@@ -150,7 +158,7 @@ export function recolorTable(colors: Partial<Record<Slot, string>>): Map<number,
  * the silhouette's 4-neighbours outside it, over the backdrop and under the
  * detail layers, as parts.py outlines the silhouette canvas alone and pastes
  * it), then every key colour swapped for its tone. `sil` marks the pixels of
- * the silhouette stage, `det` those of the detail stage (face, accessory);
+ * the silhouette stage, `det` those of the detail stage (neck, face, accessory);
  * without `det`, any opaque pixel outside the silhouette counts as detail,
  * which is right only when there is no backdrop. `data` is the RGBA of the
  * composed character.
@@ -233,11 +241,13 @@ export function defaultLook(alias: string, catalog: Catalog): Look {
   }
   const starter = partsByLayer(catalog, STARTER);
   const h = fnv1a(alias);
-  const parts = {} as Record<Layer, string>;
-  LAYERS.forEach((layer, i) => {
+  const dealt = {} as Record<Layer, string>;
+  DEALT.forEach((layer, i) => {
     const ids = starter[layer];
-    parts[layer] = ids[(h >>> (i * 4)) % ids.length]!.id;
+    dealt[layer] = ids[(h >>> (i * 4)) % ids.length]!.id;
   });
+  const parts = {} as Record<Layer, string>;
+  for (const layer of LAYERS) parts[layer] = dealt[layer] ?? NECK_NONE;
   const colors = {} as Record<Slot, string>;
   SLOTS.forEach((slot, i) => {
     const palette = catalog.colors[slot];
@@ -315,14 +325,36 @@ export function validateLook(look: unknown, catalog: Catalog): string[] {
   return problems;
 }
 
+/**
+ * A look's parts as saved before the neck layer, made current (parts.py `upgrade_look`, look.rs
+ * `upgrade_parts`, the same rule): no neck is a bare one, and an accessory that is now a neck piece
+ * (`accessory.<x>` gone from the catalog, `neck.<x>` in it: the Ether Hollow choker and scarf) moves
+ * to the neck, so a look that wore one wears it still and can add shades.
+ */
+export function upgradeParts(raw: Record<string, unknown>, catalog: Catalog): Record<string, unknown> {
+  const parts = { ...raw };
+  let neck = typeof parts.neck === "string" ? parts.neck : NECK_NONE;
+  const acc = parts.accessory;
+  if (typeof acc === "string" && acc.startsWith("accessory.") && !partById(catalog, acc)) {
+    const moved = `neck.${acc.slice("accessory.".length)}`;
+    if (partById(catalog, moved) && neck === NECK_NONE) {
+      neck = moved;
+      parts.accessory = "accessory.none";
+    }
+  }
+  parts.neck = neck;
+  return parts;
+}
+
 /** A saved look (or anything that was saved as one) made whole: broken fields fall back to the default. */
 export function normalizeLook(raw: unknown, alias: string, catalog: Catalog): Look {
   const base = defaultLook(alias, catalog);
   if (!raw || typeof raw !== "object") return base;
   const r = raw as Partial<Look>;
+  const saved = r.parts && typeof r.parts === "object" ? upgradeParts(r.parts as Record<string, unknown>, catalog) : undefined;
   const parts = { ...base.parts };
   for (const layer of LAYERS) {
-    const id = (r.parts as Record<string, unknown> | undefined)?.[layer];
+    const id = saved?.[layer];
     if (typeof id === "string" && partById(catalog, id)?.layer === layer) parts[layer] = id;
   }
   const colors = { ...base.colors };

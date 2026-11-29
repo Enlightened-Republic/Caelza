@@ -35,7 +35,8 @@ fixture's town piece, exported with `to_studio`, passes all of your
 
 - Drawing an item (both grids), saving it on the Runtime, wearing it on the
   portrait (it replaces the slot's layer piece: `head_top` -> hat, `torso_over`
-  -> outfit, `face neck back hand_*` -> accessory; feet are town only).
+  -> outfit, `neck` -> neck, `face back hand_*` -> accessory; feet are town
+  only).
 - A v2 accessory read with `from_studio` gets its Looks piece from the Shop's
   converter (`scripts/looks_store.py`, PR #100: the same `fit_for` and `place`
   your catalog items get on the Shop's shelf); feet, back and hands stay

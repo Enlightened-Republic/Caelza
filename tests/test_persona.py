@@ -40,9 +40,9 @@ FAQ_TITLE = "## Can my agent change its own look and personality?"
 def test_the_look_tool_embeds_the_one_catalog_and_knows_the_dashboards_layers_and_slots():
     assert 'include_str!("looks_catalog.json")' in LOOK
     assert 'cp "$ROOT/looks/catalog.json" "$WORK/crates/caelza-tools/src/looks_catalog.json"' in BUILD
-    assert CATALOG["layers"] == ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"]
+    assert CATALOG["layers"] == ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"]
     assert CATALOG["slots"] == ["skin", "hair", "outfit", "accent", "eyes"]
-    assert 'pub const LAYERS: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];' in LOOK
+    assert 'pub const LAYERS: [&str; 8] = ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"];' in LOOK
     assert 'pub const SLOTS: [&str; 5] = ["skin", "hair", "outfit", "accent", "eyes"];' in LOOK
     # The same files the dashboard reads and writes (api_looks.rs).
     assert 'pub const LOOK_FILE: &str = "look.json";' in LOOK and 'pub const WARDROBE_FILE: &str = "wardrobe.json";' in LOOK

@@ -88,6 +88,7 @@ looks_renderer = "runtime/overlay/web/src/looks/Look.tsx"
 looks_pages = ["runtime/overlay/web/src/pages/Looks.tsx", "runtime/overlay/web/src/pages/Shop.tsx"]
 looks_api = "runtime/overlay/crates/caelza-gateway/src/api_looks.rs"
 looks_patch = "runtime/patches/0011-looks-and-shop.patch"
+looks_neck_patch = "runtime/patches/0040-looks-neck.patch"   # the neck layer (a choker, a scarf) between the outfit and the accessory, so shades are worn with one: the Looks tab's name; the layer, the draw order and the old looks' move are overlay + looks/parts.py
 # The look where the owner talks to the agent (M8d): beside each of its bubbles and on its chat tab, held still (the
 # live turn's look talks); on Home as the agents' tiles and beside the conversations that moved. The patch carries
 # the chat and the tab bar; Home.tsx, home.logic.ts and Look.tsx in the overlay carry the rest.
@@ -120,6 +121,9 @@ world_door_patch = "runtime/patches/0019-world-door.patch"                    # 
 world_wake_patch = "runtime/patches/0020-world-wake.patch"                    # [ether_hollow] wake, POST /api/world/wake, the waker started with the gateway, the card's wake strings; the waker is in api_world.rs
 world_rent_patch = "runtime/patches/0021-world-rent.patch"                    # GET /api/world/lots, POST /api/world/{rent,rent/pay,redeem} behind the spending switch, the card's rent strings and the Shop's RC entry; RC codes are the Shop's codes with pack rc<amount>
 world_look_patch = "runtime/patches/0037-one-look.patch"   # one look everywhere: /api/world/looks, /api/world/look{,/share,/sheet} routed (the handlers are in api_world_look.rs), the World card's look strings; the dashboard draws the town's sheet (looks/townSheet.ts) and TownLookSync sends it on register, a Looks save and the agent dressing itself; the town's `appearance` action wears it as the body and the passport photo
+# The Town tab (/town): Ether Hollow framed in the dashboard once a resident is registered, kept alive between tabs; the CSP frames only the town's origin. docs/design/town-tab-speed.md has the load costs and the cache-on-device option.
+town_url = "https://etherhollow.enlightenedrepublic.online/"   # the default; CAELZA_TOWN_URL or town.json's url moves it (https, or http to this machine)
+town_tab_patch = "runtime/patches/0041-town-tab.patch"   # GET /api/town routed (api_town.rs), frame-src 'self' <the town's origin> in the dashboard CSP, Town in the sidebar under Home (shown once a resident is registered), pages/Town.tsx kept mounted by Layout, /town routed and titled, the nav.town and town.* strings
 agent_name_patch = "runtime/patches/0022-agent-name.patch"   # the agent's name (IDENTITY.md): the chat header, the tabs, the strings, the test list
 persona_patch = "runtime/patches/0023-persona.patch"         # [persona] free in the schema; the look and identity tools registered for every agent but Cael, their rows and prompt lines; the Looks page's strings; the test list
 voice_patch = "runtime/patches/0024-voice.patch"             # the voice tool registered beside them; the gateway's /api/voice routes (api_voice.rs is in the overlay); the chat reads replies aloud (AgentContext's reply event, AgentChat's speaker); the voice strings; the test list
