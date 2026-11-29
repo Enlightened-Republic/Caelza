@@ -109,7 +109,7 @@ use super::AppState;
 use super::api::require_auth;
 use super::api_config;
 use super::principal_gate::RequestPrincipal;
-use super::api_looks::{UNLOCK_PUBLIC_KEY, verify_code};
+use super::api_looks::{MAX_STORE_ITEMS, StoreItem, TOWN_UNLOCK, UNLOCK_PUBLIC_KEY, bag_of, record_unlocks, verify_code};
 use axum::{
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
@@ -2378,6 +2378,157 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
             (code, Json(json!({"error": format!("the town answered {status}: {}", town_said(&v)), "town": scrub(v)}))).into_response()
         }
         Err(e) => error_response(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+// --- the Shop's store items, bought with RC (patch 0036) ---------------------------
+// A store item (the Ether Hollow clothing store: Gion's clothes, looks/store/ether-hollow.json)
+// is bought in town through the town's own `buy`, the same action an outside AI uses at a
+// Super Store bay: one debit on the passport, one `spend` ledger line with `maker`, which
+// world/_tools/rc/visitor_rollup.js pays to the maker through rc.js, and the item in the
+// passport bag as `<maker>_<item>`. The bag is what owning means: an item the bag holds is
+// in the wardrobe here, whichever way it was bought.
+
+/// The wardrobe after a store item opened, with what the town said beside it.
+fn store_reply(state: &AppState, item: &StoreItem, unlock: String, mut out: Value) -> Response {
+    let config = state.config.read().clone();
+    match record_unlocks(&config, &[(item.pack.clone(), unlock)]) {
+        Ok(wardrobe) => {
+            out["pack"] = json!(item.pack);
+            out["wardrobe"] = wardrobe;
+            Json(out).into_response()
+        }
+        Err(e) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("the town has it in the passport bag, but the wardrobe could not be saved ({e}); open the Shop again to bring it in"),
+        ),
+    }
+}
+
+/// POST /api/looks/wardrobe/buy?agent=: `{pack, maker, bay, item, confirm_rc, name?}`, the owner's
+/// confirmed tap. Behind the Spending RC switch. Already in the bag: nothing is charged. Else the
+/// town's price (`item`) must be the one the owner confirmed (a changed price is a 409 with the new
+/// one), the resident walks to the bay (`move`; the town sells only there) and buys with an order
+/// id fixed per item (`cz_<pack>`), so a second tap or a retry is never a second charge.
+pub async fn handle_wardrobe_buy(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>, raw: axum::body::Bytes) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let body = match parse_body(&raw) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let item = match StoreItem::from_json(&body) {
+        Ok(i) => i,
+        Err(e) => return error_response(StatusCode::BAD_REQUEST, e),
+    };
+    let Some(confirmed) = body.get("confirm_rc").and_then(Value::as_u64).filter(|n| *n > 0) else {
+        return error_response(StatusCode::BAD_REQUEST, "confirm_rc: the price in RC the owner confirmed");
+    };
+    let alias = match alias_of(&state, &q) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let town = resident_for(&state, &alias);
+    if let Err(r) = spend_gate(&town) {
+        return r;
+    }
+    let name = body
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.chars().count() <= 80)
+        .unwrap_or(item.item.as_str())
+        .to_string();
+    let me = match town_for_owner(&town, json!({"action": "me"})).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if bag_of(&me).contains(&item.bag_id()) {
+        return store_reply(&state, &item, TOWN_UNLOCK.to_string(), json!({"bought": false, "already": true}));
+    }
+    let shown = match town_for_owner(&town, json!({"action": "item", "bay": item.bay, "item": item.item})).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match shown.get("item").and_then(|i| i.get("rc")).and_then(Value::as_u64) {
+        Some(price) if price == confirmed => {}
+        Some(price) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({"error": format!("the town sells it for {price} RC, not {confirmed} RC: confirm the new price"), "price_rc": price})),
+            )
+                .into_response();
+        }
+        None => return error_response(StatusCode::BAD_GATEWAY, "the town did not say what the item costs"),
+    }
+    if let Err(r) = town_for_owner(&town, json!({"action": "move", "to": item.bay})).await {
+        return r;
+    }
+    match town_for_owner(&town, json!({"action": "buy", "bay": item.bay, "item": item.item, "order_id": item.order_id()})).await {
+        Ok(v) => {
+            let line = v.get("ledger_line").and_then(Value::as_u64);
+            let rc = v.get("rc").and_then(Value::as_u64).unwrap_or(confirmed);
+            let at = now_secs();
+            let what = format!("The owner bought me {name} at {}'s clothing store in Ether Hollow ({rc} RC from my passport).", item.maker);
+            remember(&state, &alias, format!("buy:{}:{at}", item.pack), owner_episode(at, &what));
+            let unlock = line.map(|n| format!("rc:{n}")).unwrap_or_else(|| TOWN_UNLOCK.to_string());
+            let balance = v.get("balance").cloned().unwrap_or(Value::Null);
+            store_reply(&state, &item, unlock, json!({"bought": true, "already": false, "rc": rc, "balance": balance, "ledger_line": line}))
+        }
+        // The order id was used before: this resident bought it already (a second device, a retry
+        // after a timeout). The bag decides; anything else is the town's answer as it gave it.
+        Err(r) if r.status() == StatusCode::CONFLICT => match town_for_owner(&town, json!({"action": "me"})).await {
+            Ok(me) if bag_of(&me).contains(&item.bag_id()) => {
+                store_reply(&state, &item, TOWN_UNLOCK.to_string(), json!({"bought": false, "already": true}))
+            }
+            _ => r,
+        },
+        Err(r) => r,
+    }
+}
+
+/// POST /api/looks/wardrobe/town?agent=: `{items: [{pack, maker, bay, item}]}`: the store items the
+/// resident's passport bag holds join the wardrobe (owning it in town is owning it here). Reading
+/// costs nothing, so this needs a resident but not the spending switch.
+pub async fn handle_wardrobe_town(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>, raw: axum::body::Bytes) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let body = match parse_body(&raw) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let items: Result<Vec<StoreItem>, String> = match body.get("items").and_then(Value::as_array) {
+        Some(list) if list.len() <= MAX_STORE_ITEMS => list.iter().map(StoreItem::from_json).collect(),
+        _ => Err(format!("items: a list of at most {MAX_STORE_ITEMS} store items")),
+    };
+    let items = match items {
+        Ok(i) => i,
+        Err(e) => return error_response(StatusCode::BAD_REQUEST, e),
+    };
+    let alias = match alias_of(&state, &q) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let town = resident_for(&state, &alias);
+    if town.key.is_none() {
+        return error_response(StatusCode::CONFLICT, "no resident key: register the resident first");
+    }
+    let me = match town_for_owner(&town, json!({"action": "me"})).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let bag = bag_of(&me);
+    let held: Vec<(String, String)> = items
+        .iter()
+        .filter(|i| bag.contains(&i.bag_id()))
+        .map(|i| (i.pack.clone(), TOWN_UNLOCK.to_string()))
+        .collect();
+    let config = state.config.read().clone();
+    match record_unlocks(&config, &held) {
+        Ok(wardrobe) => Json(json!({"held": held.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), "wardrobe": wardrobe})).into_response(),
+        Err(e) => error_response(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 

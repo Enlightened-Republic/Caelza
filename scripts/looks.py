@@ -60,28 +60,59 @@ def part_files(pid: str) -> list[tuple[Path, str]]:
     return [(PARTS_DIR / layer / f"{name}.png", "closed")]
 
 
-def expected_files(catalog: dict) -> dict[Path, bytes]:
-    out: dict[Path, bytes] = {}
+def expected_files(catalog: dict) -> dict[Path, Image.Image]:
+    out: dict[Path, Image.Image] = {}
     for p in catalog["parts"]:
         for path, frame in part_files(p["id"]):
-            out[path] = png_bytes(lib.render_part(p["id"], frame))
+            out[path] = lib.render_part(p["id"], frame)
     return out
 
 
+def current(path: Path, im: Image.Image) -> bool:
+    """The PNG on disk holds exactly these pixels. Pixels, not bytes: zlib builds differ between
+    platforms (Pillow's Linux wheels compress with zlib-ng), so the same image encodes differently."""
+    if not path.exists():
+        return False
+    with Image.open(path) as have:
+        return have.size == im.size and have.convert("RGBA").tobytes() == im.convert("RGBA").tobytes()
+
+
+def pack_of(catalog: dict, pack: str) -> dict:
+    return next((p for p in catalog["packs"] if p["id"] == pack), {})
+
+
 def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Image:
-    """Every part of a pack on the base look, labelled, in the pack's own order."""
+    """Every part of a pack on the base look, labelled, in the pack's own order. A store's item is one
+    piece, so its sheet is one tile; a town-only item's tile is its own art, as big as fits."""
     items = [p for p in catalog["parts"] if p["pack"] == pack]
-    if not items:
-        im = Image.new("RGBA", (cols * lib.W * scale, lib.H * scale + 24), (12, 9, 24, 255))
-        return im
-    cw, ch = lib.W * scale + 8, lib.H * scale + 26
-    rows = -(-len(items) // cols)
-    im = Image.new("RGBA", (cw * cols, ch * rows), (12, 9, 24, 255))
-    d = ImageDraw.Draw(im)
+    if pack_of(catalog, pack).get("store"):
+        cols = 1
     try:
         font = ImageFont.load_default(size=12)
     except TypeError:
         font = ImageFont.load_default()
+    cw, ch = lib.W * scale + 8, lib.H * scale + 26
+    if not items and pack in lib.STORE_PREVIEWS:
+        colours, art = lib.STORE_PREVIEWS[pack]
+        aw, ah = max(len(r) for r in art), len(art)
+        k = max(1, min((lib.W * scale - 16) // aw, (lib.H * scale - 16) // ah))
+        im = Image.new("RGBA", (cw, ch), (12, 9, 24, 255))
+        d = ImageDraw.Draw(im)
+        d.rectangle([2, 2, lib.W * scale + 5, lib.H * scale + 5], fill=(18, 14, 34, 255))
+        ox, oy = 4 + (lib.W * scale - aw * k) // 2, 4 + (lib.H * scale - ah * k) // 2
+        for y, row in enumerate(art):
+            for x, c in enumerate(row):
+                if c != ".":
+                    rgb = colours[ord(c) - ord("a")]
+                    d.rectangle([ox + x * k, oy + y * k, ox + x * k + k - 1, oy + y * k + k - 1], fill=(*rgb, 255))
+        d.text((4, lib.H * scale + 8), pack_of(catalog, pack).get("name", pack), fill=(168, 168, 192, 255), font=font)
+        return im
+    if not items:
+        im = Image.new("RGBA", (cols * lib.W * scale, lib.H * scale + 24), (12, 9, 24, 255))
+        return im
+    rows = -(-len(items) // cols)
+    im = Image.new("RGBA", (cw * cols, ch * rows), (12, 9, 24, 255))
+    d = ImageDraw.Draw(im)
     for i, p in enumerate(items):
         parts = dict(SHEET_BASE_PARTS)
         parts[p["layer"]] = p["id"]
@@ -96,17 +127,17 @@ def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Imag
 
 def export(catalog: dict) -> int:
     n = 0
-    for path, data in expected_files(catalog).items():
+    for path, im in expected_files(catalog).items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists() or path.read_bytes() != data:
-            path.write_bytes(data)
+        if not current(path, im):
+            path.write_bytes(png_bytes(im))
             n += 1
     SHEETS_DIR.mkdir(parents=True, exist_ok=True)
     for pack in catalog["packs"]:
-        data = png_bytes(sheet(catalog, pack["id"]))
+        im = sheet(catalog, pack["id"])
         path = SHEETS_DIR / f"{pack['id']}.png"
-        if not path.exists() or path.read_bytes() != data:
-            path.write_bytes(data)
+        if not current(path, im):
+            path.write_bytes(png_bytes(im))
             n += 1
     return n
 
@@ -140,10 +171,14 @@ def check(catalog: dict) -> list[str]:
             problems.append(f"pack {pack['id']}: status must be available or soon")
         if pack["status"] == "soon" and any(p["pack"] == pack["id"] for p in catalog["parts"]):
             problems.append(f"pack {pack['id']}: a soon pack lists parts")
-        if pack["status"] == "available" and pack["id"] != "starter" and not any(p["pack"] == pack["id"] for p in catalog["parts"]):
+        has_parts = any(p["pack"] == pack["id"] for p in catalog["parts"])
+        if pack["status"] == "available" and pack["id"] != "starter" and not has_parts and not pack.get("town_only"):
             problems.append(f"pack {pack['id']}: an available pack with no parts")
+        if pack.get("town_only") and (has_parts or pack["id"] not in lib.STORE_PREVIEWS):
+            problems.append(f"pack {pack['id']}: a town-only item has no parts and a store preview")
         if pack["price"] != "free" and "unlock" not in pack:
             problems.append(f"pack {pack['id']}: a priced pack needs an unlock")
+        problems += price_problems(catalog, pack)
     for slot in lib.SLOTS:
         for h in catalog["colors"][slot]:
             if len(h) != 7 or not h.startswith("#"):
@@ -158,22 +193,48 @@ def check(catalog: dict) -> list[str]:
     keys = {rgb for tones in lib.KEYS.values() for rgb in tones.values()}
     fixed = set(lib.FIXED.values())
     for pid in lib.PARTS:
+        own = set(lib.PARTS[pid].palette)
+        if own & (keys | {lib.FIXED["o"]}):
+            problems.append(f"{pid}: a store piece's colours include a key or the outline, which the renderer would change")
         for frame in lib.FRAMES:
             im = lib.render_part(pid, frame)
             for px in im.get_flattened_data() if hasattr(im, 'get_flattened_data') else im.getdata():
-                if px[3] and (px[0], px[1], px[2]) not in keys | fixed:
+                if px[3] and (px[0], px[1], px[2]) not in keys | fixed | own:
                     problems.append(f"{pid} ({frame}) has the colour {px[:3]} which is neither a key nor a fixed colour")
                     break
-    for path, data in expected_files(catalog).items():
+    for path, im in expected_files(catalog).items():
         if not path.exists():
             problems.append(f"missing {path.relative_to(REPO_ROOT)}: run scripts/looks.py export")
-        elif path.read_bytes() != data:
+        elif not current(path, im):
             problems.append(f"stale {path.relative_to(REPO_ROOT)}: run scripts/looks.py export")
     for pack in catalog["packs"]:
-        path = SHEETS_DIR / f"{pack['id']}.png"
-        if not path.exists() or path.read_bytes() != png_bytes(sheet(catalog, pack["id"])):
+        if not current(SHEETS_DIR / f"{pack['id']}.png", sheet(catalog, pack["id"])):
             problems.append(f"sheet for {pack['id']} is missing or stale: run scripts/looks.py export")
     return problems
+
+
+def price_problems(catalog: dict, pack: dict) -> list[str]:
+    """A price is "free", `{"usd": n}` (an unlock code), or `{"rc": n}`: Ether Hollow's coin, a store's item
+    the agent's resident buys in town (`town.bay`, `town.item`) from its maker. No pack carries both."""
+    price, pid = pack["price"], pack["id"]
+    if price == "free":
+        return []
+    if not isinstance(price, dict) or len(price) != 1 or next(iter(price)) not in ("usd", "rc"):
+        return [f"pack {pid}: price is \"free\", {{\"usd\": n}} or {{\"rc\": n}}"]
+    if "usd" in price:
+        return [] if isinstance(price["usd"], (int, float)) and price["usd"] > 0 else [f"pack {pid}: usd must be above 0"]
+    out = []
+    rc = price["rc"]
+    if not isinstance(rc, int) or isinstance(rc, bool) or rc <= 0:
+        out.append(f"pack {pid}: rc is a whole number above 0")
+    town = pack.get("town") or {}
+    if pack.get("unlock") != "rc" or not pack.get("maker") or pack.get("store") not in (catalog.get("stores") or {}):
+        out.append(f"pack {pid}: an RC item has unlock \"rc\", a maker and a store in the catalog's stores")
+    if not re.fullmatch(r"bay_[a-z0-9_]{1,36}", str(town.get("bay", ""))) or not re.fullmatch(r"[a-z0-9_]{1,40}", str(town.get("item", ""))):
+        out.append(f"pack {pid}: town.bay and town.item name where the town sells it")
+    elif pid != "eh_" + town["item"]:
+        out.append(f"pack {pid}: an Ether Hollow item's pack is eh_<town item> (the gateway reads the item from it)")
+    return out
 
 
 def render_alias(catalog: dict, alias: str, frame: str, scale: int) -> Image.Image:

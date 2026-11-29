@@ -5,6 +5,12 @@
 //! - `PUT    /api/looks/wardrobe`        ← `{version: 1, packs: [...]}`; the stored `unlocks` stay as they are
 //! - `POST   /api/looks/wardrobe/unlock` ← `{code}`: a priced pack's code, checked against `UNLOCK_PUBLIC_KEY`;
 //!                                         the pack joins `packs` and `unlocks[pack]` remembers the code's id
+//! - `POST   /api/looks/wardrobe/buy`    ← `{pack, maker, bay, item, confirm_rc, name?}` (`?agent=`): a store
+//!                                         item bought with the resident's RC in Ether Hollow, behind the
+//!                                         Spending RC switch; `unlocks[pack]` is `rc:<ledger line>`
+//! - `POST   /api/looks/wardrobe/town`   ← `{items: [{pack, maker, bay, item}]}` (`?agent=`): the store items
+//!                                         the resident's passport bag already holds join the wardrobe (`town`)
+//!                                         (both handlers are in api_world.rs, beside the town's other taps)
 //! - `GET    /api/looks/{alias}`         → `{alias, look}`; `look` is null until one is saved (the dashboard deals a default)
 //! - `PUT    /api/looks/{alias}`         ← `{version: 1, parts: {layer: part}, colors: {slot: "#rrggbb"}}`
 //! - `DELETE /api/looks/{alias}`         → back to the default
@@ -60,7 +66,8 @@ pub const LAYERS: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "fac
 pub const SLOTS: [&str; 5] = ["skin", "hair", "outfit", "accent", "eyes"];
 /// A look or a wardrobe is small; anything bigger is not one.
 const MAX_BYTES: usize = 16 * 1024;
-const MAX_PACKS: usize = 64;
+/// Packs and unlocks a wardrobe may hold: the drawn packs plus a store's items, one pack each.
+const MAX_PACKS: usize = 256;
 
 pub const CHARACTERS_DIR: &str = "characters";
 pub const CHARACTER_FILE: &str = "character.json";
@@ -305,13 +312,114 @@ pub(crate) fn validate_wardrobe(value: &Value) -> Result<Value, String> {
                 return Err(format!("unlocks: {pack:?} is not a pack id"));
             }
             let id = id.as_str().ok_or("a code id is a string")?;
-            if !is_code_id(id) {
+            if !is_unlock_id(id) {
                 return Err(format!("unlocks.{pack}: {id:?} is not a code id"));
             }
             unlocks.insert(pack.clone(), Value::String(id.to_string()));
         }
     }
     Ok(json!({"version": 1, "packs": clean, "unlocks": unlocks}))
+}
+
+/// What opened a pack: a code's id, `rc:<ledger line>` (bought with RC in town) or `town` (the
+/// resident's passport bag already held it).
+fn is_unlock_id(id: &str) -> bool {
+    is_code_id(id)
+        || id == TOWN_UNLOCK
+        || id
+            .strip_prefix(RC_UNLOCK_PREFIX)
+            .is_some_and(|n| !n.is_empty() && n.len() <= 12 && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+// ---- store items: bought with RC in Ether Hollow -------------------------------------
+
+/// An Ether Hollow store item's pack is `eh_<the town's item id>` (scripts/looks_store.py).
+pub(crate) const STORE_PACK_PREFIX: &str = "eh_";
+pub(crate) const TOWN_UNLOCK: &str = "town";
+pub(crate) const RC_UNLOCK_PREFIX: &str = "rc:";
+/// Store items one `/api/looks/wardrobe/town` call asks about.
+pub(crate) const MAX_STORE_ITEMS: usize = 128;
+
+/// A store item as a purchase names it: its pack, its maker, and where the town sells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StoreItem {
+    pub(crate) pack: String,
+    pub(crate) maker: String,
+    pub(crate) bay: String,
+    pub(crate) item: String,
+}
+
+/// The town's ids: lowercase letters, digits and `_` (api/agent.js ITEM_RE, the bays' item ids).
+fn is_town_word(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+impl StoreItem {
+    pub(crate) fn from_json(v: &Value) -> Result<Self, String> {
+        let get = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+        let (pack, maker, bay, item) = (get("pack"), get("maker"), get("bay"), get("item"));
+        if !is_town_word(&item, 40) {
+            return Err("item: the town's item id (a-z, 0-9 and _)".into());
+        }
+        if pack != format!("{STORE_PACK_PREFIX}{item}") {
+            return Err(format!("pack: an Ether Hollow item's pack is {STORE_PACK_PREFIX}<item>"));
+        }
+        if !is_town_word(&maker, 24) {
+            return Err("maker: the crew member who made it".into());
+        }
+        if !bay.starts_with("bay_") || !is_town_word(&bay, 40) {
+            return Err("bay: the town's bay that sells it (bay_...)".into());
+        }
+        Ok(Self { pack, maker, bay, item })
+    }
+
+    /// What the passport bag holds once it is bought (api/agent.js `buy`: `<maker>_<item>`, 40 at most).
+    pub(crate) fn bag_id(&self) -> String {
+        format!("{}_{}", self.maker, self.item).chars().take(40).collect()
+    }
+
+    /// The order id the town keeps once per resident (SET NX for 30 days): the same item bought
+    /// twice, a double tap or a retry, is one order and one charge.
+    pub(crate) fn order_id(&self) -> String {
+        format!("cz_{}", self.pack).chars().take(40).collect()
+    }
+}
+
+/// The passport bag in the town's `me`: `passport.inventory`, a list of item ids.
+pub(crate) fn bag_of(me: &Value) -> Vec<String> {
+    me.get("passport")
+        .and_then(|p| p.get("inventory"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// The wardrobe with `pack` opened by `id`. A new unlock puts the pack in the wardrobe too; with
+/// `replace` off, a pack opened before keeps what opened it (and stays out if the owner took it out).
+fn with_unlock(current: &Value, pack: &str, id: &str, replace: bool) -> Value {
+    let mut packs: Vec<Value> = current["packs"].as_array().cloned().unwrap_or_default();
+    let mut unlocks = current["unlocks"].as_object().cloned().unwrap_or_default();
+    if replace || !unlocks.contains_key(pack) {
+        if !packs.iter().any(|p| p.as_str() == Some(pack)) {
+            packs.push(Value::String(pack.to_string()));
+        }
+        unlocks.insert(pack.to_string(), Value::String(id.to_string()));
+    }
+    json!({"version": 1, "packs": packs, "unlocks": unlocks})
+}
+
+/// Store items opened, `(pack, id)` each, written under the wardrobe's lock; the wardrobe after.
+pub(crate) fn record_unlocks(config: &Config, opened: &[(String, String)]) -> Result<Value, String> {
+    let _guard = WARDROBE_LOCK.lock();
+    let mut wardrobe = stored_wardrobe(config)?;
+    for (pack, id) in opened {
+        wardrobe = with_unlock(&wardrobe, pack, id, false);
+    }
+    let wardrobe = validate_wardrobe(&wardrobe)?;
+    if !opened.is_empty() {
+        write_json(&wardrobe_path(config), &wardrobe)?;
+    }
+    Ok(wardrobe)
 }
 
 // ---- unlock codes ------------------------------------------------------------------
@@ -727,7 +835,7 @@ mod tests {
         assert_eq!(w["unlocks"], json!({}), "no unlocks is an empty object");
         assert!(validate_wardrobe(&json!({"version": 1, "packs": ["../x"]})).is_err());
         assert!(validate_wardrobe(&json!({"version": 1, "packs": "cosmic"})).is_err());
-        let many: Vec<String> = (0..65).map(|i| format!("p{i}")).collect();
+        let many: Vec<String> = (0..=MAX_PACKS).map(|i| format!("p{i}")).collect();
         assert!(validate_wardrobe(&json!({"version": 1, "packs": many})).is_err());
         let w = validate_wardrobe(&json!({"version": 1, "packs": ["arcade"], "unlocks": {"arcade": "TEST2345"}})).expect("valid");
         assert_eq!(w["unlocks"]["arcade"], "TEST2345");
@@ -772,6 +880,48 @@ mod tests {
         assert_eq!(verify_code(TEST_CODE, "zz").unwrap_err(), "the unlock key is not hex");
         assert_eq!(verify_code(TEST_CODE, "ab").unwrap_err(), "the unlock key is not 32 bytes");
         assert_eq!(hex::decode(UNLOCK_PUBLIC_KEY).expect("hex").len(), 32, "the shop's key is a key");
+    }
+
+    #[test]
+    fn a_store_item_names_its_pack_its_maker_and_the_bay_that_sells_it() {
+        let body = json!({"pack": "eh_backwards_snapback", "maker": "gion", "bay": "bay_gion_clothing", "item": "backwards_snapback"});
+        let item = StoreItem::from_json(&body).expect("valid");
+        assert_eq!(item.bag_id(), "gion_backwards_snapback", "what the passport bag holds after the town's buy");
+        assert_eq!(item.order_id(), "cz_eh_backwards_snapback");
+        let long = StoreItem { pack: "eh_x".into(), maker: "gion".into(), bay: "bay_g".into(), item: "x".repeat(40) };
+        assert_eq!(long.bag_id().len(), 40, "the town cuts the bag id at 40");
+        assert!(long.order_id().len() <= 40, "the town's ORDER_RE takes 40");
+        for (k, v) in [("pack", "eh_other"), ("pack", "backwards_snapback"), ("item", "Backwards-Snapback"), ("maker", ""), ("bay", "clothing"), ("bay", "bay_../x")] {
+            let mut bad = body.clone();
+            bad[k] = json!(v);
+            assert!(StoreItem::from_json(&bad).is_err(), "{k}={v}");
+        }
+    }
+
+    #[test]
+    fn the_passport_bag_is_read_from_the_towns_me() {
+        let me = json!({"agent": {"name": "Moss"}, "passport": {"balance": 300, "inventory": ["gion_spiked_choker", 7, "tripp_pocket_map"]}});
+        assert_eq!(bag_of(&me), vec!["gion_spiked_choker".to_string(), "tripp_pocket_map".to_string()]);
+        assert!(bag_of(&json!({"passport": null})).is_empty());
+    }
+
+    #[test]
+    fn an_rc_purchase_or_the_town_opens_a_pack_and_never_takes_a_code_unlock_away() {
+        assert!(is_unlock_id("rc:1042") && is_unlock_id("town") && is_unlock_id("TEST2345"));
+        for bad in ["rc:", "rc:12a", "rc:1234567890123", "Town", "rc 12"] {
+            assert!(!is_unlock_id(bad), "{bad:?}");
+        }
+        let w = with_unlock(&empty_wardrobe(), "eh_spiked_choker", "rc:9", false);
+        assert_eq!(w["packs"], json!(["eh_spiked_choker"]));
+        assert_eq!(w["unlocks"]["eh_spiked_choker"], "rc:9");
+        let removed = json!({"version": 1, "packs": [], "unlocks": {"eh_spiked_choker": "TEST2345"}});
+        let again = with_unlock(&removed, "eh_spiked_choker", "town", false);
+        assert_eq!(again, removed, "opened before: what opened it stays, and the owner's remove stands");
+        assert!(validate_wardrobe(&w).is_ok());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(WARDROBE_FILE);
+        write_json(&path, &w).unwrap();
+        assert_eq!(read_wardrobe_file(&path).expect("an rc unlock reads back")["unlocks"]["eh_spiked_choker"], "rc:9");
     }
 
     #[test]

@@ -49,12 +49,27 @@ export interface CatalogPack {
   id: string;
   name: string;
   blurb: string;
-  price: "free" | { usd: number };
+  /** `{rc}`: Ether Hollow's coin, a store item the agent's resident buys in town (never real money here). */
+  price: "free" | { usd: number } | { rc: number };
   status: "available" | "soon";
-  /** How a priced pack unlocks: `code`, an unlock code from the owner's shop (scripts/unlock_codes.py). */
+  /** How a priced pack unlocks: `code`, an unlock code from the owner's shop (scripts/unlock_codes.py);
+   *  `rc`, bought with the resident's RC in town (a code opens it too, for an owner with no resident). */
   unlock?: string;
   /** Where a code is sold, once the owner has a storefront. */
   buy?: string;
+  /** A store's item (looks/store/<store>.json, scripts/looks_store.py): who made it and which store sells it. */
+  maker?: string;
+  store?: string;
+  /** Where the town sells it: the /api/agent bay and the item id (the passport bag holds `<maker>_<item>`). */
+  town?: { bay: string; item: string };
+  /** A slot a head-and-shoulders look has no place for (shoes, a backpack): owned here, worn in town. */
+  town_only?: boolean;
+}
+export interface CatalogStore {
+  name: string;
+  maker: string;
+  blurb: string;
+  bay: string;
 }
 export interface Catalog {
   version: number;
@@ -68,6 +83,8 @@ export interface Catalog {
   packs: CatalogPack[];
   parts: CatalogPart[];
   cael: { parts: Record<Layer, string>; colors: Record<Slot, string> };
+  /** The stores whose items the Shop sells one by one (the Ether Hollow clothing store). */
+  stores?: Record<string, CatalogStore>;
 }
 
 export interface Look {
@@ -81,7 +98,8 @@ export interface Look {
 export interface Wardrobe {
   version: 1;
   packs: string[];
-  /** Pack id → the id of the code that opened it; the Runtime keeps these, only a code adds one. */
+  /** Pack id → what opened it: a code's id, `rc:<ledger line>` (bought with RC in town) or `town` (the
+   *  passport already held it); the Runtime keeps these, only a code, a purchase or the town adds one. */
   unlocks?: Record<string, string>;
 }
 
@@ -340,9 +358,10 @@ export function lookEquals(a: Look, b: Look): boolean {
   );
 }
 
-/** The packs the owner added (not the starter every wardrobe holds), in catalog order. */
+/** The packs the owner added (not the starter every wardrobe holds), in catalog order; a town-only
+ *  item has nothing to wear here, so it is not one of them. */
 export function addedPacks(catalog: Catalog, owned: Set<string>): CatalogPack[] {
-  return catalog.packs.filter((p) => p.id !== STARTER && p.status === "available" && owned.has(p.id));
+  return catalog.packs.filter((p) => p.id !== STARTER && p.status === "available" && owned.has(p.id) && !p.town_only);
 }
 
 /** The layers a pack has pieces for, in draw order. */
@@ -374,7 +393,79 @@ export function wearCharacter(look: Look, id: string | null): Look {
 
 /** The pack price for a sentence. */
 export function priceLabel(pack: CatalogPack): string {
-  return pack.price === "free" ? "Free" : `$${pack.price.usd.toFixed(2)}`;
+  if (pack.price === "free") return "Free";
+  if ("rc" in pack.price) return `${pack.price.rc} RC`;
+  return `$${pack.price.usd.toFixed(2)}`;
+}
+
+// ---- the stores: items bought with RC -----------------------------------------------
+
+/** An item's price in RC, or null when it is not sold for RC. */
+export function rcPrice(pack: CatalogPack): number | null {
+  return pack.price !== "free" && "rc" in pack.price ? pack.price.rc : null;
+}
+
+/** A store's items, in shelf order. */
+export function storeItems(catalog: Catalog, store: string): CatalogPack[] {
+  return catalog.packs.filter((p) => p.store === store);
+}
+
+/** The packs the Shop lists as packs: everything not sold one by one in a store. */
+export function shelfPacks(catalog: Catalog): CatalogPack[] {
+  return catalog.packs.filter((p) => !p.store);
+}
+
+/** What the passport bag calls a store item (api/agent.js `buy`: `<maker>_<item>`, at most 40 characters). */
+export function bagId(pack: CatalogPack): string | null {
+  return pack.maker && pack.town ? `${pack.maker}_${pack.town.item}`.slice(0, 40) : null;
+}
+
+/** What the gateway's store routes take for an item (api_looks.rs `StoreItem`): the pack is `eh_<item>`. */
+export function storeRequest(pack: CatalogPack): { pack: string; maker: string; bay: string; item: string } {
+  return { pack: pack.id, maker: pack.maker ?? "", bay: pack.town?.bay ?? "", item: pack.town?.item ?? "" };
+}
+
+/** The store items a passport bag holds: owning one in town is owning it here. */
+export function itemsInBag(catalog: Catalog, bag: readonly unknown[]): CatalogPack[] {
+  const held = new Set(bag.filter((x): x is string => typeof x === "string"));
+  return catalog.packs.filter((p) => {
+    const id = bagId(p);
+    return id !== null && held.has(id);
+  });
+}
+
+/** The resident as the Shop needs it: registered, spending allowed, the balance and the bag. */
+export interface Buyer {
+  registered: boolean;
+  spend: boolean;
+  name: string;
+  balance: number | null;
+  bag: unknown[];
+}
+
+/** A passport's balance: the town says `balance`; older glances said `rc`. */
+export function passportBalance(passport: { balance?: unknown; rc?: unknown } | null | undefined): number | null {
+  const v = passport?.balance ?? passport?.rc;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+export type BuyState =
+  | "owned" // in the wardrobe, or the passport bag holds it
+  | "buy" // the resident can pay: one tap asks, a second confirms
+  | "short" // the resident has fewer RC than the price
+  | "spend_off" // Spending RC is off for the resident
+  | "no_resident"; // no resident: an unlock code is the way in
+
+/** What an RC item's card offers. */
+export function buyState(pack: CatalogPack, wardrobe: Wardrobe | null, buyer: Buyer | null): BuyState {
+  if (unlocked(pack.id, wardrobe)) return "owned";
+  const id = bagId(pack);
+  if (id && buyer?.bag.includes(id)) return "owned";
+  if (!buyer?.registered) return "no_resident";
+  if (!buyer.spend) return "spend_off";
+  const price = rcPrice(pack);
+  if (price !== null && buyer.balance !== null && buyer.balance < price) return "short";
+  return "buy";
 }
 
 // ---- the avatar ------------------------------------------------------------------

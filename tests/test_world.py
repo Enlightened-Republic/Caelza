@@ -129,8 +129,9 @@ def test_the_gateway_keeps_the_key_and_the_presence():
     assert 'Some(&json!({"action": "here"}))' in API and API.count('{"action": "leave"}') == 2
     # The key is read live at every beat, so a removed key stops the ghost.
     assert "let Some(key) = live_key(&state, &alias) else {" in API
-    # Ten routes, every one behind pairing: get, register, enter, leave, wake, lots, rent, rent/pay, redeem, home.
-    assert API.count("require_auth(&state, &headers)") == 10
+    # Twelve routes, every one behind pairing: get, register, enter, leave, wake, lots, rent, rent/pay, redeem, home,
+    # and the Shop's store items (patch 0036): wardrobe/buy, wardrobe/town.
+    assert API.count("require_auth(&state, &headers)") == 12
     assert "caelza_log::record!" not in API
 
 
@@ -324,7 +325,7 @@ def test_several_agents_can_live_in_town():
     assert "-    if root_config.ether_hollow.enabled && agent_alias == root_config.ether_hollow.agent {" in RESIDENTS_PATCH
     # The gateway: ?agent= on every route, state per alias, a second resident's table made first.
     assert "pub struct AgentQuery {" in API and "fn alias_of(state: &AppState, q: &AgentQuery) -> Result<String, Response>" in API
-    assert API.count("Query(q): Query<AgentQuery>") == 10, "every route takes ?agent="
+    assert API.count("Query(q): Query<AgentQuery>") == 12, "every route takes ?agent="
     assert "fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident" in API and "pub fn default_alias(cfg: &EtherHollowConfig) -> String" in API
     assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.clone()' in API
     for per_alias in ("fn with_presence<T>(alias: &str", "fn with_wake<T>(alias: &str", "fn remember_me(alias: &str, me: Value)", "async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, WakeNews)>", "pub async fn wake_now(state: &AppState, alias: &str, reason: String)", "pub fn remember(state: &AppState, alias: &str, key: String, text: String)"):
@@ -367,9 +368,9 @@ def test_renting_is_the_owners_tap_behind_the_spending_switch():
     # The gate: rent and pay refuse while spending is off; nothing is sent to the town.
     assert "fn spend_gate(town: &Resident) -> Result<(), Response>" in API
     assert '"spending is off: turn Spending RC on in the Ether Hollow card first; nothing costs RC without it"' in API
-    assert API.count("if let Err(r) = spend_gate(&town) {") == 2, "rent and pay"
+    assert API.count("if let Err(r) = spend_gate(&town) {") == 3, "rent, pay, and a store item bought with RC"
     # Redeem: the Shop's check first, the amount from the pack, the town's redeem with the resident's key.
-    assert "use super::api_looks::{UNLOCK_PUBLIC_KEY, verify_code};" in API
+    assert re.search(r"use super::api_looks::\{[^}]*\bUNLOCK_PUBLIC_KEY\b[^}]*\bverify_code\b[^}]*\};", API)
     assert "verify_code(code, UNLOCK_PUBLIC_KEY)" in API and "pub fn rc_amount(pack: &str) -> Option<u64>" in API
     assert 'json!({"action": "redeem", "code": compact})' in API
     # The waker under the new rules.
