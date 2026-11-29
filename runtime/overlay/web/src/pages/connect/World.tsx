@@ -15,6 +15,8 @@ import { ExternalLink, Globe } from "lucide-react";
 
 import { Badge, Button } from "@/components/ui";
 import { useAgentName } from "@/lib/agentName";
+import { townLookChanged } from "@/lib/townLook";
+import WorldLook from "./WorldLook";
 import { getLook, getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import {
@@ -215,6 +217,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         setError(r.error ?? t("world.failed"));
       } else {
         setNotice(fill(t("world.registered"), { name: r.name }));
+        townLookChanged(picked);   // one look everywhere: its Looks outfit goes to town now
       }
       await load();
     } catch (e) {
@@ -557,6 +560,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
             {me?.timeout ? ` ${t("world.in_timeout")}` : ""}
           </p>
+          <WorldLook agent={picked} disabled={disabled} />
           {resetOn ? (
             <p className="cz-note" role="alert" data-world-reset>
               {fill(t("world.reset_warning"), { date: resetOn })}
