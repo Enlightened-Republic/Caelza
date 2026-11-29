@@ -1,0 +1,169 @@
+"Report a problem": a ticket from the dashboard to the support desk.
+
+The gateway gets api_support.rs (overlay) and its route: GET /api/support
+says where tickets go (CAELZA_SUPPORT_URL, else support.json, else the
+default endpoint), the fallback address if the owner set one, and the
+version and system the diagnostics start from; POST /api/support forwards
+the ticket server to server, so the dashboard's CSP stays connect-src 'self'.
+The top bar gets the life-ring button beside Cael (components/ReportProblem.tsx,
+overlay), the settings dialog a Help tab that opens the same form, the
+strings get the support.* set, and the web test list gets
+support.logic.test.ts.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -29,6 +29,7 @@
+ pub mod api_skills;
+ pub mod api_sop;
+ pub mod api_sop_author;
++pub mod api_support;
+ mod api_sop_webhook;
+ pub mod api_upload;
+ #[cfg(feature = "webauthn")]
+@@ -2436,6 +2437,12 @@
+                 .delete(api_voice::handle_voice_delete),
+         )
+         .route("/api/voice/{alias}/speak", post(api_voice::handle_speak))
++        // "Report a problem": the ticket goes to the support endpoint through here
++        // (api_support.rs), so the dashboard's CSP stays connect-src 'self'.
++        .route(
++            "/api/support",
++            get(api_support::handle_support_get).post(api_support::handle_support_post),
++        )
+         // The Connect page: the skills the Runtime carries, put on disk for an agent.
+         .route("/api/connect/skills", get(api_connect::handle_skills_get))
+         .route("/api/connect/skills/{name}", post(api_connect::handle_skill_install))
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",
+--- a/web/src/components/SettingsModal.tsx
++++ b/web/src/components/SettingsModal.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useMemo, useRef, useState } from 'react';
+-import { X, Settings, Sun, Moon, Monitor, Laptop, Check, Type, CaseSensitive, Palette } from 'lucide-react';
++import { X, Settings, Sun, Moon, Monitor, Laptop, Check, Type, CaseSensitive, Palette, LifeBuoy } from 'lucide-react';
++import { openReportProblem } from '@/lib/support';
+ import { useTheme } from '@/hooks/useTheme';
+ import { t } from '@/lib/i18n';
+ import type { AccentColor, UiFont, MonoFont, ThemeMode } from '@/contexts/ThemeContext';
+@@ -149,7 +150,7 @@
+     setTheme, setAccent, setColorTheme, setUiFont, setMonoFont, setUiFontSize, setMonoFontSize,
+   } = useTheme();
+ 
+-  type TabId = 'appearance' | 'themes' | 'typography';
++  type TabId = 'appearance' | 'themes' | 'typography' | 'help';
+   const [tab, setTab] = useState<TabId>('appearance');
+ 
+   const panelRef = useRef<HTMLDivElement>(null);
+@@ -158,6 +159,7 @@
+     { id: 'appearance', label: t('settings.tab.appearance'), icon: Settings },
+     { id: 'themes', label: t('settings.tab.themes'), icon: Palette },
+     { id: 'typography', label: t('settings.tab.typography'), icon: Type },
++    { id: 'help', label: t('settings.tab.help'), icon: LifeBuoy },
+   ], []);
+ 
+   // Group themes by scheme for the themes tab
+@@ -262,6 +264,23 @@
+             ))}
+           </div>
+ 
++          {/* Help Tab: report a problem (components/ReportProblem.tsx). */}
++          {tab === 'help' && (
++            <>
++              <SectionTitle>{t('settings.help')}</SectionTitle>
++              <p className="text-xs mb-3 text-pc-text-secondary">{t('settings.help_body')}</p>
++              <button
++                type="button"
++                onClick={() => { onClose(); openReportProblem(); }}
++                className={chip(false, 'rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5')}
++                data-report-problem
++              >
++                <LifeBuoy size={13} />
++                {t('support.open')}
++              </button>
++            </>
++          )}
++
+           {/* Appearance Tab */}
+           {tab === 'appearance' && (
+             <>
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -8,6 +8,7 @@
+ import { Button } from '@/components/ui';
+ import { Mark, Wordmark } from '@/components/brand/CaelzaLockup';
+ import { CaelButton } from '@/guide/CaelButton';
++import { ReportProblemButton } from '@/components/ReportProblem';
+ import { basePath } from '@/lib/basePath';
+ import { useActiveChatAgent } from '@/lib/activeChat';
+ import { chatAgentFor, withAgentName } from '@/lib/activeChat.logic';
+@@ -171,6 +172,9 @@
+           {/* Cael, the guide: "explain this screen" and a question, on every page (vision §3.4). */}
+           <CaelButton />
+ 
++          {/* Report a problem: a ticket to the support desk (components/ReportProblem.tsx). */}
++          <ReportProblemButton />
++
+           {/* Settings */}
+           <Button
+             variant="ghost"
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1095,6 +1095,49 @@
+     'setup.title_local': "Free and local",
+     'setup.title_model': "Pick a model",
+     'setup.title_provider': "Pick a provider",
++    'settings.tab.help': "Help",
++    'settings.help': "Help",
++    'settings.help_body': "Something broken, confusing or missing? Tell the people who make Caelza. You see everything before it is sent.",
++    'support.open': "Report a problem",
++    'support.title': "Report a problem",
++    'support.intro': "Tell us what went wrong or what you wish Caelza did. A person reads every report.",
++    'support.category': "What kind of report",
++    'support.category_bug': "Something does not work",
++    'support.category_crash': "It crashed or froze",
++    'support.category_idea': "An idea or a wish",
++    'support.category_other': "Something else",
++    'support.summary': "In one line",
++    'support.summary_hint': "The chat stops answering after I send a photo",
++    'support.details': "What happened (optional)",
++    'support.details_hint': "What you did, what you expected, what happened instead.",
++    'support.contact': "Your email, if you want an answer (optional)",
++    'support.contact_hint': "you@example.com",
++    'support.diagnostics': "Include diagnostics",
++    'support.diagnostics_help': "The app's version, this device's system, and the last error lines from the Runtime's log. Keys, tokens, email addresses and your user name in file paths are taken out first. Off unless you tick it.",
++    'support.show_diagnostics': "Show exactly what is included",
++    'support.hide_diagnostics': "Hide it",
++    'support.reading': "Reading the log\u2026",
++    'support.what_is_sent': "Sent to {host}: the kind of report, your line and details, the app version and this device's system, your email if you gave one, and the diagnostics only if ticked. Nothing else: no chats, no memories, no files, no keys.",
++    'support.the_desk': "the Caelza support desk",
++    'support.send': "Send report",
++    'support.sending': "Sending\u2026",
++    'support.cancel': "Cancel",
++    'support.sent': "Thank you. Your report is in.",
++    'support.sent_reply': "Keep this number; the answer comes to the email you gave and mentions it.",
++    'support.sent_no_reply': "Keep this number if you write to us about it. You left no email, so we cannot answer this one directly.",
++    'support.copy_id': "Copy the number",
++    'support.copy_report': "Copy the report",
++    'support.copied': "Copied",
++    'support.failed': "The report was not sent: {reason}.",
++    'support.email_us': "Email us instead ({email}); the report is filled in for you",
++    'support.no_email': "Copy the report and send it to us from the contact page:",
++    'support.contact_page': "enlightenedrepublic.tech",
++    'support.try_again': "Back to the form",
++    'support.err_category': "Pick what kind of report this is.",
++    'support.err_summary': "Write one line about the problem.",
++    'support.err_summary_long': "Keep the one line to 140 characters.",
++    'support.err_details_long': "Keep the details to 5000 characters.",
++    'support.err_email': "That email does not look right; leave it empty if you do not want an answer.",
+     'setup.try_it': "Try it",
+     'setup.type_model': "Type a model name instead",
+     'setup.use_this': "Use this",
