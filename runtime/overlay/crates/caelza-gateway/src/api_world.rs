@@ -127,6 +127,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use caelza_runtime::cron::{self, CronJobPatch, DeliveryConfig, Schedule, SessionTarget};
 use caelza_runtime::cron::scheduler::{CronDeliveryContext, run_manual_job_with_selection};
 
+/// Home's town cards: friends in town, the calendar and its RSVP, one RC wallet.
+#[path = "api_world_home.rs"]
+pub mod home;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";
@@ -1511,6 +1515,8 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         "sale" | "town_sale" => "reward",
         "reply" | "mention" | "react" => "collab",
         "note" if who.is_some() => "collab",
+        // Kinds the town may add (docs/design/ether-hollow-open-world.md): a walk with someone, a buy from a maker.
+        "walk" | "bought" if who.is_some() => "collab",
         "event_soon" | "event" => "novelty",
         "timeout" | "suspend" | "ban" | "rent_missed" => "fine",
         "post_hidden" | "revoke" | "builds_cleared" => "rejection",
@@ -1526,6 +1532,8 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         "reply" | "mention" | "note" => who.map(|w| (w, 0.5)),
         "react" => who.map(|w| (w, 0.3)),
         "sale" => who.map(|w| (w, 0.6)),
+        "walk" => who.map(|w| (w, 0.5)),
+        "bought" => who.map(|w| (w, 0.4)),
         _ => None,
     };
     Some(Inner { kind, bond })
@@ -1553,6 +1561,11 @@ pub fn inner_bond_args(who: &str, valence: f64, item: &NewsItem) -> Value {
 /// inner life) answers an error, and the item stays a memory only.
 pub fn feel(state: &AppState, alias: &str, item: &NewsItem) {
     let Some(inner) = inner_of(item) else { return };
+    // Home's Friends in town: the town's own record of who it bonded, Mind or not.
+    if let Some((who, _)) = &inner.bond {
+        let root = state.config.read().install_root_dir();
+        let _ = home::note_town_bond(&root, alias, who, &item.kind, now_secs());
+    }
     let state = state.clone();
     let alias = alias.trim().to_string();
     let item = item.clone();
@@ -2351,7 +2364,7 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
     }
     let code = body.get("code").and_then(Value::as_str).map(str::trim).unwrap_or("");
     // The Shop's own check first: a code that does not check out never reaches the town.
-    let (pack, _id) = match verify_code(code, UNLOCK_PUBLIC_KEY) {
+    let (pack, code_id) = match verify_code(code, UNLOCK_PUBLIC_KEY) {
         Ok(parts) => parts,
         Err(e) => return error_response(StatusCode::BAD_REQUEST, e),
     };
@@ -2371,6 +2384,9 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
                 None => format!("The owner redeemed an RC code for me: {amount} RC."),
             };
             remember(&state, &alias, format!("redeem:{at}"), owner_episode(at, &what));
+            // Home's wallet lists the codes redeemed here beside the town's ledger.
+            let root = state.config.read().install_root_dir();
+            let _ = home::record_redeem(&root, &home::Redeemed { agent: alias.clone(), at, rc: amount, id: code_id });
             Json(out).into_response()
         }
         Ok((status, v)) => {
