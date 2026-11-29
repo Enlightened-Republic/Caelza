@@ -135,6 +135,7 @@ world_day_plan_patch = "runtime/patches/0029-day-plan.patch"   # hours and visit
 looks_characters_patch = "runtime/patches/0031-looks-packs-and-characters.patch"   # /api/looks/characters routed (the handlers are in api_looks.rs): a downloaded PNGtuber imported as a character any agent wears; the Looks page's Your packs and Characters cards, the Shop's Wear it, the strings
 # M5: the Procedures library runs a procedure by hand; a phone playbook's Run asks which phone and sends it as the trigger payload.
 procedures_run = "runtime/overlay/web/src/pages/Procedures.tsx"   # RunDialog over POST /api/sops/{name}/run (upstream's endpoint); the agent uses sop_execute
+world_home_cards_patch = "runtime/patches/0038-home-friends-events-wallet.patch"   # GET /api/world/{friends,events,wallet}, POST /api/world/rsvp routed (the handlers are in api_world_home.rs, a child of api_world): Home's Friends in town (the Mind's town bonds, world/town-bonds.json), Town events with an RSVP, one RC wallet (the town's history + world/redeemed.jsonl), read-only; the cards are pages/HomeTown.tsx
 # "Report a problem": the top bar's life ring and the settings dialog's Help tab open one form (components/ReportProblem.tsx,
 # lib/support.logic.ts); the gateway forwards the ticket to the support endpoint (api_support.rs) so the CSP stays 'self'.
 support_endpoint = "https://www.enlightenedrepublic.tech/api/support/"   # the default; CAELZA_SUPPORT_URL or support.json's endpoint moves it

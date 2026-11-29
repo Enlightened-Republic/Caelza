@@ -27,6 +27,7 @@ import { t } from '@/lib/i18n';
 import { getMindDigest, getMindStatus, type MindDigest, type MindStatus } from '@/lib/mind';
 import { listRuns, runStatusBadge, type SopRunSummary } from '@/lib/sops';
 import { getWorldHome, type WorldHome } from '@/lib/world';
+import TownCards from './HomeTown';
 import { AgentLook } from '@/looks/Look';
 import { useAgentName } from '@/lib/agentName';
 import type { Session, StatusResponse } from '@/types/api';
@@ -188,6 +189,11 @@ export default function Home() {
           </div>
         )}
       </Card>
+
+      {/* Ether Hollow on Home: friends in town, the town's calendar with an RSVP, one RC wallet (HomeTown.tsx). */}
+      {town.data?.enabled && (
+        <TownCards town={town.data} reload={reload} />
+      )}
 
       <Card>
         <div className="mb-1 flex items-center justify-between">
