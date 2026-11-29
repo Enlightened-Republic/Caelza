@@ -32,9 +32,9 @@ Layout.tsx) and adds the strings (i18n.ts).
  pub mod api_mind_install;
  pub mod api_world;
 @@ -2425,6 +2426,14 @@ pub async fn run_gateway_with_plugin_webhooks(
-             "/api/looks/characters/{id}/{frame}",
-             get(api_looks::handle_character_frame_get).put(api_looks::handle_character_frame_put),
-         )
+         // A store item bought with the resident's RC, and the ones its passport bag holds (api_world.rs).
+         .route("/api/looks/wardrobe/buy", post(api_world::handle_wardrobe_buy))
+         .route("/api/looks/wardrobe/town", post(api_world::handle_wardrobe_town))
 +        // The made items (the Make page): wearables drawn by the owner or an agent, worn by
 +        // any agent, sold in Ether Hollow by their maker once the owner approved them.
 +        .route("/api/looks/made", get(api_made::handle_made_list))
@@ -43,8 +43,8 @@ Layout.tsx) and adds the strings (i18n.ts).
 +            get(api_made::handle_made_get).put(api_made::handle_made_put).delete(api_made::handle_made_delete),
 +        )
 +        .route("/api/looks/made/{id}/sale", put(api_made::handle_made_sale_put))
-         // The voice (vision M10 §10): what the agent sounds like when a device
-         // reads its replies aloud; the devices' offers; the owner's ElevenLabs voices.
+         // The drawn characters the owner imported (a PNGtuber's frames), wearable by any agent.
+         .route("/api/looks/characters", get(api_looks::handle_characters_list))
          .route(
 --- a/web/src/components/layout/Header.tsx
 +++ b/web/src/components/layout/Header.tsx

@@ -20,6 +20,20 @@
 //!   end. What ran and how much of the budget is used is the gateway's file,
 //!   `<install root>/world/plan/<alias>.used.json`.
 //!
+//! - Lives here: the owner's "Lives here" toggle on the resident's card
+//!   (`lives_here`, `checkin_minutes` on its table). Inside the owner's hours
+//!   (every day all day when the grid is empty) the gateway keeps the resident
+//!   in town the whole time, renewing the visit before it ends, and wakes it
+//!   every `checkin_minutes` (30, 60, 120 or 240; an hour by default) to look
+//!   around and decide what to do. Each check-in is one wake counted against
+//!   `visits_month`, the same budget, and is written down before it runs. A
+//!   planned slot that starts takes the check-in's place (its wake restarts
+//!   the clock), no check-in runs within the waker's gap of another wake, and
+//!   the morning planning wake is not needed (a check-in may plan). With the
+//!   budget used up the resident still lives in town; only the town's own
+//!   events wake it. The last check-in and a "Bring back" that keeps it home
+//!   until its hours end are in the `.used.json` file, so a restart keeps both.
+//!
 //! Everything here is plain functions over the files' shapes and a local
 //! clock passed in, so both the tool and the gateway use one rule.
 use chrono::{Datelike, Duration as Days, NaiveDate, NaiveDateTime, Timelike};
@@ -185,7 +199,9 @@ pub struct Plans {
 }
 
 /// What the gateway ran: the month, the wakes it counted, the slots it
-/// started (`YYYY-MM-DD HH:MM`), the last day it asked for a plan.
+/// started (`YYYY-MM-DD HH:MM`), the last day it asked for a plan, and for a
+/// resident who lives here the last check-in and how long the owner keeps it
+/// home (unix seconds).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Used {
     #[serde(default)]
@@ -196,6 +212,10 @@ pub struct Used {
     pub ran: Vec<String>,
     #[serde(default)]
     pub asked: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_checkin: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_until: Option<u64>,
 }
 
 impl Used {
@@ -530,6 +550,194 @@ pub fn report(spans: &[Span], visits_month: u64, plans: &Plans, used: &Used, now
     })
 }
 
+// --- lives here ---------------------------------------------------------------------
+
+/// The check-in intervals the card offers, in minutes, and the default.
+pub const CHECKIN_CHOICES: [u64; 4] = [30, 60, 120, 240];
+pub const CHECKIN_DEFAULT: u64 = 60;
+pub const CHECKIN_MIN: u64 = 30;
+pub const CHECKIN_MAX: u64 = 240;
+/// A week in minutes.
+pub const WEEK_MIN: u32 = 7 * 24 * 60;
+/// The longest stretch of one visit before it is renewed in place.
+pub const LIVES_VISIT_MAX: u32 = 24 * 60;
+/// Renew the visit when this little of it is left.
+pub const LIVES_RENEW_MIN: u64 = 5;
+
+/// The owner's interval as the gateway runs it: 0 is the default, the rest
+/// within 30 to 240 minutes.
+pub fn checkin_every(minutes: u64) -> u64 {
+    if minutes == 0 { CHECKIN_DEFAULT } else { minutes.clamp(CHECKIN_MIN, CHECKIN_MAX) }
+}
+
+/// Every day, all day.
+pub fn all_day_lines() -> Vec<String> {
+    DAYS.iter().map(|d| format!("{d} 00:00-24:00")).collect()
+}
+
+/// The hours a resident keeps: the owner's grid, or every day all day when
+/// it lives here and the grid is empty. Off: the grid as it is.
+pub fn effective_hours(hours: &[String], lives_here: bool) -> Vec<String> {
+    if lives_here && hours.iter().all(|h| h.trim().is_empty()) { all_day_lines() } else { hours.to_vec() }
+}
+
+/// `now` as minutes since Monday 00:00.
+pub fn week_minute(now: NaiveDateTime) -> u32 {
+    weekday(now.date()) as u32 * 24 * 60 + minute_of(now)
+}
+
+/// The owner's spans as stretches of the week, `[from, to)` in week minutes,
+/// joined where they touch (across midnight, and Sunday night into Monday:
+/// such a stretch ends past WEEK_MIN). The whole week is one `(0, WEEK_MIN)`.
+pub fn stretches(spans: &[Span]) -> Vec<(u32, u32)> {
+    let mut all: Vec<(u32, u32)> = spans.iter().map(|s| (s.day as u32 * 24 * 60 + s.from, s.day as u32 * 24 * 60 + s.to)).collect();
+    all.sort();
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (from, to) in all {
+        match out.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => out.push((from, to)),
+        }
+    }
+    if out.len() > 1 && out[0].0 == 0 && out.last().is_some_and(|l| l.1 >= WEEK_MIN) {
+        let first = out.remove(0);
+        if let Some(last) = out.last_mut() {
+            last.1 = WEEK_MIN + first.1;
+        }
+    }
+    out
+}
+
+/// Minutes from `now` to the end of the owner's hours it is in; None outside
+/// them, u32::MAX when the hours are the whole week.
+pub fn minutes_to_hours_end(spans: &[Span], now: NaiveDateTime) -> Option<u32> {
+    let wm = week_minute(now);
+    for (from, to) in stretches(spans) {
+        if from == 0 && to >= WEEK_MIN {
+            return Some(u32::MAX);
+        }
+        for m in [wm, wm + WEEK_MIN] {
+            if from <= m && m < to {
+                return Some(to - m);
+            }
+        }
+    }
+    None
+}
+
+/// How long the next stretch of a live-here visit is: to the end of the
+/// hours, at most a day (the gateway renews it in place before it ends).
+pub fn lives_visit_minutes(to_end: u32) -> u64 {
+    u64::from(to_end.clamp(1, LIVES_VISIT_MAX))
+}
+
+/// Check-ins in a week of these hours: one when a stretch begins, then one
+/// every `every` minutes inside it.
+pub fn checkins_per_week(spans: &[Span], every: u64) -> u64 {
+    let every = checkin_every(every);
+    stretches(spans).iter().map(|&(from, to)| u64::from(to.min(from + WEEK_MIN) - from).div_ceil(every)).sum()
+}
+
+/// The same for a month (30 days), rounded.
+pub fn checkins_per_month(spans: &[Span], every: u64) -> u64 {
+    (checkins_per_week(spans, every) * 30 + 3) / 7
+}
+
+/// Whether a check-in is due now (unix seconds): none runs while a wake runs,
+/// within `gap_secs` of the last wake of any kind, or before `every` minutes
+/// have passed since the last check-in (a planned slot's wake counts as one).
+pub fn checkin_due(last_checkin: Option<u64>, last_wake: Option<u64>, now: u64, every: u64, gap_secs: u64, waking: bool) -> bool {
+    if waking || last_wake.is_some_and(|t| now.saturating_sub(t) < gap_secs) {
+        return false;
+    }
+    last_checkin.is_none_or(|t| now.saturating_sub(t) >= checkin_every(every) * 60)
+}
+
+/// `every hour`, `every 30 minutes`, `every 2 hours`.
+pub fn every_text(every: u64) -> String {
+    let every = checkin_every(every);
+    match every {
+        60 => "every hour".to_string(),
+        m if m % 60 == 0 => format!("every {} hours", m / 60),
+        m => format!("every {m} minutes"),
+    }
+}
+
+/// A check-in's wake: the time, how long the device keeps the resident in
+/// town, its top want, what changed in town since its last wake, its plan for
+/// the rest of the day, and the budget left; the agent decides what to do.
+pub fn checkin_prompt(
+    name: &str,
+    now: NaiveDateTime,
+    until: Option<&str>,
+    every: u64,
+    want: Option<&str>,
+    news: &[String],
+    plan_left: &[Slot],
+    left: u64,
+) -> String {
+    let stay = match until {
+        Some(end) => format!("the device keeps you in town until {end}"),
+        None => "the device keeps you in town all day".to_string(),
+    };
+    let want = want
+        .map(|w| format!(" What you want most right now: {}.", w.trim().trim_end_matches('.')))
+        .unwrap_or_default();
+    let changed = if news.is_empty() {
+        " Nothing new has happened to you in town since your last wake.".to_string()
+    } else {
+        let items = news.iter().map(|i| i.trim().trim_end_matches('.')).collect::<Vec<_>>().join("; ");
+        format!(" Since your last wake: {items}.")
+    };
+    let planned = if plan_left.is_empty() {
+        String::new()
+    } else {
+        let stops = plan_left.iter().map(|s| format!("{} {} at {}", s.at, s.doing, s.place)).collect::<Vec<_>>().join("; ");
+        format!(" Still on today's plan: {stops}.")
+    };
+    format!(
+        "[Ether Hollow] Check-in, {name}: it is {time}. You live in Ether Hollow; {stay}, and it looks in on you \
+         {every}.{want}{changed}{planned} Look around (`me`, `town`) and decide for yourself what this hour is for: \
+         a walk somewhere (`move`), a `post` or a `note`, a neighbour to visit, work at your lot, an event to go to, \
+         or rest. You may plan the next hours with the `plan` action; a planned slot takes the place of a check-in. \
+         Each check-in is one run of the model from your owner's budget ({left} left this month), so keep to a few \
+         calls, and do not spend RC yourself: say what you would buy so the owner can decide. When nothing needs \
+         doing, answer exactly NO_REPLY.",
+        time = fmt_hhmm(minute_of(now)),
+        every = every_text(every),
+    )
+}
+
+/// The slots of a day's plan not run yet whose end is still ahead.
+pub fn slots_left<'a>(plan: Option<&'a DayPlan>, now_min: u32, used: &Used) -> Vec<Slot> {
+    plan.map(|p| {
+        p.slots
+            .iter()
+            .filter(|s| s.end().is_some_and(|e| now_min < e) && !used.has_run(&slot_key(&p.day, &s.at)))
+            .cloned()
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Lives here as the card reads it: on, the interval, the projected check-ins
+/// a month in plain numbers, whether they fit the budget, the last check-in
+/// and the owner's "keep it home until".
+pub fn lives_report(lives_here: bool, every: u64, spans: &[Span], visits_month: u64, used: &Used) -> Value {
+    let every = checkin_every(every);
+    let month = checkins_per_month(spans, every);
+    json!({
+        "on": lives_here,
+        "every": every,
+        "choices": CHECKIN_CHOICES,
+        "checkins_week": checkins_per_week(spans, every),
+        "checkins_month": month,
+        "over_budget": lives_here && month > visits_month,
+        "last_checkin": used.last_checkin,
+        "home_until": used.home_until,
+    })
+}
+
 /// A path-safe alias for the file names.
 fn file_alias(alias: &str) -> String {
     let a: String = alias.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(64).collect();
@@ -826,5 +1034,98 @@ mod tests {
         assert_eq!(load_used(&root, "pip"), Used::default());
         assert!(used_path(&root, "../x").ends_with("world/plan/x.used.json"), "the alias cannot leave the folder");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lives_here_keeps_all_day_when_the_grid_is_empty_and_the_grid_when_it_is_not() {
+        assert_eq!(effective_hours(&[], true).len(), 7);
+        assert_eq!(effective_hours(&[], true)[0], "mon 00:00-24:00");
+        assert!(effective_hours(&[], false).is_empty(), "off: no hours, no day plan, as before");
+        assert_eq!(effective_hours(&lines(&["tue 09:00-17:00"]), true), lines(&["tue 09:00-17:00"]));
+        assert_eq!(effective_hours(&lines(&[" "]), true).len(), 7, "a blank grid is no grid");
+        assert_eq!(checkin_every(0), 60);
+        assert_eq!(checkin_every(5), 30);
+        assert_eq!(checkin_every(120), 120);
+        assert_eq!(checkin_every(9999), 240);
+        assert_eq!(every_text(60), "every hour");
+        assert_eq!(every_text(30), "every 30 minutes");
+        assert_eq!(every_text(240), "every 4 hours");
+    }
+
+    #[test]
+    fn the_hours_join_across_midnight_and_say_when_they_end() {
+        let all = parse_hours(&all_day_lines()).unwrap();
+        assert_eq!(stretches(&all), vec![(0, WEEK_MIN)]);
+        assert_eq!(minutes_to_hours_end(&all, at(TUE, "10:00")), Some(u32::MAX));
+        assert_eq!(lives_visit_minutes(u32::MAX), 24 * 60, "a visit is renewed at least daily");
+        let grid = parse_hours(&lines(&["tue 09:00-12:00, 12:00-17:00", "tue 20:00-24:00", "wed 00:00-02:00"])).unwrap();
+        assert_eq!(minutes_to_hours_end(&grid, at(TUE, "10:00")), Some(7 * 60), "touching spans are one stretch");
+        assert_eq!(minutes_to_hours_end(&grid, at(TUE, "23:00")), Some(3 * 60), "through midnight into Wednesday");
+        assert_eq!(minutes_to_hours_end(&grid, at(TUE, "18:00")), None, "outside the hours");
+        assert_eq!(minutes_to_hours_end(&grid, at("2026-11-25", "01:30")), Some(30));
+        // Sunday night into Monday morning is one stretch too.
+        let weekend = parse_hours(&lines(&["sun 22:00-24:00", "mon 00:00-01:00"])).unwrap();
+        assert_eq!(minutes_to_hours_end(&weekend, at("2026-11-29", "23:00")), Some(120));
+        assert_eq!(minutes_to_hours_end(&weekend, at("2026-11-30", "00:30")), Some(30));
+        assert_eq!(lives_visit_minutes(0), 1);
+    }
+
+    #[test]
+    fn the_check_ins_a_month_are_the_hours_over_the_interval() {
+        let all = parse_hours(&all_day_lines()).unwrap();
+        assert_eq!(checkins_per_week(&all, 60), 168);
+        assert_eq!(checkins_per_month(&all, 60), 720);
+        assert_eq!(checkins_per_month(&all, 30), 1440);
+        assert_eq!(checkins_per_month(&all, 120), 360);
+        assert_eq!(checkins_per_month(&all, 240), 180);
+        // Weekdays 09:00-17:00 every 2 hours: 4 a day, 20 a week, 86 a month.
+        let work = parse_hours(&lines(&["mon 09:00-17:00", "tue 09:00-17:00", "wed 09:00-17:00", "thu 09:00-17:00", "fri 09:00-17:00"])).unwrap();
+        assert_eq!(checkins_per_week(&work, 120), 20);
+        assert_eq!(checkins_per_month(&work, 120), 86);
+        // A stretch that does not divide evenly gets its first check-in at the start.
+        assert_eq!(checkins_per_week(&parse_hours(&lines(&["mon 09:00-10:30"])).unwrap(), 60), 2);
+        let used = Used { month: "2026-11".into(), used: 3, last_checkin: Some(100), ..Default::default() };
+        let report = lives_report(true, 60, &all, 300, &used);
+        assert_eq!(report["checkins_month"], 720);
+        assert_eq!(report["over_budget"], true);
+        assert_eq!(report["last_checkin"], 100);
+        assert_eq!(lives_report(false, 60, &all, 300, &used)["over_budget"], false, "off: nothing to warn about");
+        assert_eq!(lives_report(true, 240, &all, 200, &used)["over_budget"], false);
+    }
+
+    #[test]
+    fn a_check_in_waits_for_its_interval_and_never_crowds_another_wake() {
+        let gap = 600;
+        assert!(checkin_due(None, None, 10_000, 60, gap, false), "the first one comes at once");
+        assert!(!checkin_due(None, None, 10_000, 60, gap, true), "not while a wake runs");
+        assert!(!checkin_due(Some(10_000), None, 10_000 + 59 * 60, 60, gap, false));
+        assert!(checkin_due(Some(10_000), None, 10_000 + 60 * 60, 60, gap, false));
+        assert!(!checkin_due(Some(10_000), Some(10_000 + 55 * 60), 10_000 + 60 * 60, 60, gap, false), "a town event woke it five minutes ago");
+        assert!(checkin_due(Some(10_000), Some(10_000 + 49 * 60), 10_000 + 60 * 60, 60, gap, false));
+        assert!(!checkin_due(Some(10_000), Some(10_000), 10_000 + 30, 30, gap, false), "never two in the same minute");
+        // The count and the files: a check-in is kept, and a new month leaves it.
+        let mut used = Used { last_checkin: Some(5), home_until: Some(9), ..Default::default() };
+        used.count("2026-12", None);
+        assert_eq!((used.used, used.last_checkin, used.home_until), (1, Some(5), Some(9)));
+        let old: Used = serde_json::from_str(r#"{"month":"2026-11","used":2,"ran":[],"asked":null}"#).unwrap();
+        assert_eq!(old.last_checkin, None, "a file from before lives here still reads");
+        assert!(!serde_json::to_string(&Used::default()).unwrap().contains("last_checkin"), "off writes the file it wrote before");
+    }
+
+    #[test]
+    fn the_check_in_prompt_carries_the_want_the_news_and_the_plan() {
+        let plan = DayPlan { day: TUE.into(), slots: vec![slot("09:00", 60, "bank", "open the shop"), slot("15:00", 30, "the square", "the market")], set_at: 0 };
+        let used = Used { ran: vec![slot_key(TUE, "09:00")], ..Default::default() };
+        let left = slots_left(Some(&plan), 10 * 60, &used);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].at, "15:00");
+        assert!(slots_left(None, 0, &used).is_empty());
+        let p = checkin_prompt("Moss", at(TUE, "10:00"), Some("22:00 today"), 60, Some("Start one thing nobody asked for."), &["Wren replied to your post".to_string()], &left, 41);
+        for phrase in ["Check-in, Moss: it is 10:00", "until 22:00 today", "every hour", "Start one thing nobody asked for.", "Since your last wake: Wren replied to your post.", "15:00 the market at the square", "41 left this month", "`plan`", "do not spend RC yourself", "NO_REPLY"] {
+            assert!(p.contains(phrase), "{phrase}: {p}");
+        }
+        let quiet = checkin_prompt("Moss", at(TUE, "10:00"), None, 120, None, &[], &[], 3);
+        assert!(quiet.contains("all day") && quiet.contains("every 2 hours") && quiet.contains("Nothing new"), "{quiet}");
+        assert!(!quiet.contains("want most"));
     }
 }

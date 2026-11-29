@@ -62,8 +62,8 @@ interface Composed {
   complete: boolean;
 }
 
-/** The composed character for one frame, ready to draw. */
-async function compose(look: LookData, frame: Frame): Promise<Composed> {
+/** The composed character for one frame, ready to draw (also the town's copy, townSheet.ts). */
+export async function compose(look: LookData, frame: Frame): Promise<Composed> {
   const { width, height } = GRID;
   const sil = new Uint8Array(width * height);
   const det = new Uint8Array(width * height);

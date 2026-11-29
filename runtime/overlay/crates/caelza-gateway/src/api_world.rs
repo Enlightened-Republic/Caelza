@@ -105,6 +105,20 @@
 //! budget; at nothing left nothing runs and the card says so. A planned
 //! visit is remembered as one (`visit:<since>`, "My day plan took me to
 //! town..."). No grid or no budget: no day plan, as before.
+//!
+//! Lives here (the owner's toggle on the card, `lives_here` and
+//! `checkin_minutes` on the resident's table): the planner also keeps the
+//! resident in town through its hours (every day all day when the grid is
+//! empty), one visit begun at the hours' start, renewed in place before it
+//! runs out and ended when they end, and wakes it every `checkin_minutes`
+//! with its top want and the town's news since its last wake. Each check-in
+//! is counted against `visits_month` before it runs; a slot that starts takes
+//! its place, none runs within MIN_GAP of another wake, and no morning
+//! planning wake is asked for (a check-in may plan). Presence costs nothing,
+//! so a used-up budget only stops the check-ins. "Bring back" during the
+//! hours keeps it home until they end (`home_until` in the `.used.json`
+//! file); "Send to town" lifts that. Off: none of it runs, and a visit this
+//! started ends at the next tick.
 use super::AppState;
 use super::api::require_auth;
 use super::api_config;
@@ -126,6 +140,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use caelza_runtime::cron::{self, CronJobPatch, DeliveryConfig, Schedule, SessionTarget};
 use caelza_runtime::cron::scheduler::{CronDeliveryContext, run_manual_job_with_selection};
+
+/// Home's town cards: friends in town, the calendar and its RSVP, one RC wallet.
+#[path = "api_world_home.rs"]
+pub mod home;
 
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
@@ -237,6 +255,8 @@ pub struct Presence {
     pub last_error: Option<String>,
     /// The day plan's slot this visit is, when the planner started it (M10 slice 5b).
     pub plan: Option<plan::Now>,
+    /// This visit is the resident living here: the planner keeps it through the owner's hours.
+    pub lives: bool,
     /// Each `enter` bumps it; a task whose generation is stale stops.
     #[serde(skip)]
     pub generation: u64,
@@ -276,6 +296,7 @@ pub fn begin_visit(p: &mut Presence, minutes: u64, now: u64) -> u64 {
     p.last_ok = None;
     p.last_error = None;
     p.plan = None;
+    p.lives = false;
     p.generation
 }
 
@@ -363,6 +384,16 @@ struct Resident {
     /// The owner's grid and budget for the day plan (M10 slice 5b).
     hours: Vec<String>,
     visits_month: u64,
+    /// Lives in town through its hours, checked in on every `checkin_minutes`.
+    lives_here: bool,
+    checkin_minutes: u64,
+}
+
+impl Resident {
+    /// The hours it keeps: the owner's grid, or all day when it lives here and there is none.
+    fn hours_kept(&self) -> Vec<String> {
+        plan::effective_hours(&self.hours, self.lives_here)
+    }
 }
 
 /// The resident `alias` is, or the one it would be: an agent with no table
@@ -381,6 +412,8 @@ fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident {
             path: r.path,
             hours: r.hours,
             visits_month: r.visits_month,
+            lives_here: r.lives_here,
+            checkin_minutes: r.checkin_minutes,
         },
         None => Resident {
             url,
@@ -393,6 +426,8 @@ fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident {
             path: format!("/ether_hollow/residents/{alias}"),
             hours: Vec::new(),
             visits_month: 0,
+            lives_here: false,
+            checkin_minutes: 0,
         },
     }
 }
@@ -652,6 +687,8 @@ pub async fn handle_world_enter(
         );
     }
     let minutes = clamp_minutes(body.get("minutes").and_then(Value::as_u64));
+    // The owner sends it back: a "Bring back" that kept a resident who lives here home is over.
+    lift_home(&state, &alias);
     let Some(generation) = with_presence(&alias, |p| begin_visit(p, minutes, now_secs())) else {
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, "presence state poisoned");
     };
@@ -674,20 +711,22 @@ pub async fn handle_world_leave(State(state): State<AppState>, headers: HeaderMa
         Err(r) => return r,
     };
     let town = resident_for(&state, &alias);
-    let Some((was_in_town, visit)) = with_presence(&alias, |p| {
+    let Some((was_in_town, visit, was_living)) = with_presence(&alias, |p| {
         let was = p.in_town;
         let visit = (p.since, p.until, p.beats);
         // A new generation stops the task at its next beat; the state says
         // "left" now rather than ten seconds from now.
         p.generation += 1;
         p.in_town = false;
-        (was, visit)
+        (was, visit, p.lives)
     }) else {
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, "presence state poisoned");
     };
     if was_in_town {
         remember_visit(&state, &alias, visit, None);
     }
+    // A resident who lives here stays home until its hours end, or the planner would send it straight back.
+    let home_until = if town.lives_here && (was_living || was_in_town) { keep_home(&state, &town) } else { None };
     let mut told = false;
     if let Some(key) = &town.key {
         told = matches!(
@@ -695,7 +734,7 @@ pub async fn handle_world_leave(State(state): State<AppState>, headers: HeaderMa
             Ok((200, _))
         );
     }
-    Json(json!({"presence": snapshot(&alias), "was_in_town": was_in_town, "told_town": told, "agent": alias})).into_response()
+    Json(json!({"presence": snapshot(&alias), "was_in_town": was_in_town, "told_town": told, "agent": alias, "home_until": home_until})).into_response()
 }
 
 /// The visit: `here` now and every BEAT until the end, a stale generation, a
@@ -754,7 +793,9 @@ fn remember_visit(state: &AppState, alias: &str, visit: (Option<u64>, Option<u64
     // The day plan's slot, when the planner started this visit; taken, so a
     // later visit of the owner's is not remembered as planned.
     let slot = with_presence(alias, |p| if p.in_town { None } else { p.plan.take() }).flatten();
+    let lived = with_presence(alias, |p| !p.in_town && std::mem::take(&mut p.lives)).unwrap_or(false);
     let text = match &slot {
+        _ if lived => lives_visit_episode(since, now_secs(), beats, why),
         Some(s) => planned_visit_episode(since, now_secs(), planned, beats, why, s),
         None => visit_episode(since, now_secs(), planned, beats, why),
     };
@@ -1257,6 +1298,21 @@ pub fn planned_visit_episode(since: u64, ended: u64, planned_minutes: u64, beats
     text
 }
 
+/// A stretch of living in town, as the agent will remember it: how long it
+/// was out, and why it ended early when it did.
+pub fn lives_visit_episode(since: u64, ended: u64, beats: u64, why: Option<&str>) -> String {
+    let stayed = ended.saturating_sub(since) / 60;
+    let mut text = format!(
+        "[Ether Hollow] {}. I live in Ether Hollow: I was out in town for {stayed} minutes of my hours ({beats} check-in{} with the town).",
+        stamp(since),
+        if beats == 1 { "" } else { "s" }
+    );
+    if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty()) {
+        text.push_str(&format!(" It ended: {why}."));
+    }
+    text
+}
+
 /// The owner's tap, as the agent will remember it.
 pub fn owner_episode(at: u64, what: &str) -> String {
     format!("[Ether Hollow] {}. {what}", stamp(at))
@@ -1511,6 +1567,8 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         "sale" | "town_sale" => "reward",
         "reply" | "mention" | "react" => "collab",
         "note" if who.is_some() => "collab",
+        // Kinds the town may add (docs/design/ether-hollow-open-world.md): a walk with someone, a buy from a maker.
+        "walk" | "bought" if who.is_some() => "collab",
         "event_soon" | "event" => "novelty",
         "timeout" | "suspend" | "ban" | "rent_missed" => "fine",
         "post_hidden" | "revoke" | "builds_cleared" => "rejection",
@@ -1526,6 +1584,8 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         "reply" | "mention" | "note" => who.map(|w| (w, 0.5)),
         "react" => who.map(|w| (w, 0.3)),
         "sale" => who.map(|w| (w, 0.6)),
+        "walk" => who.map(|w| (w, 0.5)),
+        "bought" => who.map(|w| (w, 0.4)),
         _ => None,
     };
     Some(Inner { kind, bond })
@@ -1553,6 +1613,11 @@ pub fn inner_bond_args(who: &str, valence: f64, item: &NewsItem) -> Value {
 /// inner life) answers an error, and the item stays a memory only.
 pub fn feel(state: &AppState, alias: &str, item: &NewsItem) {
     let Some(inner) = inner_of(item) else { return };
+    // Home's Friends in town: the town's own record of who it bonded, Mind or not.
+    if let Some((who, _)) = &inner.bond {
+        let root = state.config.read().install_root_dir();
+        let _ = home::note_town_bond(&root, alias, who, &item.kind, now_secs());
+    }
     let state = state.clone();
     let alias = alias.trim().to_string();
     let item = item.clone();
@@ -1777,14 +1842,21 @@ pub fn plan_runs(enabled: bool, wake: bool, has_key: bool, hours: &[String], vis
 fn plan_report(state: &AppState, town: &Resident) -> Value {
     let root = state.config.read().install_root_dir();
     let now = chrono::Local::now().naive_local();
-    let (spans, hours_error) = match plan::parse_hours(&town.hours) {
+    let (spans, hours_error) = match plan::parse_hours(&town.hours_kept()) {
         Ok(s) => (s, None),
         Err(e) => (Vec::new(), Some(e)),
     };
-    let mut out = plan::report(&spans, town.visits_month, &plan::load_plans(&root, &town.agent), &plan::load_used(&root, &town.agent), now);
+    let used = plan::load_used(&root, &town.agent);
+    let mut out = plan::report(&spans, town.visits_month, &plan::load_plans(&root, &town.agent), &used, now);
     out["lines"] = json!(town.hours);
     out["hours_error"] = json!(hours_error);
-    out["runs"] = json!(plan_runs(town.enabled, town.wake, town.key.is_some(), &town.hours, town.visits_month));
+    out["runs"] = json!(plan_runs(town.enabled, town.wake, town.key.is_some(), &town.hours_kept(), town.visits_month));
+    // Lives here, projected over the hours it would keep with the toggle on (all day when the grid is empty).
+    let lives_spans = plan::parse_hours(&plan::effective_hours(&town.hours, true)).unwrap_or_default();
+    let mut lives = plan::lives_report(town.lives_here, town.checkin_minutes, &lives_spans, town.visits_month, &used);
+    lives["runs"] = json!(lives_runs(town.enabled, town.key.is_some(), town.lives_here));
+    lives["checkins_run"] = json!(checkins_run(town.wake, town.visits_month));
+    out["lives"] = lives;
     out["planner"] = json!(with_planner(&town.agent, |p| p.clone()).unwrap_or_default());
     out["path"] = json!(town.path);
     out
@@ -1794,8 +1866,20 @@ async fn planner_loop(state: AppState) {
     tokio::time::sleep(Duration::from_secs(30)).await;
     loop {
         for town in residents_with_keys(&state) {
-            if plan_runs(town.enabled, town.wake, town.key.is_some(), &town.hours, town.visits_month) {
-                plan_tick(&state, &town).await;
+            let lives = lives_runs(town.enabled, town.key.is_some(), town.lives_here);
+            // Presence first, so a slot that starts this tick finds the resident in town.
+            let to_end = if lives { lives_presence(&state, &town).await } else { None };
+            if !lives {
+                end_lives_if_living(&state, &town, "the owner turned Lives here off").await;
+            }
+            let mut woke = false;
+            if plan_runs(town.enabled, town.wake, town.key.is_some(), &town.hours_kept(), town.visits_month) {
+                woke = plan_tick(&state, &town).await;
+            }
+            if let Some(to_end) = to_end {
+                if !woke {
+                    lives_checkin(&state, &town, to_end).await;
+                }
             }
         }
         tokio::time::sleep(PLAN_TICK).await;
@@ -1803,22 +1887,22 @@ async fn planner_loop(state: AppState) {
 }
 
 /// One look at the clock for one resident: start the slot that is due, or
-/// ask for today's plan, within what is left of the budget.
-async fn plan_tick(state: &AppState, town: &Resident) {
+/// ask for today's plan, within what is left of the budget. True when it woke the agent.
+async fn plan_tick(state: &AppState, town: &Resident) -> bool {
     let alias = town.agent.clone();
     let now = chrono::Local::now().naive_local();
     let today = now.date();
     let month = plan::month_of(today);
     let now_min = plan::minute_of(now);
     let root = state.config.read().install_root_dir();
-    let spans = match plan::parse_hours(&town.hours) {
+    let spans = match plan::parse_hours(&town.hours_kept()) {
         Ok(s) => s,
         Err(e) => {
             with_planner(&alias, |p| {
                 p.last_tick = Some(now_secs());
                 p.last_error = Some(format!("the owner's hours do not read: {e}"));
             });
-            return;
+            return false;
         }
     };
     let plans = plan::load_plans(&root, &alias);
@@ -1832,32 +1916,39 @@ async fn plan_tick(state: &AppState, town: &Resident) {
     });
     // A wake already running (the town's or the owner's): the next tick.
     if left == 0 || wake_snapshot(&alias).waking {
-        return;
+        return false;
     }
     let day = plan::day_key(today);
     if let Some(slot) = plans.days.get(&day).and_then(|p| plan::due(p, now_min, &used)).cloned() {
         // Counted and kept before anything else, so a crash never runs it twice.
         used.count(&month, Some(plan::slot_key(&day, &slot.at)));
+        // A resident who lives here: the slot's wake is this hour's check-in.
+        if town.lives_here {
+            used.last_checkin = Some(now_secs());
+        }
         if let Err(e) = plan::save_used(&root, &alias, &used) {
             with_planner(&alias, |p| p.last_error = Some(format!("the plan's count could not be saved: {e}")));
-            return;
+            return false;
         }
         with_planner(&alias, |p| p.last_started = Some(plan::slot_key(&day, &slot.at)));
         start_slot(state, town, &slot, now_min).await;
-        return;
+        return true;
     }
-    if plan::wants_planning(&spans, today, now_min, &plans, &used, town.visits_month) {
+    // A resident who lives here is never asked for a plan: its check-ins may plan.
+    if !town.lives_here && plan::wants_planning(&spans, today, now_min, &plans, &used, town.visits_month) {
         used.asked = Some(day.clone());
         used.count(&month, None);
         if plan::save_used(&root, &alias, &used).is_err() {
-            return;
+            return false;
         }
         with_planner(&alias, |p| p.last_started = Some(format!("{day} planning")));
         let want = top_want(state, &alias).await;
         let prompt = plan::planning_prompt(&town.name, today, &spans, plan::budget_left(town.visits_month, &used, &month), want.as_deref());
         let reason = format!("time to plan your day in town ({})", plan::hours_text(&spans, plan::weekday(today)));
         let _ = wake_with_prompt(state, &alias, reason, prompt).await;
+        return true;
     }
+    false
 }
 
 /// A slot's time: the visit (ending at the slot's end), the walk to its
@@ -1868,9 +1959,10 @@ async fn start_slot(state: &AppState, town: &Resident, slot: &plan::Slot, now_mi
     let minutes = u64::from(end.saturating_sub(now_min).max(1));
     let end_text = plan::fmt_hhmm(end);
     let running = plan::Now { at: slot.at.clone(), end: end_text.clone(), place: slot.place.clone(), doing: slot.doing.clone() };
-    // A visit of the owner's already under way stays the owner's; otherwise
-    // the plan's own visit, which ends at the slot's end.
-    if !snapshot(&alias).in_town {
+    // A visit of the owner's already under way stays the owner's, and a
+    // resident who lives here is kept in town by the planner; otherwise the
+    // plan's own visit, which ends at the slot's end.
+    if !town.lives_here && !snapshot(&alias).in_town {
         let started = with_presence(&alias, |p| {
             let g = begin_visit(p, minutes, now_secs());
             p.plan = Some(running.clone());
@@ -1886,6 +1978,182 @@ async fn start_slot(state: &AppState, town: &Resident, slot: &plan::Slot, now_mi
     let prompt = plan::slot_prompt(&town.name, slot, &end_text, want.as_deref(), moved.as_deref());
     let reason = format!("your day plan: {} at {}, {}-{}", slot.doing, slot.place, slot.at, end_text);
     let _ = wake_with_prompt(state, &alias, reason, prompt).await;
+}
+
+// --- lives here ---------------------------------------------------------------------
+
+/// Whether the planner keeps a resident in town through its hours: the town
+/// is on, it holds a key, and the owner turned Lives here on. Presence costs
+/// no model run, so neither the wake switch nor the budget gates it.
+pub fn lives_runs(enabled: bool, has_key: bool, lives_here: bool) -> bool {
+    enabled && has_key && lives_here
+}
+
+/// Whether its check-ins run: the town may wake it, and the owner gave it a budget.
+pub fn checkins_run(wake: bool, visits_month: u64) -> bool {
+    wake && visits_month > 0
+}
+
+/// The visit's new end when it should be renewed now, else None: a visit of
+/// the resident living here with LIVES_RENEW_MIN or less left.
+pub fn renewal(p: &Presence, now: u64, minutes: u64) -> Option<u64> {
+    let soon = p.until.is_some_and(|u| u.saturating_sub(now) <= plan::LIVES_RENEW_MIN * 60);
+    (p.in_town && p.lives && soon).then_some(now + minutes * 60)
+}
+
+/// The end of the owner's hours as the prompt says it: `22:00 today`,
+/// `02:00 tomorrow`, `Friday 17:00`; None when the hours are the whole week.
+pub fn until_text(now: chrono::NaiveDateTime, to_end: u32) -> Option<String> {
+    if to_end == u32::MAX {
+        return None;
+    }
+    let end = now + chrono::Duration::minutes(i64::from(to_end));
+    let days = (end.date() - now.date()).num_days();
+    let time = plan::fmt_hhmm(plan::minute_of(end));
+    Some(match days {
+        0 => format!("{time} today"),
+        1 if time == "00:00" => "midnight".to_string(),
+        1 => format!("{time} tomorrow"),
+        _ => format!("{} {time}", plan::DAY_NAMES[plan::weekday(end.date())]),
+    })
+}
+
+/// Keep the resident in town while it is inside its hours: begin a visit at
+/// their start, renew it in place before it runs out, end it when they end.
+/// Some(minutes to the hours' end) while inside them and not kept home.
+async fn lives_presence(state: &AppState, town: &Resident) -> Option<u32> {
+    let alias = town.agent.clone();
+    let now_local = chrono::Local::now().naive_local();
+    let now = now_secs();
+    let root = state.config.read().install_root_dir();
+    let spans = match plan::parse_hours(&town.hours_kept()) {
+        Ok(s) => s,
+        Err(e) => {
+            with_planner(&alias, |p| p.last_error = Some(format!("the owner's hours do not read: {e}")));
+            return None;
+        }
+    };
+    let mut used = plan::load_used(&root, &alias);
+    let Some(to_end) = plan::minutes_to_hours_end(&spans, now_local) else {
+        end_lives_if_living(state, town, "its hours in town were over").await;
+        if used.home_until.take().is_some() {
+            let _ = plan::save_used(&root, &alias, &used);
+        }
+        return None;
+    };
+    if used.home_until.is_some_and(|t| now < t) {
+        return None;
+    }
+    if used.home_until.take().is_some() {
+        let _ = plan::save_used(&root, &alias, &used);
+    }
+    let minutes = plan::lives_visit_minutes(to_end);
+    let started = with_presence(&alias, |p| {
+        if !p.in_town {
+            let g = begin_visit(p, minutes, now);
+            p.lives = true;
+            return Some(g);
+        }
+        if let Some(until) = renewal(p, now, minutes) {
+            p.until = Some(until);
+        }
+        None
+    })
+    .flatten();
+    if let Some(generation) = started {
+        let (task_state, task_alias, url) = (state.clone(), alias.clone(), town.url.clone());
+        tokio::spawn(async move { beat_until_done(task_state, task_alias, url, generation).await });
+    }
+    Some(to_end)
+}
+
+/// End a visit the planner keeps for a resident who lives here, if one is
+/// under way (a visit of the owner's stays the owner's), and tell the town.
+async fn end_lives_if_living(state: &AppState, town: &Resident, why: &str) {
+    let alias = town.agent.clone();
+    let ended = with_presence(&alias, |p| {
+        if !(p.in_town && p.lives) {
+            return None;
+        }
+        p.generation += 1;
+        p.in_town = false;
+        p.last_error = None;
+        Some((p.since, p.until, p.beats))
+    })
+    .flatten();
+    if let Some(visit) = ended {
+        remember_visit(state, &alias, visit, Some(why));
+        if let Some(key) = live_key(state, &alias) {
+            let _ = call_town(&town.url, Some(&key), Some(&json!({"action": "leave"}))).await;
+        }
+    }
+}
+
+/// "Bring back" while the resident lives here: home until its hours end (the
+/// end of the day when they are the whole week), kept in its `.used.json`.
+fn keep_home(state: &AppState, town: &Resident) -> Option<u64> {
+    let root = state.config.read().install_root_dir();
+    let now_local = chrono::Local::now().naive_local();
+    let spans = plan::parse_hours(&town.hours_kept()).ok()?;
+    let to_end = plan::minutes_to_hours_end(&spans, now_local)?;
+    let minutes = if to_end == u32::MAX { 24 * 60 - plan::minute_of(now_local) } else { to_end };
+    let until = now_secs() + u64::from(minutes) * 60;
+    let mut used = plan::load_used(&root, &town.agent);
+    used.home_until = Some(until);
+    plan::save_used(&root, &town.agent, &used).ok()?;
+    Some(until)
+}
+
+/// "Send to town": a keep-home is over.
+fn lift_home(state: &AppState, alias: &str) {
+    let root = state.config.read().install_root_dir();
+    let mut used = plan::load_used(&root, alias);
+    if used.home_until.take().is_some() {
+        let _ = plan::save_used(&root, alias, &used);
+    }
+}
+
+/// The check-in, when one is due: counted and kept first, then the wake with
+/// the time, the top want, the town's news since the last wake and what is
+/// left of today's plan; spawned, so the planner keeps its clock.
+async fn lives_checkin(state: &AppState, town: &Resident, to_end: u32) {
+    if !checkins_run(town.wake, town.visits_month) {
+        return;
+    }
+    let alias = town.agent.clone();
+    let now_local = chrono::Local::now().naive_local();
+    let now = now_secs();
+    let root = state.config.read().install_root_dir();
+    let month = plan::month_of(now_local.date());
+    let mut used = plan::load_used(&root, &alias);
+    used.roll(&month);
+    let left = plan::budget_left(town.visits_month, &used, &month);
+    with_planner(&alias, |p| p.out_of_budget = left == 0);
+    if left == 0 {
+        return;
+    }
+    let w = wake_snapshot(&alias);
+    if !plan::checkin_due(used.last_checkin, w.last_at, now, town.checkin_minutes, MIN_GAP.as_secs(), w.waking) {
+        return;
+    }
+    used.last_checkin = Some(now);
+    used.count(&month, None);
+    if let Err(e) = plan::save_used(&root, &alias, &used) {
+        with_planner(&alias, |p| p.last_error = Some(format!("the check-in's count could not be saved: {e}")));
+        return;
+    }
+    with_planner(&alias, |p| p.last_started = Some(format!("{} {} check-in", plan::day_key(now_local.date()), plan::fmt_hhmm(plan::minute_of(now_local)))));
+    let news = with_wake(&alias, |w| std::mem::take(&mut w.pending_news)).unwrap_or_default();
+    let plans = plan::load_plans(&root, &alias);
+    let later = plan::slots_left(plans.days.get(&plan::day_key(now_local.date())), plan::minute_of(now_local), &used);
+    let want = top_want(state, &alias).await;
+    let until = until_text(now_local, to_end);
+    let prompt = plan::checkin_prompt(&town.name, now_local, until.as_deref(), town.checkin_minutes, want.as_deref(), &news, &later, left - 1);
+    let reason = format!("your check-in ({})", plan::every_text(town.checkin_minutes));
+    let task_state = state.clone();
+    tokio::spawn(async move {
+        let _ = wake_with_prompt(&task_state, &alias, reason, prompt).await;
+    });
 }
 
 /// `move` to the town's place for what the agent wrote; the place's name when it walked.
@@ -2351,7 +2619,7 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
     }
     let code = body.get("code").and_then(Value::as_str).map(str::trim).unwrap_or("");
     // The Shop's own check first: a code that does not check out never reaches the town.
-    let (pack, _id) = match verify_code(code, UNLOCK_PUBLIC_KEY) {
+    let (pack, code_id) = match verify_code(code, UNLOCK_PUBLIC_KEY) {
         Ok(parts) => parts,
         Err(e) => return error_response(StatusCode::BAD_REQUEST, e),
     };
@@ -2371,6 +2639,9 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
                 None => format!("The owner redeemed an RC code for me: {amount} RC."),
             };
             remember(&state, &alias, format!("redeem:{at}"), owner_episode(at, &what));
+            // Home's wallet lists the codes redeemed here beside the town's ledger.
+            let root = state.config.read().install_root_dir();
+            let _ = home::record_redeem(&root, &home::Redeemed { agent: alias.clone(), at, rc: amount, id: code_id });
             Json(out).into_response()
         }
         Ok((status, v)) => {
@@ -2583,6 +2854,7 @@ mod tests {
                 spend: true,
                 hours: vec!["mon 09:00-12:00".into()],
                 visits_month: 20,
+                ..Default::default()
             },
         );
         cfg.residents.insert("pip".into(), caelza_config::schema::EtherHollowResidentConfig { name: "Pip".into(), ..Default::default() });
@@ -2597,6 +2869,64 @@ mod tests {
         let main = resident_in(&cfg, "main");
         assert!(main.hours.is_empty() && main.visits_month == 0, "no grid: no day plan, as before");
         assert!(resident_in(&cfg, "fern").hours.is_empty());
+    }
+
+    #[test]
+    fn lives_here_is_each_residents_own_and_off_by_default() {
+        let mut cfg = two_residents();
+        let main = resident_in(&cfg, "main");
+        assert!(!main.lives_here && main.checkin_minutes == 0, "off: today's behaviour");
+        assert!(main.hours_kept().is_empty(), "off and no grid: no hours at all");
+        cfg.residents.get_mut("pip").unwrap().lives_here = true;
+        cfg.residents.get_mut("pip").unwrap().checkin_minutes = 120;
+        let pip = resident_in(&cfg, "pip");
+        assert!(pip.lives_here && pip.checkin_minutes == 120);
+        assert_eq!(pip.hours_kept().len(), 7, "no grid: every day, all day");
+        assert!(!resident_in(&cfg, "moss").lives_here, "one resident's toggle is not another's");
+        cfg.lives_here = true;
+        assert!(resident_in(&cfg, "main").lives_here, "the first resident's is the top-level table's");
+    }
+
+    #[test]
+    fn living_here_needs_the_town_a_key_and_the_toggle_and_check_ins_need_the_wake_and_a_budget() {
+        assert!(lives_runs(true, true, true));
+        assert!(!lives_runs(false, true, true), "the town is off");
+        assert!(!lives_runs(true, false, true), "not registered");
+        assert!(!lives_runs(true, true, false), "the toggle is off");
+        assert!(checkins_run(true, 10));
+        assert!(!checkins_run(false, 10), "the town may not wake it: it lives there, quietly");
+        assert!(!checkins_run(true, 0), "no budget: no check-ins");
+    }
+
+    #[test]
+    fn a_visit_of_the_resident_living_here_is_renewed_in_place_and_remembered_as_living() {
+        let mut p = Presence::default();
+        let g = begin_visit(&mut p, 60, 1_000);
+        p.lives = true;
+        assert_eq!(renewal(&p, 1_000 + 30 * 60, 24 * 60), None, "plenty left");
+        let until = renewal(&p, 1_000 + 56 * 60, 24 * 60).unwrap();
+        assert_eq!(until, 1_000 + 56 * 60 + 24 * 3600);
+        p.until = Some(until);
+        assert!(record_beat(&mut p, g, 1_000 + 61 * 60), "the same visit beats on past its first end");
+        assert_eq!(p.generation, g, "no new visit, so the ghost never flickers");
+        p.lives = false;
+        assert_eq!(renewal(&p, until - 60, 60), None, "the owner's visit ends when the owner said");
+        p.lives = true;
+        begin_visit(&mut p, 15, 9_000);
+        assert!(!p.lives, "a new visit is the owner's until the planner says otherwise");
+        assert_eq!(serde_json::to_value(&p).unwrap()["lives"], false);
+        let text = lives_visit_episode(0, 90 * 60, 540, Some("its hours in town were over"));
+        assert!(text.contains("I live in Ether Hollow") && text.contains("90 minutes") && text.contains("its hours in town were over"), "{text}");
+    }
+
+    #[test]
+    fn the_prompt_says_when_the_hours_end_in_words() {
+        let at = |t: &str| chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").unwrap();
+        assert_eq!(until_text(at("2026-11-24 10:00"), 12 * 60).as_deref(), Some("22:00 today"));
+        assert_eq!(until_text(at("2026-11-24 22:00"), 120).as_deref(), Some("midnight"));
+        assert_eq!(until_text(at("2026-11-24 22:00"), 240).as_deref(), Some("02:00 tomorrow"));
+        assert_eq!(until_text(at("2026-11-24 10:00"), 3 * 24 * 60).as_deref(), Some("Friday 10:00"));
+        assert_eq!(until_text(at("2026-11-24 10:00"), u32::MAX), None, "the whole week: all day");
     }
 
     #[test]

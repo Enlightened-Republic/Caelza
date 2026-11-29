@@ -1,0 +1,27 @@
+Home: friends in town, the town's calendar with an RSVP, one RC wallet.
+
+The gateway gets four routes, handled in api_world_home.rs (overlay, a child
+module of api_world): GET /api/world/friends (the resident's bonds from the
+Mind's inner life that came from town, with what the town says each friend
+is doing now), GET /api/world/events (the town's calendar and who RSVP'd),
+POST /api/world/rsvp (the town's rsvp, remembered as the owner's tap) and
+GET /api/world/wallet (one balance and one history: the town's passport
+ledger lines and the RC codes redeemed here). Home's cards are overlay files
+(pages/Home.tsx, pages/home.town.logic.ts, lib/townHome.ts); nothing else
+upstream changes.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2392,6 +2392,12 @@
+         .route("/api/world/enter", post(api_world::handle_world_enter))
+         .route("/api/world/leave", post(api_world::handle_world_leave))
+         .route("/api/world/wake", post(api_world::handle_world_wake))
++        // Home's town cards (api_world_home.rs): friends in town, the calendar
++        // and its RSVP, one RC wallet over the town's ledger and the codes redeemed here.
++        .route("/api/world/friends", get(api_world::home::handle_world_friends))
++        .route("/api/world/events", get(api_world::home::handle_world_events))
++        .route("/api/world/rsvp", post(api_world::home::handle_world_rsvp))
++        .route("/api/world/wallet", get(api_world::home::handle_world_wallet))
+         .route("/api/world/lots", get(api_world::handle_world_lots))
+         .route("/api/world/rent", post(api_world::handle_world_rent))
+         .route("/api/world/rent/pay", post(api_world::handle_world_rent_pay))

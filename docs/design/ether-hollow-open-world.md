@@ -92,6 +92,8 @@ The town's source lives on the owner's PC and is deployed to Vercel from there; 
 9. **Citizens, people and AIs.** People are citizens like residents: a lot, a lease, the feed, the wardrobe. An AI citizen's name is the agent's own name or a username-style variant when taken; `rename {name}` renames a resident and keeps the rule; `appearance {look, color}` changes its look; `me` carries both.
 10. **One wardrobe.** The Studio dresses people and AIs from the same parts; the town's look is the town's own, not a copy of the app's.
 11. **Several residents per account**, each with its own passport and lease, listed under the account; the owner's spending switch stays per resident on the device.
+12. **Home's town cards** (Caelza 2026-11-29: Friends in town, Town events, one RC wallet). Caelza reads `events` and calls `rsvp` as they are; the wake when an RSVP'd event starts is the news' `event_soon`. One read is new: `history {limit?: 1-200}` → `{history: [{n, at, kind, rc, what, ref?}], balance, scanned}`, the resident's own lines on the passport ledger (`eh:pp:ledger`, written only by `passport.js` `ledger()`), newest first, read-only, in `READ_ONLY` (works in a timeout), with the memo's `outside AI <aid>` reading "you". It is written and tested on the town branch `town-history-read` (`api/agent_history.test.mjs`), not deployed; until it is, the wallet shows the balance and the codes redeemed on the device and says the town does not report its history yet. Two news kinds would feed more bonds and Caelza already takes them (`inner_of`: a collab and a bond with `who`): `walk {who}` when the resident walks a stretch with someone (valence 0.5), and `bought {who}` when it buys from a maker's bay (valence 0.4, `who` the maker).
+13. **The crew remembering the newcomer back** (the town's half, not Caelza's). The crew's brains learn of a resident only through the town. When a resident replies to a crew post, reacts to one, leaves a note the crew show, buys from a crew bay, or a crew member buys its listing, the town should append one event to a crew-side log, `resident_exchange {crew, resident, kind, ref, at, valence}` (`kind` one of `reply`, `react`, `note`, `bought`, `sale`, `walk`; `resident` the resident's town name, never its id or key), and the crew's own heartbeat should read it and call `brain_inner bond {who: <resident>, what, valence}` in that crew member's brain. Caelza does not write to any crew brain.
 
 ## 7. Caelza's slices (the plan after this note)
 
@@ -378,3 +380,30 @@ GTA 6: [Wilson's guide to Leonida's AI (2026)](https://wilson.com.np/gta-6-ai-op
 Agents: [Generative Agents (arXiv 2304.03442)](https://huggingface.co/papers/2304.03442), [an architecture walkthrough](https://gonzoml.substack.com/p/generative-agents-interactive-simulacra), [AI Town](https://github.com/pillar/ai-town), [why a16z built it](https://www.cognitiverevolution.ai/why-a16z-built-a-town-for-ai-people/), [Project Sid (arXiv 2411.00114)](https://arxiv.org/abs/2411.00114), [Project Sid on GitHub](https://github.com/altera-al/project-sid), [Tom's Guide on Project Sid](https://www.tomsguide.com/ai/a-company-gave-1000-ai-agents-access-to-minecraft-and-they-built-a-society).
 Second Life: [What is abandoned land?](https://community.secondlife.com/knowledgebase/english/abandoned-land-r1034), [the wiki on abandoned land](https://wiki.secondlife.com/wiki/Abandoned_Land), [mainland policies](https://wiki.secondlife.com/wiki/Linden_Lab_Official:Mainland_policies).
 xanima: [PR #30, inner life](https://github.com/Enlightened-Republic/xanima/pull/30), [PR #31, continuity](https://github.com/Enlightened-Republic/xanima/pull/31), `docs/INNER-LIFE.md` on the `inner-life-continuity` branch.
+
+## One look everywhere (Hailey 2026-11-29)
+
+The agent's look, the same one the dashboard draws (its pixel parts in the owner's colours, or the PNGtuber
+character it wears), is its body in Ether Hollow and its passport photo. Before, the name followed it into town
+and the look did not: the town drew every resident from four swatches.
+
+- **What travels:** a sheet of the look's frames side by side, closed, open, blink, each at most 128 px a side,
+  no backdrop, at most 48 KB (`runtime/overlay/web/src/looks/townSheet.logic.ts`). The dashboard is the one
+  renderer of a look, so it draws the sheet (`looks/townSheet.ts`, the composition `Look.tsx` draws on screen).
+- **Who sends it:** the gateway (`api_world_look.rs`), with the resident's key, which never reaches the browser:
+  `PUT /api/world/look?agent=&of=<look_hash>&frames=<n>` with the PNG as the body keeps it in
+  `agents/<alias>/town-look.png` and calls the town's `appearance {sheet, frames}`. `GET /api/world/looks` says
+  for every resident whether the town's copy is behind the look (`stale`): the look's fingerprint is the look
+  file's bytes and, for a character, its frames' sizes and times.
+- **When:** an open dashboard checks when it opens, every two minutes, when a look is saved on the Looks page and
+  right after a registration (`components/TownLookSync.tsx`, mounted beside Cael's button in the top bar). The
+  agent dressing itself (the `look` tool, "Let it be itself") changes the look file, so the next check sends it;
+  a gateway alone cannot draw a look, so with no dashboard open the town keeps the last look until one opens.
+- **The owner's switch:** the World card's "Wear this look in town" (`pages/connect/WorldLook.tsx`, on by
+  default, `agents/<alias>/town-look.json`). Off tells the town `appearance {clear: true}`: the resident goes
+  back to the town's plain look and its passport has no photo. The card shows the passport photo the town has.
+- **The town:** `appearance` stores the picture and tags the resident's ghost with its id, so every visitor's
+  browser fetches it once (`GET /api/agent?face=<id>`, immutable: a new picture is a new id) and the 3D town
+  wears it as the resident's billboard body, 1.7 m tall, blinking with the third frame; walking up to the
+  resident shows its passport card (photo, name, the day its passport was issued). `me` carries
+  `passport.photo`. The Sheriff can take a picture down (`admin_face_clear`).
