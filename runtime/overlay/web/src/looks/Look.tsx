@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { getLook } from "@/lib/api";
 import { basePath } from "@/lib/basePath";
 import { CHARACTERS_EVENT, characterImage } from "@/lib/characters";
+import { MADE_EVENT, madeImage } from "@/lib/made";
 import catalogJson from "./catalog.json";
 import {
   AVATAR_SIZE,
@@ -79,7 +80,14 @@ export async function compose(look: LookData, frame: Frame): Promise<Composed> {
   detCanvas.width = width;
   detCanvas.height = height;
   const dctx = detCanvas.getContext("2d", { willReadFrequently: true })!;
-  const loaded = await Promise.all(LAYERS.map((layer) => loadImage(partUrl(basePath, look.parts[layer], frame)).catch(() => null)));
+  // A made item worn on a layer is drawn in place of its piece; the piece, if the item does not load.
+  const piece = (layer: (typeof LAYERS)[number]) => loadImage(partUrl(basePath, look.parts[layer], frame));
+  const loaded = await Promise.all(
+    LAYERS.map((layer) => {
+      const made = look.made?.[layer];
+      return (made ? madeImage(made).catch(() => piece(layer)) : piece(layer)).catch(() => null);
+    }),
+  );
   LAYERS.forEach((layer, i) => {
     const img = loaded[i];
     if (!img) return;
@@ -211,6 +219,22 @@ export function Look({ look, size = 64, talking = false, frame, decorative = fal
     window.addEventListener(CHARACTERS_EVENT, on);
     return () => window.removeEventListener(CHARACTERS_EVENT, on);
   }, [look.character]);
+  // A made item redrawn or removed on the Make page: compose again.
+  const madeKey = JSON.stringify(look.made ?? null);
+  useEffect(() => {
+    if (!look.made || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    const ids = new Set(Object.values(look.made));
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<string | null>).detail;
+      if (d === null || ids.has(d)) {
+        composed.clear();
+        setRev((n) => n + 1);
+      }
+    };
+    window.addEventListener(MADE_EVENT, on);
+    return () => window.removeEventListener(MADE_EVENT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [madeKey]);
 
   // Which frame to show: a fixed one, else the blink over the mouth.
   useEffect(() => {

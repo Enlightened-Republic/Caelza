@@ -144,6 +144,14 @@ world_home_cards_patch = "runtime/patches/0038-home-friends-events-wallet.patch"
 # lib/support.logic.ts); the gateway forwards the ticket to the support endpoint (api_support.rs) so the CSP stays 'self'.
 support_endpoint = "https://www.enlightenedrepublic.tech/api/support/"   # the default; CAELZA_SUPPORT_URL or support.json's endpoint moves it
 support_patch = "runtime/patches/0034-report-a-problem.patch"   # GET/POST /api/support routed, the life-ring button in the top bar, the Help tab, the support.* strings, support.logic.test.ts in the web list
+# Make it, wear it, sell it: the Make page (/make). The owner or an agent draws a wearable (er-wearable/1: ER Studio v2's
+# slots, up to eight colours, rows on the Looks grid and in v2's 32 x 56 town frame); any agent wears it (a look's `made`);
+# its maker sells it in Ether Hollow with `ether_hollow` `sell_made` once the owner approved the item and its price.
+made_format = "looks/made.py"   # the reference (+ looks/made_fixture.json); caelza-tools look_made.rs and web/src/looks/made.logic.ts check the same rules
+made_api = "runtime/overlay/crates/caelza-gateway/src/api_made.rs"   # GET /api/looks/made, GET|PUT|DELETE /api/looks/made/{id}, PUT /api/looks/made/{id}/sale (the owner's yes)
+make_page = "runtime/overlay/web/src/pages/Make.tsx"
+make_patch = "runtime/patches/0039-make-tab.patch"   # the routes, the page in the router and the sidebar, the make.* strings
+make_studio_requests = "docs/design/make-tab-studio-requests.md"   # what the Make tab needs from ER Studio v2
 
 # ---------------------------------------------------------------------------
 # Mind — autonomic long-term memory. xanima is the renamed openwave plugin;

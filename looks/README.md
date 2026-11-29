@@ -96,6 +96,52 @@ closed one when a frame is missing. The parts stay in the look as what it
 falls back to. The agent's own `look` tool edits the parts, and its writes
 drop the character.
 
+## Made items: make it, wear it, sell it
+
+The Make page (`/make`) draws a wearable of the owner's or an agent's own.
+An item is `er-wearable/1`, plain data and never code (`made.py` is the
+reference and says it all; `made_fixture.json` is the one item every copy of
+the rules is tested on):
+
+```
+{format, id, name, blurb, slot, layer, palette: [#rrggbb x 1-8],
+ bust: 44 rows of 40 | null,                       the Looks grid
+ town: {down, left, up: 56 rows of 32, anchor: {view: [x, y]}, sleeve?} | null,
+ maker: {agent, name}, made_by: agent|owner|studio, price_rc?, sale?}
+```
+
+Rows are characters: `.` is clear, `1` to `8` a palette colour. The slot is
+one of ER Studio v2's (`head_top face neck torso_over back hand_l hand_r
+feet`) and decides the Looks layer it is worn on (`hat`, `accessory`,
+`outfit`; feet are town only). The palette may not use the renderer's key
+colours. The `town` part is ER Studio v2's accessory format (its
+docs/V2_SPEC.md section 4) as rows: `made.to_studio(item)` gives v2's
+`manifest.json` and PNGs, `made.from_studio(manifest, art)` turns any v2
+accessory, the Ether Hollow Clothing Store's included, into an item. Its
+`bust` is the front view placed on the Looks grid by the Shop's converter
+(`scripts/looks_store.py` `fit_for` + `place`), so a piece made here and the
+same piece bought in the Shop sit alike; a slot that converter keeps in town
+(feet, back, hands, a hair-tagged hat) comes over with no `bust` until one is
+drawn.
+
+- The Runtime keeps items in `<install root>/looks/made/<id>.json`
+  (`api_made.rs`, `/api/looks/made`), checked by the same rules as here
+  (caelza-tools `look_made.rs`) and by the dashboard (`web/src/looks/made.logic.ts`).
+- A look wears one through `made` (layer -> item id); `Look.tsx` draws the
+  item in place of that layer's piece, which stays as the fallback.
+- The agent's `look` tool: `made`, `make {item}`, `wear_made {item}`,
+  `take_off {layer}`, behind the same Let it be itself as `set`.
+- Selling: the owner approves an item and a price on the Make page
+  (`PUT /api/looks/made/<id>/sale`), then its maker's `ether_hollow` tool
+  `sell_made {item}` sends the town's `list` (kind `digital`, the agent's own
+  checkout, RC) with what the item is under `wear` (id, slot, colours, maker and
+  `v`, the drawing's digest; no pixels: the town takes at most 4 KB a body). A
+  new drawing drops the yes.
+
+What the Make page asks of ER Studio v2 (a create-and-validate route, a
+Looks-grid view per accessory) is in
+`docs/design/make-tab-studio-requests.md`.
+
 ## The look as a profile picture
 
 "Save as avatar" on the customizer (`/looks/<alias>`) downloads

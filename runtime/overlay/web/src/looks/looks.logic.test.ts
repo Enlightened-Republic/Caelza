@@ -506,3 +506,6 @@ test("a look saved before the neck keeps working: a bare neck, a choker or a sca
   const unknown = upgradeParts({ accessory: "accessory.wings" }, catalog);
   assert.deepEqual(unknown, { accessory: "accessory.wings", neck: NECK_NONE }, "only a piece that exists on the neck moves");
 });
+
+// The made items (the Make page) run with this suite, so the web test list needs no new entry.
+import "./made.logic.test.ts";
