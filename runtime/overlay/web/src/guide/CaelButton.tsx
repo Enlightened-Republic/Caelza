@@ -40,6 +40,7 @@ const TITLE_KEYS: Record<ReturnType<typeof screenOf>, string> = {
   agent: "nav.agent",
   looks: "nav.looks",
   shop: "nav.shop",
+  town: "nav.town",
   connect: "nav.connect",
   setup: "nav.setup",
   quickstart: "nav.quickstart",
