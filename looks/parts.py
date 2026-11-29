@@ -1,7 +1,7 @@
 """The pixel part library behind every agent's look (vision M8).
 
 A look is a 40 x 44 pixel character built from one part per layer:
-backdrop, body, outfit, hair, hat, face, accessory. Every part is drawn as
+backdrop, body, outfit, hair, hat, neck, face, accessory. Every part is drawn as
 code here (rectangles on the grid), in a *key palette*: the skin, hair,
 outfit, accent and eye pixels are written in improbable key colours, and the
 renderer (this module for previews and checks, `Look.tsx` on the dashboard)
@@ -15,9 +15,10 @@ and `check` keeps those in step with this file and the catalog.
 
 Grid conventions (shared with the dashboard's renderer): head box x 11..28,
 y 10..27; eyes start at x = 14 and x = 22, y 17..20; mouth y 24..27; body
-from y 29. Draw order: backdrop, then the silhouette layers (body, outfit,
-hair, hat) which get one outline around their union, then the detail layers
-(face, accessory) on top, unoutlined.
+from y 29; neck x 16..23 y 28..31. Draw order: backdrop, then the silhouette
+layers (body, outfit, hair, hat) which get one outline around their union,
+then the detail layers (neck, face, accessory) on top, unoutlined. The neck
+is its own layer so a choker or a scarf is worn with shades or glasses.
 """
 from __future__ import annotations
 
@@ -74,10 +75,17 @@ LAYERS: tuple[tuple[str, str], ...] = (
     ("outfit", "silhouette"),
     ("hair", "silhouette"),
     ("hat", "silhouette"),
+    # Over the collar and any hair that falls past the chin, under the face and the accessory.
+    ("neck", "detail"),
     ("face", "detail"),
     ("accessory", "detail"),
 )
 LAYER_ORDER = [layer for layer, _ in LAYERS]
+#: The layers a default is dealt over, in the order the deal was first made: the neck came later and
+#: is bare in every default, so adding it changed no agent's face.
+DEALT = ("backdrop", "body", "outfit", "hair", "hat", "face", "accessory")
+#: What a look saved before the neck layer wears there.
+NECK_NONE = "neck.none"
 SLOTS = ("skin", "hair", "outfit", "accent", "eyes")
 
 
@@ -613,6 +621,7 @@ part("face.pixel", "Pixel", "arcade", ("eyes",))(_face(_eye_pixel, brows="up"))
 # ---- accessories ---------------------------------------------------------------
 
 part("accessory.none", "None", "starter")(nothing)
+part("neck.none", "None", "starter")(nothing)
 
 
 @part("accessory.glasses", "Glasses", "starter", ("accent",))
@@ -815,6 +824,7 @@ CAEL_LOOK: dict = {
         "outfit": "outfit.constellation",
         "hair": "hair.swoop",
         "hat": "hat.none",
+        "neck": "neck.none",
         "face": "face.galaxy",
         "accessory": "accessory.none",
     },
@@ -840,14 +850,32 @@ def default_look(alias: str, catalog: dict) -> dict:
         by_layer.setdefault(p["layer"], []).append(p["id"])
     h = fnv1a(alias)
     parts: dict[str, str] = {}
-    for i, layer in enumerate(LAYER_ORDER):
+    for i, layer in enumerate(DEALT):
         ids = by_layer[layer]
         parts[layer] = ids[(h >> (i * 4)) % len(ids)]
+    parts = {layer: parts.get(layer, NECK_NONE) for layer in LAYER_ORDER}
     colors: dict[str, str] = {}
     for i, slot in enumerate(SLOTS):
         palette = catalog["colors"][slot]
         colors[slot] = palette[(h >> (i * 3 + 7)) % len(palette)]
     return {"version": 1, "parts": parts, "colors": colors}
+
+
+def upgrade_look(look: dict) -> dict:
+    """A look saved before the neck layer, made current (looks.logic.ts `upgradeParts`, look.rs
+    `upgrade_parts`, the same rule): no neck is a bare one, and an accessory that is now a neck piece
+    (`accessory.<x>` gone, `neck.<x>` there: the Ether Hollow choker and scarf) moves to the neck."""
+    parts = dict(look.get("parts") or {})
+    neck = parts.get("neck") or NECK_NONE
+    acc = parts.get("accessory")
+    if isinstance(acc, str) and acc.startswith("accessory.") and acc not in PARTS:
+        moved = "neck." + acc.split(".", 1)[1]
+        if moved in PARTS and neck == NECK_NONE:
+            neck, acc = moved, "accessory.none"
+    parts["neck"] = neck
+    if acc is not None:
+        parts["accessory"] = acc
+    return {**look, "parts": parts}
 
 
 def load_catalog(path: Path) -> dict:
@@ -875,7 +903,7 @@ def avatar_look(look: dict) -> dict:
 
 def avatar(look: dict, size: int = AVATAR_SIZE) -> "Image.Image":
     """The closed frame on a size x size square: nearest neighbour at the scale, the edges continued (clamped)."""
-    shown = avatar_look(look)
+    shown = avatar_look(upgrade_look(look))
     im = compose(shown["parts"], "closed", shown["colors"])
     g = avatar_geometry(size)
     out = _image().new("RGBA", (size, size), (0, 0, 0, 0))

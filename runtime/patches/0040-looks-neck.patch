@@ -1,0 +1,18 @@
+The neck: a layer of its own between the outfit and the accessory, so a
+choker or a scarf is worn with shades or glasses. The layer lists, the
+migration of a look saved before it (a choker or a scarf saved as the
+accessory moves to the neck) and the draw order are in the overlay
+(web/src/looks/looks.logic.ts, crates/caelza-tools/src/look.rs,
+crates/caelza-gateway/src/api_looks.rs) and looks/parts.py; this patch adds
+the Looks page's tab name.
+
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1886,6 +1886,7 @@
+     'looks.layer_face': "Face",
+     'looks.layer_hair': "Hair",
+     'looks.layer_hat': "Hat",
++    'looks.layer_neck': "Neck",
+     'looks.layer_outfit': "Outfit",
+     'looks.layers': "Layers",
+     'looks.load_failed': "Couldn't load the saved look; showing the default.",

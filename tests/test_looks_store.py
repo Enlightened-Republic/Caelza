@@ -103,7 +103,8 @@ def test_the_converter_maps_v2_slots_to_caelza_layers_and_sells_at_the_towns_pri
     assert [it["pack"] for it in shelf["items"]] == ["eh_backwards_snapback", "eh_punk_mohawk", "eh_studded_leather_jacket", "eh_spiked_choker",
                                                       "eh_combat_boots", "eh_pom_beanie"], "the town's order, every town item"
     assert {k: by[k]["layer"] for k in by} == {"backwards-snapback": "hat", "punk-mohawk": "hair", "studded-leather-jacket": "outfit",
-                                              "spiked-choker": "accessory", "combat-boots": None, "pom-beanie": "hat"}
+                                              "spiked-choker": "neck", "combat-boots": None, "pom-beanie": "hat"}
+    assert by["spiked-choker"]["part"] == "neck.eh_spiked_choker", "v2's neck slot is Caelza's neck layer, worn with shades"
     assert by["combat-boots"]["town_only"] and by["combat-boots"]["preview"]["rows"], "feet: owned, worn in town, previewed"
     assert by["spiked-choker"]["price_rc"] == 90, "the town's price, not v2's 999"
     assert any("spiked-choker: v2 says 999 RC, the town 90 RC" in line for line in report)
@@ -174,7 +175,7 @@ def test_sync_replaces_only_the_stores_block_and_is_the_same_twice(tmp_path: Pat
     assert [p["id"] for p in merged["packs"] if p.get("store")] == [it["pack"] for it in json.loads(first[1])["items"]]
     assert not any(p["pack"] == "eh_studded_leather_jacket" and p["layer"] == "hat" for p in merged["parts"])
     assert {p["id"] for p in merged["parts"] if p["pack"].startswith("eh_")} == {
-        "hat.eh_backwards_snapback", "hair.eh_punk_mohawk", "outfit.eh_studded_leather_jacket", "accessory.eh_spiked_choker", "hat.eh_pom_beanie"}
+        "hat.eh_backwards_snapback", "hair.eh_punk_mohawk", "outfit.eh_studded_leather_jacket", "neck.eh_spiked_choker", "hat.eh_pom_beanie"}
     store.sync(town, store.load_v2_dir(v2_checkout), cat, out)
     assert (cat.read_text(encoding="utf-8"), out.read_text(encoding="utf-8")) == first, "a second sync changes nothing"
     # An item the town drops leaves the Shop with it; a price the town changes changes here.

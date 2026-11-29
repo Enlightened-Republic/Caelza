@@ -40,6 +40,7 @@ SHEET_BASE_PARTS = {
     "outfit": "outfit.hoodie",
     "hair": "hair.swoop",
     "hat": "hat.none",
+    "neck": "neck.none",
     "face": "face.round",
     "accessory": "accessory.none",
 }
@@ -202,7 +203,12 @@ def check(catalog: dict) -> list[str]:
                 if px[3] and (px[0], px[1], px[2]) not in keys | fixed | own:
                     problems.append(f"{pid} ({frame}) has the colour {px[:3]} which is neither a key nor a fixed colour")
                     break
-    for path, im in expected_files(catalog).items():
+    expected = expected_files(catalog)
+    for path in sorted(PARTS_DIR.rglob("*.png")):
+        # A piece that moved layer (the choker, accessory -> neck) leaves its old PNG behind; nothing serves it.
+        if path not in expected:
+            problems.append(f"orphan {path.relative_to(REPO_ROOT)}: no part exports it any more; delete it")
+    for path, im in expected.items():
         if not path.exists():
             problems.append(f"missing {path.relative_to(REPO_ROOT)}: run scripts/looks.py export")
         elif not current(path, im):

@@ -62,7 +62,11 @@ static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const LOOK_FILE: &str = "look.json";
 pub const WARDROBE_FILE: &str = "wardrobe.json";
-pub const LAYERS: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
+pub const LAYERS: [&str; 8] = ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"];
+/// The neck came after the first looks were saved: a look without one (an
+/// older dashboard's PUT, a look.json from before) wears a bare neck. The
+/// dashboard moves a choker or a scarf saved as an accessory onto it.
+pub const NECK_NONE: &str = "neck.none";
 pub const SLOTS: [&str; 5] = ["skin", "hair", "outfit", "accent", "eyes"];
 /// A look or a wardrobe is small; anything bigger is not one.
 const MAX_BYTES: usize = 16 * 1024;
@@ -177,10 +181,10 @@ pub(crate) fn validate_look(value: &Value) -> Result<Value, String> {
         .ok_or("parts must be an object of layer -> part id")?;
     let mut clean_parts = Map::new();
     for layer in LAYERS {
-        let id = parts
-            .get(layer)
-            .and_then(Value::as_str)
-            .ok_or_else(|| format!("parts.{layer} is required"))?;
+        let id = match parts.get(layer) {
+            None if layer == "neck" => NECK_NONE,
+            found => found.and_then(Value::as_str).ok_or_else(|| format!("parts.{layer} is required"))?,
+        };
         if !is_part_id(id, layer) {
             return Err(format!("parts.{layer}: {id:?} is not a {layer} part id"));
         }
@@ -799,7 +803,8 @@ mod tests {
             "version": 1,
             "parts": {
                 "backdrop": "backdrop.space", "body": "body.sprout", "outfit": "outfit.hoodie",
-                "hair": "hair.swoop", "hat": "hat.none", "face": "face.round", "accessory": "accessory.none"
+                "hair": "hair.swoop", "hat": "hat.none", "neck": "neck.none", "face": "face.round",
+                "accessory": "accessory.none"
             },
             "colors": {"skin": "#E0A98A", "hair": "#7b6bff", "outfit": "#1a1250", "accent": "#22e6ff", "eyes": "#22e6ff"}
         })
@@ -826,6 +831,28 @@ mod tests {
         bad["version"] = json!(2);
         assert_eq!(validate_look(&bad).unwrap_err(), "version must be 1");
         assert!(validate_look(&json!("nope")).is_err());
+    }
+
+    #[test]
+    fn a_look_from_before_the_neck_wears_a_bare_one_and_a_neck_piece_is_kept() {
+        let mut old = good_look();
+        old["parts"].as_object_mut().unwrap().remove("neck");
+        old["parts"]["accessory"] = json!("accessory.eh_spiked_choker");
+        let clean = validate_look(&old).expect("an old look still saves");
+        assert_eq!(clean["parts"]["neck"], NECK_NONE);
+        assert_eq!(clean["parts"]["accessory"], "accessory.eh_spiked_choker", "the dashboard moves it, not the shape check");
+        let mut both = good_look();
+        both["parts"]["neck"] = json!("neck.eh_cable_scarf");
+        both["parts"]["accessory"] = json!("accessory.eh_wayfarer_shades");
+        let clean = validate_look(&both).expect("a scarf and shades together");
+        assert_eq!(clean["parts"]["neck"], "neck.eh_cable_scarf");
+        assert_eq!(clean["parts"]["accessory"], "accessory.eh_wayfarer_shades");
+        let mut bad = good_look();
+        bad["parts"]["neck"] = json!("accessory.shades");
+        assert_eq!(validate_look(&bad).unwrap_err(), "parts.neck: \"accessory.shades\" is not a neck part id");
+        let mut bad = good_look();
+        bad["parts"]["neck"] = json!(7);
+        assert_eq!(validate_look(&bad).unwrap_err(), "parts.neck is required");
     }
 
     #[test]
