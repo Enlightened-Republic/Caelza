@@ -12,6 +12,11 @@
 //! The agent it shapes already exists: the device's first run or the Setup
 //! page made it with its model. The name follows the dashboard's rule
 //! (`identity.logic.ts`), so the Looks page and Ether Hollow take it as is.
+//!
+//! Its traits reach the Mind (`mind_traits.rs`): the ones Cael gives
+//! (`traits`) replace the pick's in IDENTITY.md and in the Mind's
+//! `traitsByAgent`; without them the owner's first-run pick is what the
+//! Mind gets. An entry the owner edited in the Mind's config stays theirs.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +24,8 @@ use async_trait::async_trait;
 use caelza_api::tool::{Tool, ToolOutput, ToolResult};
 use caelza_config::schema::Config;
 use serde_json::{Value, json};
+
+use crate::mind_traits;
 
 pub const GUIDE: &str = "cael";
 pub const PREFERRED: &str = "main";
@@ -87,6 +94,8 @@ pub struct Shape {
     pub creature: Option<String>,
     pub vibe: Option<String>,
     pub emoji: Option<String>,
+    /// The traits Cael gives (`mind_traits::clean_traits`); None keeps the first run's pick.
+    pub traits: Option<Vec<String>>,
     pub soul: String,
     pub owner: Owner,
 }
@@ -109,6 +118,7 @@ pub fn parse_shape(args: &Value) -> Result<Shape, String> {
         creature: one_line(args.get("creature"), MAX_LINE_CHARS)?,
         vibe: one_line(args.get("vibe"), MAX_LINE_CHARS)?,
         emoji: one_line(args.get("emoji"), 8)?,
+        traits: args.get("traits").filter(|v| !v.is_null()).map(mind_traits::clean_traits).transpose()?,
         soul,
         owner: Owner {
             name: owner_name,
@@ -143,7 +153,7 @@ pub fn existing_look(markdown: &str) -> Option<String> {
 }
 
 /// The agent's IDENTITY.md: the dashboard's template (identity.logic.ts) with Cael's lines filled in.
-/// What Cael leaves out (creature, vibe, emoji) and what he never sets (traits, quirk, likes, the
+/// What Cael leaves out (creature, vibe, emoji, traits) and what he never sets (quirk, likes, the
 /// look in words) is kept from the file the first run wrote from the owner's pick.
 pub fn identity_markdown(shape: &Shape, existing: Option<&str>) -> String {
     let old = |field: &str| existing.and_then(|m| existing_field(m, field));
@@ -159,8 +169,10 @@ pub fn identity_markdown(shape: &Shape, existing: Option<&str>) -> String {
         .unwrap_or_else(|| "curious and warm, a little cheeky; the rest is mine to shape".to_string());
     let emoji = shape.emoji.clone().or_else(|| old("Emoji")).unwrap_or_else(|| "✨".to_string());
     let mut extra = String::new();
+    let given_traits = shape.traits.as_ref().map(|t| t.join(", "));
     for field in ["Traits", "Quirk", "Likes"] {
-        if let Some(v) = old(field) {
+        let given = if field == "Traits" { given_traits.clone() } else { None };
+        if let Some(v) = given.or_else(|| old(field)) {
             extra.push_str(&format!("- **{field}:** {v}\n"));
         }
     }
@@ -248,6 +260,8 @@ pub struct ShapeAgentTool {
     /// Every agent but Cael, alias → workspace.
     agents: BTreeMap<String, PathBuf>,
     cael_workspace: PathBuf,
+    /// The Mind's service root, where the traits go (`mind_traits::service_root`); None writes no traits.
+    mind_root: Option<PathBuf>,
 }
 
 impl ShapeAgentTool {
@@ -258,11 +272,17 @@ impl ShapeAgentTool {
             .filter(|alias| alias.as_str() != GUIDE)
             .map(|alias| (alias.clone(), config.agent_workspace_dir(alias)))
             .collect();
-        Self { agents, cael_workspace: config.agent_workspace_dir(GUIDE) }
+        Self { agents, cael_workspace: config.agent_workspace_dir(GUIDE), mind_root: Some(mind_traits::service_root()) }
     }
 
     pub fn from_parts(agents: BTreeMap<String, PathBuf>, cael_workspace: PathBuf) -> Self {
-        Self { agents, cael_workspace }
+        Self { agents, cael_workspace, mind_root: None }
+    }
+
+    /// The Mind whose `traitsByAgent` the shaped agent's traits go into.
+    pub fn with_mind_root(mut self, root: PathBuf) -> Self {
+        self.mind_root = Some(root);
+        self
     }
 
     /// The agent to shape: the one named, else `main`, else the only one there is.
@@ -315,6 +335,11 @@ impl Tool for ShapeAgentTool {
                 "creature": { "type": "string", "description": "What kind of creature it is, one line (e.g. 'a quiet fox of an AI who likes lists')." },
                 "vibe": { "type": "string", "description": "Its vibe, one line." },
                 "emoji": { "type": "string", "description": "One emoji for it." },
+                "traits": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "3 to 5 short words for its character, which steer its moods and wants in its memory (e.g. curious, warm, calm, playful, a little shy). Leave out to keep the personality the owner picked."
+                },
                 "soul": { "type": "string", "description": "Its personality, a few paragraphs in plain words: how it talks, what it cares about, what it is for, what it never does." },
                 "owner": {
                     "type": "object",
@@ -355,11 +380,27 @@ impl Tool for ShapeAgentTool {
             }
             written.push(path.display().to_string());
         }
+        // The traits into the Mind: Cael's when he gave some, else the first run's pick.
+        let mind = match &self.mind_root {
+            None => Value::Null,
+            Some(root) => {
+                let result = match &shape.traits {
+                    Some(t) => mind_traits::sync(root, &alias, t).map(|o| Some((t.clone(), o))),
+                    None => mind_traits::sync_from_workspace(root, &alias, &ws),
+                };
+                match result {
+                    Ok(Some((t, o))) => mind_traits::report(&alias, &t, &o),
+                    Ok(None) => json!({"agent": alias, "outcome": "no personality the Mind knows in its files; nothing written"}),
+                    Err(e) => json!({"agent": alias, "outcome": format!("not written: {e}")}),
+                }
+            }
+        };
         Ok(ToolResult::ok(ToolOutput::json(json!({
             "agent": alias,
             "name": shape.name,
             "owner": shape.owner.name,
             "files": written,
+            "mind_traits": mind,
             "next": format!(
                 "{} is ready and knows who {} is from its next reply. Tell them to say hello to {} (its tab in the chat); the Looks page renames it, and \"Let it be itself\" there lets it shape itself further.",
                 shape.name, shape.owner.name, shape.name
@@ -475,6 +516,63 @@ mod tests {
         let cael = std::fs::read_to_string(root.join("agents/cael/workspace/USER.md")).unwrap();
         assert!(cael.contains("- **Name:** Sam") && cael.contains("Moss (`main`)"));
         assert!(d["next"].as_str().unwrap().contains("say hello to Moss"));
+    }
+
+    #[test]
+    fn cael_s_traits_replace_the_picks_and_bad_ones_are_refused() {
+        let picked = "- **Name:** Moss\n- **Traits:** witty, honest, laid-back\n- **Quirk:** answers in one-liners\n";
+        let mut a = args();
+        a["traits"] = json!(["Warm", "a little shy", "calm"]);
+        let s = parse_shape(&a).unwrap();
+        assert_eq!(s.traits, Some(vec!["warm".to_string(), "a little shy".to_string(), "calm".to_string()]));
+        let id = identity_markdown(&s, Some(picked));
+        assert!(id.contains("- **Traits:** warm, a little shy, calm\n- **Quirk:** answers in one-liners"), "{id}");
+        assert!(!id.contains("witty"));
+        assert_eq!(parse_shape(&args()).unwrap().traits, None);
+        let mut a = args();
+        a["traits"] = json!(["a", "b", "c", "d", "e", "f"]);
+        assert!(parse_shape(&a).is_err());
+    }
+
+    fn mind(root: &Path) -> PathBuf {
+        let m = root.join("mind");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::write(m.join("config.json"), "{\"brain\": {\"innerLife\": {\"excludeAgents\": [\"cael\"]}}}").unwrap();
+        m
+    }
+
+    fn by_agent(m: &Path) -> Value {
+        let cfg: Value = serde_json::from_str(&std::fs::read_to_string(m.join("config.json")).unwrap()).unwrap();
+        cfg["brain"]["innerLife"]["traitsByAgent"].clone()
+    }
+
+    #[tokio::test]
+    async fn the_pick_reaches_the_mind_unless_cael_gives_traits() {
+        let root = root();
+        let m = mind(&root);
+        let t = tool(&root, &["main"]).with_mind_root(m.clone());
+        let ws = root.join("agents/main/workspace");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(ws.join("IDENTITY.md"), "- **Name:** main\n- **Traits:** curious, upbeat, chatty\n").unwrap();
+        let r = t.execute(args()).await.unwrap();
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(r.output.data().unwrap()["mind_traits"]["outcome"], "written");
+        assert_eq!(by_agent(&m)["main"], json!(["curious", "cheerful", "outgoing"]), "the first run's pick, in the Mind's words");
+        let mut a = args();
+        a["traits"] = json!(["steady", "dry-humored", "warm"]);
+        let r = t.execute(a.clone()).await.unwrap();
+        assert!(r.success);
+        assert_eq!(by_agent(&m)["main"], json!(["steady", "dry-humored", "warm"]), "a reshape moves it");
+        let identity = std::fs::read_to_string(ws.join("IDENTITY.md")).unwrap();
+        assert!(identity.contains("- **Traits:** steady, dry-humored, warm"));
+        // The owner edits the Mind's entry: a later reshape leaves it.
+        let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(m.join("config.json")).unwrap()).unwrap();
+        cfg["brain"]["innerLife"]["traitsByAgent"]["main"] = json!(["grumpy"]);
+        std::fs::write(m.join("config.json"), cfg.to_string()).unwrap();
+        a["traits"] = json!(["bold"]);
+        let r = t.execute(a).await.unwrap();
+        assert_eq!(r.output.data().unwrap()["mind_traits"]["outcome"], "kept the owner's");
+        assert_eq!(by_agent(&m)["main"], json!(["grumpy"]));
     }
 
     #[tokio::test]

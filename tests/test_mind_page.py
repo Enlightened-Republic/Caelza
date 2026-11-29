@@ -13,6 +13,7 @@ PATCH = (REPO_ROOT / "runtime" / "patches" / "0003-mind-page.patch").read_text()
 PATCH_HOME = (REPO_ROOT / "runtime" / "patches" / "0005-home-procedures.patch").read_text()
 PATCH_SHARE = (REPO_ROOT / "runtime" / "patches" / "0016-mind-share.patch").read_text()
 PATCH_INSTALL = (REPO_ROOT / "runtime" / "patches" / "0017-mind-install.patch").read_text()
+PATCH_TRAITS = (REPO_ROOT / "runtime" / "patches" / "0033-mind-traits.patch").read_text()
 API_MIND = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_mind.rs").read_text()
 CLIENT = (OVERLAY / "web" / "src" / "lib" / "mind.ts").read_text()
 PAGE = (OVERLAY / "web" / "src" / "pages" / "Memory.tsx").read_text()
@@ -33,10 +34,10 @@ def test_patch_touches_only_the_files_it_claims():
 
 
 def test_the_page_calls_only_routes_the_gateway_mounts():
-    mounted = {route for patch in (PATCH, PATCH_HOME, PATCH_SHARE, PATCH_INSTALL) for route in re.findall(r'"(/api/mind/[a-z]+)"', patch)}
+    mounted = {route for patch in (PATCH, PATCH_HOME, PATCH_SHARE, PATCH_INSTALL, PATCH_TRAITS) for route in re.findall(r'"(/api/mind/[a-z]+)"', patch)}
     called = set(re.findall(r"(/api/mind/[a-z]+)", CLIENT))
     assert mounted == called == {"/api/mind/status", "/api/mind/recall", "/api/mind/forget", "/api/mind/review", "/api/mind/digest",
-                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install"}
+                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install", "/api/mind/traits"}
     for handler in ("handle_mind_status", "handle_mind_recall", "handle_mind_forget",
                     "handle_mind_review_list", "handle_mind_review_decide"):
         assert f"pub async fn {handler}" in API_MIND, handler

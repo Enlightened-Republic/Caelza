@@ -19,12 +19,17 @@
 //!   would go, what is there already, and the running job's stage, progress,
 //!   log tail and error
 //! - `POST /api/mind/install`  start the job (one at a time)
+//! - `POST /api/mind/traits`   `{agent?}`: the personality each agent's files
+//!   record (the first run's pick, the Runtime's starter) into the Mind's
+//!   `brain.innerLife.traitsByAgent` (caelza-tools `mind_traits`: an entry the
+//!   owner edited stays theirs); the install's `config` stage does the same
 //!
 //! Archives are unpacked with the system `tar` (Windows 10 and later ship
 //! `tar.exe`, which reads zips too), so nothing new is linked in.
 
 use super::AppState;
 use super::api::require_auth;
+use caelza_tools::mind_traits::{self, Outcome};
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -569,7 +574,7 @@ pub fn with_inner_life(cfg: &mut Value) -> bool {
 
 // --- the job ----------------------------------------------------------------------------
 
-async fn run_install(agents: Vec<String>) -> Result<(), String> {
+async fn run_install(agents: Vec<String>, workspaces: Vec<(String, PathBuf)>) -> Result<(), String> {
     let lay = layout();
     let windows = cfg!(windows);
     std::fs::create_dir_all(&lay.mind_dir).map_err(|e| format!("creating {}: {e}", lay.mind_dir.display()))?;
@@ -768,8 +773,8 @@ async fn run_install(agents: Vec<String>) -> Result<(), String> {
     // 5b. The inner life on for the owner's agents (not Cael), before the service
     //     reads its config; an innerLife already there is the owner's and stays.
     stage("config", "turning on the agent's inner life");
-    let inner_written = {
-        let paths = super::api_mind_share::service_paths();
+    let paths = super::api_mind_share::service_paths();
+    let mut inner_written = {
         let mut cfg = super::api_mind_share::read_json(&paths.config)?;
         if with_inner_life(&mut cfg) {
             super::api_mind_share::write_json(&paths.config, &cfg, false)?;
@@ -780,13 +785,24 @@ async fn run_install(agents: Vec<String>) -> Result<(), String> {
             false
         }
     };
+    // Each agent's personality as its traits (derived once; an owner's entry stays).
+    for (alias, ws) in &workspaces {
+        match mind_traits::sync_from_workspace(&paths.root, alias, ws) {
+            Ok(Some((traits, outcome))) => {
+                inner_written |= outcome == Outcome::Written;
+                log(format!("traits for {alias}: {} ({})", traits.join(", "), outcome.as_str()));
+            }
+            Ok(None) => {}
+            Err(e) => log(format!("traits for {alias}: {e}")),
+        }
+    }
 
     // 6. Start the service, unless one already answers.
     stage("start", "starting the Mind");
     if health(MIND_PORT).await {
         log(format!("a Mind already answers on 127.0.0.1:{MIND_PORT}; not starting another"));
         if inner_written {
-            log("restart the Mind once for the inner life to start (it reads config.json when it starts)");
+            log("restart the Mind once for the inner life and the traits to start (it reads config.json when it starts)");
         }
     } else {
         let logs = lay.mind_dir.join("logs");
@@ -942,10 +958,12 @@ pub async fn handle_install_post(State(state): State<AppState>, headers: HeaderM
             ..Install::default()
         };
     }
-    let mut agents: Vec<String> = state.config.read().agents.keys().cloned().collect();
+    let config = state.config.read().clone();
+    let mut agents: Vec<String> = config.agents.keys().cloned().collect();
     agents.sort();
+    let workspaces: Vec<(String, PathBuf)> = agents.iter().map(|a| (a.clone(), config.agent_workspace_dir(a))).collect();
     tokio::spawn(async move {
-        let result = run_install(agents).await;
+        let result = run_install(agents, workspaces).await;
         if let Ok(mut j) = job().lock() {
             j.running = false;
             j.finished = true;
@@ -960,6 +978,43 @@ pub async fn handle_install_post(State(state): State<AppState>, headers: HeaderM
         }
     });
     Json(report()).into_response()
+}
+
+/// POST /api/mind/traits: `{agent}` (or no body for every agent): the personality
+/// each agent's IDENTITY.md / SOUL.md records, as its traits in this device's
+/// Mind. The Mind takes them at its next start (`restart_needed` when it runs).
+pub async fn handle_traits_post(State(state): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let wanted = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|v| v.get("agent").and_then(Value::as_str).map(|s| s.trim().to_string()))
+        .filter(|s| !s.is_empty());
+    let config = state.config.read().clone();
+    let mut aliases: Vec<String> = config.agents.keys().cloned().collect();
+    aliases.sort();
+    if let Some(w) = &wanted {
+        if !aliases.iter().any(|a| a == w) {
+            return error_response(StatusCode::NOT_FOUND, format!("no agent `{w}`"));
+        }
+        aliases.retain(|a| a == w);
+    }
+    let root = super::api_mind_share::service_paths().root;
+    let mut out = Vec::new();
+    let mut written = false;
+    for alias in &aliases {
+        match mind_traits::sync_from_workspace(&root, alias, &config.agent_workspace_dir(alias)) {
+            Ok(Some((traits, outcome))) => {
+                written |= outcome == Outcome::Written;
+                out.push(mind_traits::report(alias, &traits, &outcome));
+            }
+            Ok(None) => out.push(json!({"agent": alias, "traits": [], "outcome": "no personality the Mind knows"})),
+            Err(e) => out.push(json!({"agent": alias, "traits": [], "outcome": format!("not written: {e}")})),
+        }
+    }
+    let restart_needed = written && health(MIND_PORT).await;
+    Json(json!({"agents": out, "written": written, "restart_needed": restart_needed})).into_response()
 }
 
 #[cfg(test)]

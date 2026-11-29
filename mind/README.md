@@ -195,6 +195,25 @@ already there), then restart the Mind (it reads the file when it starts).
 `"innerLife": false` turns it off again; `brain_inner status` shows the
 state.
 
+The traits follow the agent's personality. The one the owner picks on the
+first run (or the Runtime's starter one, for an agent made elsewhere) goes
+into `brain.innerLife.traitsByAgent.<agent>` in the same `config.json`, in
+the words xanima knows: Sunny & curious is `curious, cheerful, outgoing`,
+Dry & witty `dry-humored, blunt, calm`, Gentle & cozy `warm, steady, a
+little sensitive`, Bold & chaotic `bold, playful, chaotic`, Dreamy & artsy
+`creative, allusive, introverted`, Calm & clever `calm, sharp, steady`, the
+starter `curious, warm, playful` (IDENTITY.md keeps the pick's own words).
+When Cael shapes the agent he can give it traits of his own (`shape_agent`'s
+`traits`), which replace the pick's. The first run writes them
+(`POST /api/mind/traits`), and *Turn on memory* does it for every agent
+whose files record a personality, once. Caelza notes what it wrote in
+`caelza-traits.json` beside `config.json`; an entry that differs from that,
+or that was removed, is the owner's and is never touched again. Cael is
+left out. A trait set in the brain itself (the identity field `Traits`,
+through `brain_identity`) wins over the config, so the agent's and the
+owner's own words always come first. The Mind reads `config.json` when it
+starts: traits written while it runs arrive with its next start.
+
 Still open from xanima's host-side behaviour: the last-24h digest. The
 system-noise filter is already in the service (`brain_episode_append` skips
 heartbeat polls, cron wakes and `NO_REPLY`), so the runtime's own heartbeats

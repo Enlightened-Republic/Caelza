@@ -103,7 +103,8 @@ def test_the_job_does_what_the_scripts_do_in_the_same_places():
     assert "if !quiet {" in GATEWAY
     # One job at a time, behind the dashboard's auth, never on the phone.
     assert "an install is already running" in GATEWAY
-    assert GATEWAY.count("require_auth(&state, &headers)") == 2
+    # Every route (GET and POST /api/mind/install, POST /api/mind/traits) checks it.
+    assert GATEWAY.count("require_auth(&state, &headers)") == 3 == GATEWAY.count("pub async fn handle_")
     assert 'if cfg!(target_os = "android")' in GATEWAY
 
 

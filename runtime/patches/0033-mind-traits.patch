@@ -1,0 +1,35 @@
+The agent's personality reaches the Mind's Traits: the first run's pick
+(lib/buddy.logic.ts) or the Runtime's starter IDENTITY.md (0032), and the
+traits Cael gives through shape_agent, land in the Mind's
+`brain.innerLife.traitsByAgent`, so the inner life's needs, moods and wants
+follow who the agent is. The pick's character words stay in IDENTITY.md;
+the Mind gets the words xanima 0.8.0 knows (`TRAIT_EFFECTS`).
+
+The overlay holds the logic: crates/caelza-tools/src/mind_traits.rs (the
+presets' Mind words, the merge that leaves an owner's entry alone, the
+record of what Caelza wrote beside the service's config.json), the
+shape_agent tool's `traits`, and the gateway's `POST /api/mind/traits` and
+the Mind install's config stage (api_mind_install.rs). This patch registers
+the module (caelza-tools lib.rs) and the route (caelza-gateway lib.rs).
+
+--- a/crates/caelza-tools/src/lib.rs
++++ b/crates/caelza-tools/src/lib.rs
+@@ -75,6 +75,7 @@ pub mod llm_task;
+ pub mod look;
+ pub mod voice;
+ pub mod shape_agent;
++pub mod mind_traits;
+ pub mod mcp_client;
+ pub mod mcp_context;
+ pub mod mcp_deferred;
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2382,6 +2382,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+             "/api/mind/install",
+             get(api_mind_install::handle_install_get).post(api_mind_install::handle_install_post),
+         )
++        // The agents' personalities as the Mind's traits (brain.innerLife.traitsByAgent).
++        .route("/api/mind/traits", post(api_mind_install::handle_traits_post))
+         // Ether Hollow: the resident's key and presence are the gateway's,
+         // the model only acts through the ether_hollow tool.
+         .route("/api/world", get(api_world::handle_world_get))
