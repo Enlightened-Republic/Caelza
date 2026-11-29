@@ -38,6 +38,28 @@ accessory) on top. Faces have three frames: `closed`, `open`, `blink`.
 3. `python3 scripts/looks.py export`, then look at `runtime/overlay/web/public/looks/sheets/<pack>.png`.
 4. `python3 scripts/looks.py check` (CI runs it through `tests/test_looks.py`).
 
+## Stores: pieces made elsewhere, sold one by one for RC
+
+`looks/store/<store>.json` holds a store's items as pieces already placed on
+the grid in their own colours (none of them keys, so nothing recolours them);
+`parts.py` registers each wearable one as a part, and `catalog.json` lists
+every item as its own pack priced `{"rc": n}` with its `maker` and where the
+town sells it (`town.bay`, `town.item`). The first store is the **Ether Hollow
+clothing store**: Gion's clothes, synced from the town's
+`clothing_items.json` (prices, ids) and ER Studio v2's accessory catalog (art)
+by one command:
+
+```
+python3 scripts/looks_store.py sync --town <world/game3d/gion/clothing_items.json> --v2 <ER-Studio-v2 checkout>
+python3 scripts/looks_store.py show
+```
+
+The agent's resident buys an item with RC in town (Spending RC on, the owner
+confirms the price; `POST /api/looks/wardrobe/buy`), and anything its passport
+bag holds is in the wardrobe (`POST /api/looks/wardrobe/town`). The slot
+mapping, the purchase flow and the town's side are in
+[docs/design/looks-store-rc.md](../docs/design/looks-store-rc.md).
+
 ## Characters: a downloaded PNGtuber as a look
 
 A PNGtuber is a set of drawn frames, not pieces on the grid: our store's

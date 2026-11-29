@@ -2,7 +2,9 @@
 // agent's pixel look becomes the town's four swatches and a name-tag color,
 // the config write for the spending switch, and the words for a visit. The
 // day plan (M10 slice 5b): the owner's weekly grid as the card edits it, the
-// config writes for it and the budget, and the agent's plan as lines.
+// config writes for it and the budget, and the agent's plan as lines. Lives
+// here: the toggle's config writes, the check-ins a month it would cost over
+// the owner's hours (the same rule as the Runtime's), and the words for it.
 import type { Slot } from "@/looks/looks.logic";
 import type { WorldLook, WorldPlanNow, WorldPresence, WorldSlot, WorldTagColor } from "@/lib/world";
 import type { PatchOp } from "./connect.logic";
@@ -335,6 +337,89 @@ export function slotState(day: string, slot: WorldSlot, ran: readonly string[], 
 /** The slot running now, as Home and the card say it: `at the bank: opening the shop, until 10:00`. */
 export function planNowLine(now: WorldPlanNow): string {
   return `at ${now.place}: ${now.doing}, until ${now.end}`;
+}
+
+/** Lives here: the check-in intervals the card offers, in minutes, and the default (the Runtime's). */
+export const CHECKIN_CHOICES = [30, 60, 120, 240] as const;
+export type CheckinEvery = (typeof CHECKIN_CHOICES)[number];
+export const CHECKIN_DEFAULT: CheckinEvery = 60;
+const WEEK = 7 * 24 * 60;
+
+/** The interval as the Runtime runs it: 0 is the default, the rest within 30 to 240 minutes. */
+export function checkinEvery(minutes: number | null | undefined): number {
+  const m = Math.floor(minutes ?? 0);
+  if (!Number.isFinite(m) || m <= 0) return CHECKIN_DEFAULT;
+  return Math.min(240, Math.max(30, m));
+}
+
+/** The grid's hours as stretches of the week in minutes, joined where they touch (Sunday night into Monday too). No day on: every day all day. */
+export function stretchesOf(grid: readonly DayHours[]): [number, number][] {
+  const on = grid.filter((d) => d.on);
+  const days = on.length ? on : PLAN_DAYS.map((day) => ({ day, on: true, from: "00:00", to: "24:00" }));
+  const spans: [number, number][] = [];
+  for (const d of days) {
+    const i = PLAN_DAYS.indexOf(d.day);
+    const from = minutesOf(d.from);
+    const to = minutesOf(d.to);
+    if (i < 0 || from === null || to === null || to <= from || from >= 24 * 60) continue;
+    spans.push([i * 24 * 60 + from, i * 24 * 60 + to]);
+  }
+  spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const out: [number, number][] = [];
+  for (const [from, to] of spans) {
+    const last = out[out.length - 1];
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  if (out.length > 1 && out[0]![0] === 0 && out[out.length - 1]![1] >= WEEK) {
+    const first = out.shift()!;
+    out[out.length - 1]![1] = WEEK + first[1];
+  }
+  return out;
+}
+
+/** Check-ins in a week: one when a stretch of hours begins, then one every `every` minutes inside it. */
+export function checkinsPerWeek(grid: readonly DayHours[], every: number): number {
+  const e = checkinEvery(every);
+  return stretchesOf(grid).reduce((n, [from, to]) => n + Math.ceil((Math.min(to, from + WEEK) - from) / e), 0);
+}
+
+/** The same over a month (30 days), rounded as the Runtime rounds it. */
+export function checkinsPerMonth(grid: readonly DayHours[], every: number): number {
+  return Math.floor((checkinsPerWeek(grid, every) * 30 + 3) / 7);
+}
+
+/** The config writes for the toggle and the interval, under the resident's own table. */
+export function livesOps(on: boolean, every: number, path = "/ether_hollow"): PatchOp[] {
+  const table = path.trim().replace(/\/+$/, "") || "/ether_hollow";
+  return [
+    { op: "add", path: `${table}/lives_here`, value: on },
+    { op: "add", path: `${table}/checkin_minutes`, value: checkinEvery(every) },
+  ];
+}
+
+/**
+ * The cost in plain words beside the toggle: the check-ins a month, and,
+ * when they are more than the budget, about which day of the month it runs
+ * out (after that the agent still lives in town; only the town's own events
+ * wake it). `words` carries the phrases, `{n}`, `{budget}` and `{day}` filled.
+ */
+export function livesCostLine(
+  perMonth: number,
+  budget: number,
+  words: { cost: string; fits: string; over: string; none: string },
+): { line: string; over: boolean } {
+  const cost = words.cost.replace("{n}", String(perMonth));
+  if (budget <= 0) return { line: `${cost} ${words.none}`, over: perMonth > 0 };
+  if (perMonth <= budget) return { line: `${cost} ${words.fits.replace("{budget}", String(budget))}`, over: false };
+  const day = Math.max(1, Math.floor((budget / perMonth) * 30));
+  return { line: `${cost} ${words.over.replace("{budget}", String(budget)).replace("{day}", String(day))}`, over: true };
+}
+
+/** The interval a budget can carry over these hours: the shortest choice whose month fits, or null when none does. */
+export function everyThatFits(grid: readonly DayHours[], budget: number): CheckinEvery | null {
+  for (const e of CHECKIN_CHOICES) if (budget > 0 && checkinsPerMonth(grid, e) <= budget) return e;
+  return null;
 }
 
 /** Where the owner opens the town itself, to watch the ghost. */

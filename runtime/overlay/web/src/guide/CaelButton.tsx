@@ -16,6 +16,7 @@ import { getQuickstartState } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { WebSocketClient } from "@/lib/ws";
 import { AgentLook } from "@/looks/Look";
+import { TownLookSync } from "@/components/TownLookSync";
 import {
   EMPTY_REPLY,
   caelReady,
@@ -85,6 +86,8 @@ export function CaelButton() {
       >
         <AgentLook alias="cael" size={30} />
       </button>
+      {/* One look everywhere: the residents' looks reach the town from whichever page is open. */}
+      <TownLookSync />
       {/* Into the body: the top bar's backdrop blur would otherwise be the
           containing block of this fixed panel and clip it to 56 px. */}
       {open && typeof document !== "undefined" ? createPortal(<GuidePanel onClose={close} />, document.body) : null}

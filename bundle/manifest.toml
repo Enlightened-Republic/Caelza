@@ -97,6 +97,12 @@ conversation_patch = "runtime/patches/0013-looks-in-conversation.patch"
 # carries the unlock route, the API client and the Shop's strings; the pieces, the catalog and the Shop are overlay.
 unlock_codes = "scripts/unlock_codes.py"                 # keygen | mint | verify | public-key
 unlock_patch = "runtime/patches/0014-unlock-codes.patch"
+# The Ether Hollow clothing store in the Shop: Gion's items one by one, priced in RC as the town prices them, bought by
+# the agent's resident through the town's own `buy` (behind Spending RC, the maker paid through the town's ledger);
+# what the passport bag holds is in the wardrobe. One command syncs the shelf from the town file and ER Studio v2.
+looks_store = "scripts/looks_store.py"                   # sync --town <clothing_items.json> [--v2 <checkout> | --v2-url <forge>] | show
+looks_store_shelf = "looks/store/ether-hollow.json"
+looks_store_patch = "runtime/patches/0036-looks-store-rc.patch"   # POST /api/looks/wardrobe/{buy,town} routed (the handlers are in api_world.rs), the shop.store_* strings
 # Cael in the top bar of every page (vision §3.4): "explain this screen" in his words with no model needed, and a
 # question answered by the `cael` agent over the gateway's chat socket in one guide conversation the browser keeps.
 guide_button = "runtime/overlay/web/src/guide/CaelButton.tsx"   # + guide.logic.ts and its node test
@@ -113,6 +119,7 @@ world_door = "runtime/overlay/web/src/pages/connect/World.tsx"                # 
 world_door_patch = "runtime/patches/0019-world-door.patch"                    # the card's strings, Cael's sentence about it, its logic test in the web test list
 world_wake_patch = "runtime/patches/0020-world-wake.patch"                    # [ether_hollow] wake, POST /api/world/wake, the waker started with the gateway, the card's wake strings; the waker is in api_world.rs
 world_rent_patch = "runtime/patches/0021-world-rent.patch"                    # GET /api/world/lots, POST /api/world/{rent,rent/pay,redeem} behind the spending switch, the card's rent strings and the Shop's RC entry; RC codes are the Shop's codes with pack rc<amount>
+world_look_patch = "runtime/patches/0037-one-look.patch"   # one look everywhere: /api/world/looks, /api/world/look{,/share,/sheet} routed (the handlers are in api_world_look.rs), the World card's look strings; the dashboard draws the town's sheet (looks/townSheet.ts) and TownLookSync sends it on register, a Looks save and the agent dressing itself; the town's `appearance` action wears it as the body and the passport photo
 agent_name_patch = "runtime/patches/0022-agent-name.patch"   # the agent's name (IDENTITY.md): the chat header, the tabs, the strings, the test list
 persona_patch = "runtime/patches/0023-persona.patch"         # [persona] free in the schema; the look and identity tools registered for every agent but Cael, their rows and prompt lines; the Looks page's strings; the test list
 voice_patch = "runtime/patches/0024-voice.patch"             # the voice tool registered beside them; the gateway's /api/voice routes (api_voice.rs is in the overlay); the chat reads replies aloud (AgentContext's reply event, AgentChat's speaker); the voice strings; the test list
@@ -120,6 +127,7 @@ menu_patch = "runtime/patches/0025-menu.patch"               # the Plugins page 
 meet_patch = "runtime/patches/0026-meet.patch"               # Cael's one tool, shape_agent (overlay crates/caelza-tools/src/shape_agent.rs), registered for him alone; its rows and prompt line
 world_home_patch = "runtime/patches/0027-world-home.patch"   # GET /api/world/home, Home's Town tile glance; the town in the Mind (episodes for wakes, visits and the owner's taps) and world/last-wake.json are in api_world.rs
 world_residents_patch = "runtime/patches/0028-world-residents.patch"   # [ether_hollow.residents.<alias>] (name, key, spend) beside the first resident, EtherHollowConfig::resident/residents, the ether_hollow tool for every resident agent, the card's resident-row strings; ?agent= on every /api/world route is in api_world.rs
+world_lives_here_patch = "runtime/patches/0035-lives-here.patch"   # lives_here and checkin_minutes on each resident (off: as before), the tool plans all day without a grid, the card's Lives here strings; the presence through the owner's hours and the check-ins (each a wake counted against visits_month) are in api_world.rs, the rule and the projection in ether_hollow_plan.rs
 chat_agent_patch = "runtime/patches/0030-chat-shows-the-agent.patch"   # the chat says which agent it is: the top bar's "Chat with <name>" and its look (the tab in front, through the overlay's lib/activeChat.ts), the empty chat's heading is the agent's name with a line saying it is yours or Cael, the browser tab title, the strings, the test list
 buddy_patch = "runtime/patches/0032-buddy.patch"   # the starter IDENTITY.md / SOUL.md / AGENTS.md every new agent gets: a companion with a look, moods and wants, never "How can I help you today?"; the first run's personality strings and the buddy logic test in the web list (the pick and the files it writes are lib/buddy.logic.ts, pages/setup/Setup.tsx)
 mind_traits_patch = "runtime/patches/0033-mind-traits.patch"   # the mind_traits module (overlay crates/caelza-tools/src/mind_traits.rs) and POST /api/mind/traits routed (the handler is in api_mind_install.rs): the personality an agent starts with (the first run's pick, the starter IDENTITY.md) and the traits Cael gives through shape_agent become its traits in the Mind (brain.innerLife.traitsByAgent); an entry the owner edited stays theirs

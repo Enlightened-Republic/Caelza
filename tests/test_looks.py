@@ -32,6 +32,8 @@ PATCH = (REPO_ROOT / "runtime" / "patches" / "0011-looks-and-shop.patch").read_t
 # The unlock codes (M8e) moved the Shop's priced-pack strings into patch 0014.
 PATCH_UNLOCK = (REPO_ROOT / "runtime" / "patches" / "0014-unlock-codes.patch").read_text()
 PATCH_CHARACTERS = (REPO_ROOT / "runtime" / "patches" / "0031-looks-packs-and-characters.patch").read_text(encoding="utf-8")
+# The Ether Hollow clothing store's strings (tests/test_looks_store.py pins the rest of it).
+PATCH_STORE = (REPO_ROOT / "runtime" / "patches" / "0036-looks-store-rc.patch").read_text(encoding="utf-8")
 BUILD_SH = (REPO_ROOT / "runtime" / "build.sh").read_text()
 MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())
 
@@ -48,7 +50,8 @@ def test_the_catalog_the_parts_and_the_exports_agree():
     import looks as cli
 
     assert cli.check(catalog) == []
-    assert [p["id"] for p in catalog["packs"]] == ["starter", "cosmic", "arcade"]
+    # The drawn packs, then the Ether Hollow clothing store's items (tests/test_looks_store.py).
+    assert [p["id"] for p in catalog["packs"] if not p.get("store")] == ["starter", "cosmic", "arcade"]
     assert sum(1 for p in catalog["parts"] if p["pack"] == "starter") >= 25
     out = subprocess.run([sys.executable, "-I", str(REPO_ROOT / "scripts" / "looks.py"), "check"], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
@@ -155,7 +158,7 @@ def test_patch_touches_only_the_files_it_claims():
 def test_every_string_the_pages_use_is_in_the_patch():
     used = set(re.findall(r'"((?:looks|shop)\.[a-z_]+)"', LOOKS_PAGE + SHOP_PAGE))
     used |= {f"looks.layer_{layer}" for layer in lib.LAYER_ORDER} | {f"looks.slot_{slot}" for slot in lib.SLOTS}
-    added = set(re.findall(r"^\+    '((?:looks|shop)\.[a-z_]+)': ", PATCH + PATCH_UNLOCK + PATCH_CHARACTERS, re.M))
+    added = set(re.findall(r"^\+    '((?:looks|shop)\.[a-z_]+)': ", PATCH + PATCH_UNLOCK + PATCH_CHARACTERS + PATCH_STORE, re.M))
     removed = set(re.findall(r"^-    '((?:looks|shop)\.[a-z_]+)': ", PATCH_UNLOCK, re.M))
     assert used and used <= added - removed, sorted(used - (added - removed))
     assert "+    'nav.looks': 'Looks'," in PATCH and "+    'nav.shop': 'Shop'," in PATCH

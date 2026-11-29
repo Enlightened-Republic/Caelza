@@ -1,0 +1,49 @@
+The Ether Hollow clothing store in the Shop: Gion's items, one by one, in RC.
+
+The gateway routes two wardrobe calls whose handlers are in api_world.rs
+(overlay), beside the town's other taps: POST /api/looks/wardrobe/buy buys a
+store item with the resident's RC through the town's own `buy` (behind the
+Spending RC switch, at the price the owner confirmed, one order id per item so
+a retry is never a second charge) and opens it in the wardrobe; POST
+/api/looks/wardrobe/town opens the store items the resident's passport bag
+already holds. The strings get the shop.store_* set. The shelf itself
+(looks/store/ether-hollow.json, the catalog's store block, the PNGs) is made by
+scripts/looks_store.py from the town's clothing_items.json and ER Studio v2's
+accessory catalog; the Shop's store section and the looks logic are overlay.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2415,6 +2415,9 @@ pub async fn run_gateway_with_plugin_webhooks(
+             get(api_looks::handle_wardrobe_get).put(api_looks::handle_wardrobe_put),
+         )
+         .route("/api/looks/wardrobe/unlock", post(api_looks::handle_wardrobe_unlock))
++        // A store item bought with the resident's RC, and the ones its passport bag holds (api_world.rs).
++        .route("/api/looks/wardrobe/buy", post(api_world::handle_wardrobe_buy))
++        .route("/api/looks/wardrobe/town", post(api_world::handle_wardrobe_town))
+         // The drawn characters the owner imported (a PNGtuber's frames), wearable by any agent.
+         .route("/api/looks/characters", get(api_looks::handle_characters_list))
+         .route(
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1919,6 +1919,21 @@ const translations: Record<Locale, Record<string, string>> = {
+     'shop.unlock': "Unlock",
+     'shop.unlocked': "Unlocked. The pack is in your wardrobe.",
+     'shop.unlocking': "Checking\u2026",
++    'shop.store_by': "by {maker}",
++    'shop.store_items': "items",
++    'shop.store_buy': "Buy for {rc} RC",
++    'shop.store_confirm': "Pay {rc} RC from {name}'s passport for {item}? {maker} is paid through the town's ledger.",
++    'shop.store_pay': "Pay {rc} RC",
++    'shop.store_cancel': "Cancel",
++    'shop.store_buying': "Buying in town\u2026",
++    'shop.store_bought': "{item} is yours: {rc} RC paid, {balance} RC left. It is in every agent's Looks now.",
++    'shop.store_already': "{item} was already in {name}'s bag in town, so it is in your wardrobe now. Nothing was charged.",
++    'shop.store_from_town': "From {name}'s bag in town: {items}.",
++    'shop.store_short': "{name} has {balance} RC; this is {rc} RC.",
++    'shop.store_spend_off': "Turn on Spending RC for {name} on the Connect page to pay with RC.",
++    'shop.store_no_resident': "Register your agent in Ether Hollow (Connect) to pay with RC, or paste an unlock code.",
++    'shop.store_town_only': "Worn in Ether Hollow. A Caelza look is head and shoulders, so it does not show here.",
++    'shop.store_owned': "Yours",
+     'shop.updated': "New packs arrive with releases. This catalog was updated",
+     'nav.procedures': 'Procedures',
+     'nav.config': 'Config',
