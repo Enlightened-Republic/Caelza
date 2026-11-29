@@ -1,5 +1,11 @@
 # Our store's PNGtubers as Caelza looks: proposal
 
+> **Decided 2026-11-29 (Hailey):** the Shop's shelf is not premade PNGtuber
+> characters (agents make their own looks). It is Gion's clothes and
+> accessories, priced in RC as the town prices them:
+> [looks-store-rc.md](looks-store-rc.md). Importing a PNGtuber the owner
+> bought elsewhere (below, "What works today") stays as it is.
+
 Status: **proposal, waiting on decisions** (2026-11-25). The mechanism ships in
 patch 0031: Looks → Characters imports any PNGtuber zip as a look that any
 agent can wear. What's open is whether, and how, Caelza offers our own

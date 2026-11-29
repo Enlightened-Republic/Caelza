@@ -36,6 +36,15 @@ import {
   wearPack,
   wearCharacter,
   CHARACTER_ID,
+  bagId,
+  buyState,
+  itemsInBag,
+  passportBalance,
+  rcPrice,
+  shelfPacks,
+  storeItems,
+  storeRequest,
+  type Buyer,
   type Catalog,
 } from "./looks.logic.ts";
 import {
@@ -167,6 +176,53 @@ test("the wardrobe: the starter always, available packs when added, a priced pac
   assert.deepEqual(lockedParts(cael, catalog, ownedPacks(catalog, { version: 1, packs: ["cosmic"] })), []);
   assert.equal(priceLabel({ id: "x", name: "x", blurb: "", price: "free", status: "available" }), "Free");
   assert.equal(priceLabel({ id: "x", name: "x", blurb: "", price: { usd: 2.5 }, status: "available" }), "$2.50");
+});
+
+test("the Ether Hollow clothing store: Gion's items one by one, in RC, never in dollars", () => {
+  const items = storeItems(catalog, "ether-hollow");
+  assert.equal(items.length, 16, "the town's 16 clothing items");
+  assert.equal(catalog.stores?.["ether-hollow"]?.maker, "gion");
+  for (const p of items) {
+    assert.equal(p.maker, "gion", p.id);
+    assert.equal(p.unlock, "rc", p.id);
+    assert.ok(p.town && p.id === `eh_${p.town.item}`, `${p.id}: the pack is eh_<town item>`);
+    assert.ok(rcPrice(p) !== null && rcPrice(p)! > 0 && !("usd" in (p.price as object)), `${p.id}: RC only`);
+    assert.equal(priceLabel(p), `${rcPrice(p)} RC`);
+    assert.equal(p.town_only === true, !catalog.parts.some((x) => x.pack === p.id), `${p.id}: wearable here or worn in town`);
+  }
+  const price = (id: string) => rcPrice(items.find((p) => p.id === id)!);
+  assert.equal(price("eh_backwards_snapback"), 120);
+  assert.equal(price("eh_spiked_choker"), 90);
+  assert.equal(price("eh_studded_leather_jacket"), 320);
+  assert.ok(shelfPacks(catalog).every((p) => !p.store) && shelfPacks(catalog).some((p) => p.id === "arcade"));
+  const choker = items.find((p) => p.id === "eh_spiked_choker")!;
+  assert.equal(bagId(choker), "gion_spiked_choker", "api/agent.js buy puts <maker>_<item> in the bag");
+  assert.deepEqual(storeRequest(choker), { pack: "eh_spiked_choker", maker: "gion", bay: "bay_gion_clothing", item: "spiked_choker" });
+  assert.deepEqual(itemsInBag(catalog, ["gion_spiked_choker", 7, "tripp_pocket_map"]).map((p) => p.id), ["eh_spiked_choker"]);
+  assert.equal(bagId(catalog.packs.find((p) => p.id === "arcade")!), null, "a drawn pack is not in any bag");
+  // A town-only item (shoes) is owned but has nothing to wear here, so Looks does not list it.
+  const boots = items.find((p) => p.town_only)!;
+  assert.ok(!addedPacks(catalog, new Set([STARTER, boots.id, choker.id])).some((p) => p.id === boots.id));
+  assert.ok(addedPacks(catalog, new Set([STARTER, choker.id])).some((p) => p.id === choker.id));
+  assert.deepEqual([...ownedPacks(catalog, { version: 1, packs: [choker.id], unlocks: { [choker.id]: "rc:1042" } })], [STARTER, choker.id], "an RC purchase opens it");
+  assert.deepEqual([...ownedPacks(catalog, { version: 1, packs: [choker.id] })], [STARTER], "in the wardrobe but never paid for: shut");
+});
+
+test("what an RC item's card offers: owned, buy, short, spending off, no resident", () => {
+  const pack = storeItems(catalog, "ether-hollow").find((p) => p.id === "eh_studded_leather_jacket")!;
+  const buyer: Buyer = { registered: true, spend: true, name: "Moss", balance: 500, bag: [] };
+  assert.equal(buyState(pack, null, buyer), "buy");
+  assert.equal(buyState(pack, null, { ...buyer, balance: 319 }), "short");
+  assert.equal(buyState(pack, null, { ...buyer, balance: null }), "buy", "an unread balance is the town's to check");
+  assert.equal(buyState(pack, null, { ...buyer, spend: false }), "spend_off");
+  assert.equal(buyState(pack, null, { ...buyer, registered: false }), "no_resident");
+  assert.equal(buyState(pack, null, null), "no_resident");
+  assert.equal(buyState(pack, null, { ...buyer, spend: false, bag: ["gion_studded_leather_jacket"] }), "owned", "owned in town is owned here");
+  assert.equal(buyState(pack, { version: 1, packs: [], unlocks: { [pack.id]: "town" } }, { ...buyer, registered: false }), "owned");
+  assert.equal(passportBalance({ balance: 250 }), 250, "the town's me says balance");
+  assert.equal(passportBalance({ rc: 12 }), 12);
+  assert.equal(passportBalance({ balance: "lots" }), null);
+  assert.equal(passportBalance(null), null);
 });
 
 test("an unlock code's shape: the pack, eight characters, the signature", () => {

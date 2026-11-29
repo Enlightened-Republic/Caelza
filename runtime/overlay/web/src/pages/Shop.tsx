@@ -6,9 +6,17 @@
 // and remembers, so the pack goes back in without a code once opened. The
 // wardrobe lives on the Runtime (/api/looks/wardrobe), so it is the same on
 // every device.
+//
+// A store's items (the Ether Hollow clothing store: Gion's clothes) are sold
+// one by one for RC: the agent's resident pays from its passport, behind the
+// Spending RC switch, after the owner confirms the price; the town's own `buy`
+// credits the maker through the town's ledger (looks/store.ts, the gateway's
+// api_world.rs). An item the passport bag already holds is in the wardrobe
+// here too. Without a resident, an unlock code opens an item the same way it
+// opens a pack.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Clock, Coins, KeyRound, Plus, Shirt } from "lucide-react";
+import { Check, Clock, Coins, KeyRound, Plus, Shirt, ShoppingBag } from "lucide-react";
 
 import { Badge, Button, PageHeader } from "@/components/ui";
 import { getWardrobe, putWardrobe, unlockPack } from "@/lib/api";
@@ -17,7 +25,29 @@ import { rcCodeAmount } from "./connect/world.logic";
 import { basePath } from "@/lib/basePath";
 import { t } from "@/lib/i18n";
 import { catalog } from "@/looks/Look";
-import { STARTER, isPriced, ownedPacks, parseUnlockCode, priceLabel, sheetUrl, unlocked, type CatalogPack, type Wardrobe } from "@/looks/looks.logic";
+import {
+  STARTER,
+  buyState,
+  isPriced,
+  itemsInBag,
+  ownedPacks,
+  parseUnlockCode,
+  passportBalance,
+  priceLabel,
+  rcPrice,
+  sheetUrl,
+  shelfPacks,
+  storeItems,
+  unlocked,
+  type Buyer,
+  type CatalogPack,
+  type Wardrobe,
+} from "@/looks/looks.logic";
+import { buyStoreItem, wardrobeFromTown } from "@/looks/store";
+
+function fill(text: string, vars: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
 
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 
@@ -70,20 +100,79 @@ export default function Shop() {
   // RC for Ether Hollow: a code from the Shop, redeemed by the town for the
   // resident this device holds; the card only knows whether there is one.
   const [resident, setResident] = useState<{ registered: boolean; name: string; rc: number | null } | null>(null);
+  // The same resident as a buyer of store items: its Spending RC switch, its balance, its passport bag.
+  const [buyer, setBuyer] = useState<Buyer | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [rcCode, setRcCode] = useState("");
   useEffect(() => {
     let cancelled = false;
     getWorld()
       .then((w) => {
-        if (!cancelled) setResident({ registered: w.registered, name: w.me?.agent?.name ?? w.name, rc: w.me?.passport?.rc ?? null });
+        if (cancelled) return;
+        const name = w.me?.agent?.name ?? w.name;
+        const balance = passportBalance(w.me?.passport);
+        const bag = w.me?.passport?.inventory;
+        setResident({ registered: w.registered, name, rc: balance });
+        setBuyer({ registered: w.registered, spend: w.spend, name, balance, bag: Array.isArray(bag) ? bag : [] });
       })
       .catch(() => {
-        if (!cancelled) setResident({ registered: false, name: "", rc: null });
+        if (cancelled) return;
+        setResident({ registered: false, name: "", rc: null });
+        setBuyer({ registered: false, spend: false, name: "", balance: null, bag: [] });
       });
     return () => {
       cancelled = true;
     };
   }, [attempt]);
+
+  // Owning it in town is owning it here: store items the passport bag holds and the wardrobe
+  // has not opened yet are brought in once both are read.
+  useEffect(() => {
+    if (!wardrobe || !buyer?.registered) return;
+    const missing = itemsInBag(catalog, buyer.bag).filter((p) => !unlocked(p.id, wardrobe));
+    if (!missing.length) return;
+    let cancelled = false;
+    wardrobeFromTown(missing)
+      .then((r) => {
+        if (cancelled) return;
+        setWardrobe(r.wardrobe);
+        const names = missing.filter((p) => r.held.includes(p.id)).map((p) => p.name);
+        if (names.length) setNotice(fill(t("shop.store_from_town"), { name: buyer.name, items: names.join(", ") }));
+      })
+      .catch(() => {
+        /* the bag is read again next time; the cards already show what it holds */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wardrobe === null, buyer]);
+
+  // The owner's second tap on an item's price: the resident pays in town.
+  const buy = async (pack: CatalogPack) => {
+    const price = rcPrice(pack);
+    if (busy || price === null) return;
+    setBusy(pack.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const r = await buyStoreItem(pack, price);
+      setWardrobe(r.wardrobe);
+      setConfirming(null);
+      const name = buyer?.name ?? "";
+      if (r.bought) {
+        const balance = r.balance ?? null;
+        setNotice(fill(t("shop.store_bought"), { item: pack.name, rc: r.rc ?? price, balance: balance ?? "?" }));
+        setBuyer((b) => (b ? { ...b, balance: balance ?? b.balance } : b));
+        setResident((s) => (s ? { ...s, rc: balance ?? s.rc } : s));
+      } else {
+        setNotice(fill(t("shop.store_already"), { item: pack.name, name }));
+      }
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const redeem = async () => {
     if (busy) return;
@@ -192,7 +281,7 @@ export default function Shop() {
         </div>
       ) : null}
       <div className="space-y-4">
-        {catalog.packs.map((pack) => {
+        {shelfPacks(catalog).map((pack) => {
           const isOwned = owned.has(pack.id);
           const count = catalog.parts.filter((p) => p.pack === pack.id).length;
           return (
@@ -296,6 +385,123 @@ export default function Shop() {
           );
         })}
       </div>
+      {/* The stores: items sold one by one for RC, made by the crew (looks/store/*.json). */}
+      {Object.entries(catalog.stores ?? {}).map(([sid, store]) => {
+        const items = storeItems(catalog, sid);
+        if (!items.length) return null;
+        return (
+          <section key={sid} className="card p-4 space-y-3" data-shop-store={sid}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-pc-text">{store.name}</h2>
+              <Badge tone="neutral">{fill(t("shop.store_by"), { maker: store.maker.charAt(0).toUpperCase() + store.maker.slice(1) })}</Badge>
+              <span className="text-xs" style={MUTED}>
+                {items.length} {t("shop.store_items")}
+              </span>
+              {buyer?.registered && buyer.balance !== null ? (
+                <span className="text-xs" style={MUTED}>
+                  {t("world.shop_balance").replace("{name}", buyer.name).replace("{rc}", String(buyer.balance))}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-sm" style={MUTED}>
+              {store.blurb}
+            </p>
+            {buyer && !buyer.registered ? (
+              <p className="cz-note">
+                <Link to="/connect" className="cz-link">
+                  {t("shop.store_no_resident")}
+                </Link>
+              </p>
+            ) : buyer && !buyer.spend ? (
+              <p className="cz-note">
+                <Link to="/connect" className="cz-link">
+                  {fill(t("shop.store_spend_off"), { name: buyer.name })}
+                </Link>
+              </p>
+            ) : null}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
+              {items.map((pack) => {
+                const state = buyState(pack, wardrobe, buyer);
+                const isOwned = owned.has(pack.id);
+                const price = rcPrice(pack) ?? 0;
+                return (
+                  <div key={pack.id} className="cz-pack-sheet" style={{ display: "flex", flexDirection: "column", gap: 6, padding: 8 }} data-shop-item={pack.id}>
+                    <img src={sheetUrl(basePath, pack.id)} alt="" className="cz-look" loading="lazy" style={{ width: "100%", height: "auto" }} />
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge tone={state === "owned" ? "ok" : "neutral"}>{state === "owned" ? t("shop.store_owned") : priceLabel(pack)}</Badge>
+                    </div>
+                    <p className="text-xs" style={MUTED}>
+                      {pack.town_only ? t("shop.store_town_only") : pack.blurb}
+                    </p>
+                    {state === "owned" ? (
+                      pack.town_only ? null : isOwned ? (
+                        <Link to="/looks" data-shop-wear={pack.id}>
+                          <Button variant="primary" size="sm">
+                            <Shirt className="h-4 w-4" />
+                            {t("shop.wear_it")}
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Button variant="primary" size="sm" disabled={busy !== null || wardrobe === null} onClick={() => void change(pack, true)}>
+                          <Plus className="h-4 w-4" />
+                          {t("shop.add")}
+                        </Button>
+                      )
+                    ) : state === "buy" && confirming === pack.id ? (
+                      <div className="space-y-2" role="group" data-shop-confirm={pack.id}>
+                        <p className="text-xs">{fill(t("shop.store_confirm"), { rc: price, name: buyer?.name ?? "", item: pack.name, maker: store.maker.charAt(0).toUpperCase() + store.maker.slice(1) })}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void buy(pack)} data-shop-pay={pack.id}>
+                            <Coins className="h-4 w-4" />
+                            {busy === pack.id ? t("shop.store_buying") : fill(t("shop.store_pay"), { rc: price })}
+                          </Button>
+                          <button type="button" className="cz-btn-text" disabled={busy !== null} onClick={() => setConfirming(null)}>
+                            {t("shop.store_cancel")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : state === "buy" ? (
+                      <Button variant="primary" size="sm" disabled={busy !== null || wardrobe === null} onClick={() => setConfirming(pack.id)} data-shop-buy={pack.id}>
+                        <Coins className="h-4 w-4" />
+                        {fill(t("shop.store_buy"), { rc: price })}
+                      </Button>
+                    ) : state === "short" ? (
+                      <span className="text-xs" style={MUTED}>
+                        {fill(t("shop.store_short"), { name: buyer?.name ?? "", balance: buyer?.balance ?? 0, rc: price })}
+                      </span>
+                    ) : state === "no_resident" ? (
+                      <form
+                        className="flex items-center gap-2 flex-wrap"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void unlock(pack);
+                        }}
+                      >
+                        <input
+                          className="cz-input"
+                          style={{ height: 32, width: "100%" }}
+                          value={codes[pack.id] ?? ""}
+                          onChange={(e) => setCodes((c) => ({ ...c, [pack.id]: e.target.value }))}
+                          placeholder={`${pack.id.toUpperCase()}-…`}
+                          aria-label={t("shop.code_label")}
+                          spellCheck={false}
+                          autoComplete="off"
+                          disabled={busy !== null || wardrobe === null}
+                        />
+                        <Button variant="ghost" size="sm" type="submit" disabled={busy !== null || wardrobe === null || !(codes[pack.id] ?? "").trim()}>
+                          <KeyRound className="h-4 w-4" />
+                          {busy === pack.id ? t("shop.unlocking") : t("shop.unlock")}
+                        </Button>
+                      </form>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
       {/* RC for Ether Hollow: the town's coin, as a signed code the town redeems for this device's resident. */}
       <section className="card cz-pack" data-shop="rc">
         <div className="cz-pack-sheet">

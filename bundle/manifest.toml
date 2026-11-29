@@ -97,6 +97,12 @@ conversation_patch = "runtime/patches/0013-looks-in-conversation.patch"
 # carries the unlock route, the API client and the Shop's strings; the pieces, the catalog and the Shop are overlay.
 unlock_codes = "scripts/unlock_codes.py"                 # keygen | mint | verify | public-key
 unlock_patch = "runtime/patches/0014-unlock-codes.patch"
+# The Ether Hollow clothing store in the Shop: Gion's items one by one, priced in RC as the town prices them, bought by
+# the agent's resident through the town's own `buy` (behind Spending RC, the maker paid through the town's ledger);
+# what the passport bag holds is in the wardrobe. One command syncs the shelf from the town file and ER Studio v2.
+looks_store = "scripts/looks_store.py"                   # sync --town <clothing_items.json> [--v2 <checkout> | --v2-url <forge>] | show
+looks_store_shelf = "looks/store/ether-hollow.json"
+looks_store_patch = "runtime/patches/0036-looks-store-rc.patch"   # POST /api/looks/wardrobe/{buy,town} routed (the handlers are in api_world.rs), the shop.store_* strings
 # Cael in the top bar of every page (vision §3.4): "explain this screen" in his words with no model needed, and a
 # question answered by the `cael` agent over the gateway's chat socket in one guide conversation the browser keeps.
 guide_button = "runtime/overlay/web/src/guide/CaelButton.tsx"   # + guide.logic.ts and its node test

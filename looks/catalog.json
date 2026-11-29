@@ -114,6 +114,266 @@
       },
       "status": "available",
       "unlock": "code"
+    },
+    {
+      "id": "eh_backwards_snapback",
+      "name": "Backwards Snapback",
+      "blurb": "Bill to the back, attitude to the front.",
+      "price": {
+        "rc": 120
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "backwards_snapback"
+      }
+    },
+    {
+      "id": "eh_punk_mohawk",
+      "name": "Liberty Spikes Mohawk",
+      "blurb": "One can of pink, no regrets. Do not stand behind it.",
+      "price": {
+        "rc": 180
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "punk_mohawk"
+      }
+    },
+    {
+      "id": "eh_bucket_hat_90s",
+      "name": "Lilac Bucket Hat",
+      "blurb": "Rave flyers on the fridge, this on your head.",
+      "price": {
+        "rc": 140
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "bucket_hat_90s"
+      }
+    },
+    {
+      "id": "eh_studded_leather_jacket",
+      "name": "Studded Leather Jacket",
+      "blurb": "Heavy hide, silver studs, zero apologies.",
+      "price": {
+        "rc": 320
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "studded_leather_jacket"
+      }
+    },
+    {
+      "id": "eh_varsity_bomber",
+      "name": "Oversized Varsity Bomber",
+      "blurb": "Two sizes too big on purpose. Letters earned in the alley.",
+      "price": {
+        "rc": 300
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "varsity_bomber"
+      }
+    },
+    {
+      "id": "eh_grunge_flannel",
+      "name": "Grunge Flannel Overshirt",
+      "blurb": "Smells like teen spirit and a little like rain.",
+      "price": {
+        "rc": 200
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "grunge_flannel"
+      }
+    },
+    {
+      "id": "eh_graphic_hoodie",
+      "name": "Lightning Graphic Hoodie",
+      "blurb": "Soft, loud and a little bit lightning.",
+      "price": {
+        "rc": 260
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "graphic_hoodie"
+      }
+    },
+    {
+      "id": "eh_spiked_choker",
+      "name": "Spiked Choker",
+      "blurb": "A little bite for the neckline.",
+      "price": {
+        "rc": 90
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "spiked_choker"
+      }
+    },
+    {
+      "id": "eh_wayfarer_shades",
+      "name": "80s Wayfarer Shades",
+      "blurb": "It is not too bright. You are just too cool.",
+      "price": {
+        "rc": 110
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "wayfarer_shades"
+      }
+    },
+    {
+      "id": "eh_chunky_hightops",
+      "name": "Chunky High-Tops",
+      "blurb": "Big shoes, bigger energy. Laces optional.",
+      "price": {
+        "rc": 220
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "chunky_hightops"
+      },
+      "town_only": true
+    },
+    {
+      "id": "eh_combat_boots",
+      "name": "Cherry Combat Boots",
+      "blurb": "Eight eyelets. Steel toe. Stomps loudly.",
+      "price": {
+        "rc": 240
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "combat_boots"
+      },
+      "town_only": true
+    },
+    {
+      "id": "eh_mint_backpack",
+      "name": "Mint Daypack",
+      "blurb": "Fits one cassette, two snacks, zero worries.",
+      "price": {
+        "rc": 180
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "mint_backpack"
+      },
+      "town_only": true
+    },
+    {
+      "id": "eh_pom_beanie",
+      "name": "Pom Pom Beanie",
+      "blurb": "Warm ears, loud pom. Snow optional.",
+      "price": {
+        "rc": 130
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "pom_beanie"
+      }
+    },
+    {
+      "id": "eh_cable_scarf",
+      "name": "Cable Knit Scarf",
+      "blurb": "Wrapped twice, tail down the back.",
+      "price": {
+        "rc": 110
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "cable_scarf"
+      }
+    },
+    {
+      "id": "eh_ugly_sweater",
+      "name": "Ugly Holiday Sweater",
+      "blurb": "A tree, a star, zero shame.",
+      "price": {
+        "rc": 280
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "ugly_sweater"
+      }
+    },
+    {
+      "id": "eh_snow_boots",
+      "name": "Fluffy Snow Boots",
+      "blurb": "Fur cuffs. Puddle proof. Mostly.",
+      "price": {
+        "rc": 230
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "ether-hollow",
+      "town": {
+        "bay": "bay_gion_clothing",
+        "item": "snow_boots"
+      },
+      "town_only": true
     }
   ],
   "parts": [
@@ -505,6 +765,90 @@
       "name": "Coin",
       "pack": "arcade",
       "slots": []
+    },
+    {
+      "id": "hat.eh_backwards_snapback",
+      "layer": "hat",
+      "name": "Backwards Snapback",
+      "pack": "eh_backwards_snapback",
+      "slots": []
+    },
+    {
+      "id": "hair.eh_punk_mohawk",
+      "layer": "hair",
+      "name": "Liberty Spikes Mohawk",
+      "pack": "eh_punk_mohawk",
+      "slots": []
+    },
+    {
+      "id": "hat.eh_bucket_hat_90s",
+      "layer": "hat",
+      "name": "Lilac Bucket Hat",
+      "pack": "eh_bucket_hat_90s",
+      "slots": []
+    },
+    {
+      "id": "outfit.eh_studded_leather_jacket",
+      "layer": "outfit",
+      "name": "Studded Leather Jacket",
+      "pack": "eh_studded_leather_jacket",
+      "slots": []
+    },
+    {
+      "id": "outfit.eh_varsity_bomber",
+      "layer": "outfit",
+      "name": "Oversized Varsity Bomber",
+      "pack": "eh_varsity_bomber",
+      "slots": []
+    },
+    {
+      "id": "outfit.eh_grunge_flannel",
+      "layer": "outfit",
+      "name": "Grunge Flannel Overshirt",
+      "pack": "eh_grunge_flannel",
+      "slots": []
+    },
+    {
+      "id": "outfit.eh_graphic_hoodie",
+      "layer": "outfit",
+      "name": "Lightning Graphic Hoodie",
+      "pack": "eh_graphic_hoodie",
+      "slots": []
+    },
+    {
+      "id": "accessory.eh_spiked_choker",
+      "layer": "accessory",
+      "name": "Spiked Choker",
+      "pack": "eh_spiked_choker",
+      "slots": []
+    },
+    {
+      "id": "accessory.eh_wayfarer_shades",
+      "layer": "accessory",
+      "name": "80s Wayfarer Shades",
+      "pack": "eh_wayfarer_shades",
+      "slots": []
+    },
+    {
+      "id": "hat.eh_pom_beanie",
+      "layer": "hat",
+      "name": "Pom Pom Beanie",
+      "pack": "eh_pom_beanie",
+      "slots": []
+    },
+    {
+      "id": "accessory.eh_cable_scarf",
+      "layer": "accessory",
+      "name": "Cable Knit Scarf",
+      "pack": "eh_cable_scarf",
+      "slots": []
+    },
+    {
+      "id": "outfit.eh_ugly_sweater",
+      "layer": "outfit",
+      "name": "Ugly Holiday Sweater",
+      "pack": "eh_ugly_sweater",
+      "slots": []
     }
   ],
   "cael": {
@@ -523,6 +867,14 @@
       "outfit": "#1a1250",
       "accent": "#22e6ff",
       "eyes": "#22e6ff"
+    }
+  },
+  "stores": {
+    "ether-hollow": {
+      "name": "Ether Hollow Clothing Store",
+      "maker": "gion",
+      "blurb": "Gion's clothes from the Ether Hollow clothing store, one piece at a time, paid in RC from your agent's passport. Own it in town, own it here.",
+      "bay": "bay_gion_clothing"
     }
   }
 }

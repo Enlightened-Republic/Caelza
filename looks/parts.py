@@ -132,6 +132,8 @@ class Part:
     draw: Draw
     #: Which slots the part recolours (for the customizer's colour rows).
     slots: tuple[str, ...] = field(default_factory=tuple)
+    #: A store piece's own colours (looks/store/*.json): drawn as they are, never recoloured.
+    palette: tuple[tuple[int, int, int], ...] = field(default_factory=tuple)
 
 
 PARTS: dict[str, Part] = {}
@@ -675,6 +677,47 @@ def _accessory_coin(c: Canvas, _f: str) -> None:
     c.r(33, 14, 2, 4, "yl")
     c.r(32, 15, 4, 2, "yl")
     c.p(33, 15, "st")
+
+
+# ---- the stores: pieces drawn elsewhere -----------------------------------------
+# looks/store/<store>.json, written by scripts/looks_store.py from a shop's own
+# shelf (the Ether Hollow clothing store: Gion's items, ER Studio v2's art).
+# Each wearable item is its pixels already placed on the grid, in its own
+# colours (none of them a key, so nothing recolours them); a town-only item
+# (a slot a head-and-shoulders look has no place for) has only a preview.
+
+STORE_DIR = Path(__file__).resolve().parent / "store"
+#: pack id -> (palette, rows): the art the Shop's sheet shows for a town-only item.
+STORE_PREVIEWS: dict[str, tuple[tuple[tuple[int, int, int], ...], list[str]]] = {}
+
+
+def _rgb(h: str) -> tuple[int, int, int]:
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _store_piece(x: int, y: int, colours: tuple[tuple[int, int, int], ...], rows: list[str]) -> Draw:
+    def draw(c: Canvas, _f: str) -> None:
+        for dy, row in enumerate(rows):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    c.p(x + dx, y + dy, colours[ord(ch) - ord("a")])
+
+    return draw
+
+
+def load_stores(directory: Path = STORE_DIR) -> None:
+    for path in sorted(directory.glob("*.json")):
+        for it in json.loads(path.read_text(encoding="utf-8"))["items"]:
+            if it.get("part"):
+                colours = tuple(_rgb(c) for c in it["palette"])
+                part(it["part"], it["name"], it["pack"])(_store_piece(it["x"], it["y"], colours, it["rows"]))
+                PARTS[it["part"]].palette = colours
+            elif it.get("preview"):
+                STORE_PREVIEWS[it["pack"]] = (tuple(_rgb(c) for c in it["preview"]["palette"]), it["preview"]["rows"])
+
+
+load_stores()
 
 
 # ---------------------------------------------------------------------------
