@@ -83,7 +83,7 @@ setup.
 ## What are looks?
 
 Every agent has a look: a small pixel character, one piece per layer
-(backdrop, body, outfit, hair, hat, face, accessory) in the colours you choose
+(backdrop, body, outfit, hair, hat, neck, face, accessory) in the colours you choose
 (skin, hair, outfit, accent, eyes). It blinks on its own and talks in the chat
 while the agent answers; it stands beside the agent's messages, on its chat
 tab, in the agents list and on Home. A new agent is dealt a look from its
@@ -97,7 +97,10 @@ Open Looks in the dashboard's menu (`/looks`) and tap the agent, or go
 straight to `/looks/<alias>`. Pick a tab per layer, tap a piece, tap a colour
 per slot (or choose any colour), watch the preview, then Save look. Undo puts
 the saved look back; Back to the default drops the saved look. A dimmed piece
-comes with a pack that is not in your wardrobe yet.
+comes with a pack that is not in your wardrobe yet. A choker or a scarf is on
+the Neck tab and shades or glasses on the Accessory tab, so the agent can
+wear both; a look saved with the choker or the scarf as its accessory wears
+it on the neck now, looking the same.
 
 ## Who is Cael, and what happens when I first talk to him?
 

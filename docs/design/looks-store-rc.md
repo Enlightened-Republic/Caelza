@@ -28,13 +28,13 @@ store's packs carry `price: {"rc": n}`.
 | `eh_varsity_bomber` | Oversized Varsity Bomber | `torso_over` | outfit | 300 |
 | `eh_grunge_flannel` | Grunge Flannel Overshirt | `torso_over` | outfit | 200 |
 | `eh_graphic_hoodie` | Lightning Graphic Hoodie | `torso_over` | outfit | 260 |
-| `eh_spiked_choker` | Spiked Choker | `neck` | accessory | 90 |
+| `eh_spiked_choker` | Spiked Choker | `neck` | neck | 90 |
 | `eh_wayfarer_shades` | 80s Wayfarer Shades | `face` | accessory | 110 |
 | `eh_chunky_hightops` | Chunky High-Tops | `feet` | town only | 220 |
 | `eh_combat_boots` | Cherry Combat Boots | `feet` | town only | 240 |
 | `eh_mint_backpack` | Mint Daypack | `back` | town only | 180 |
 | `eh_pom_beanie` | Pom Pom Beanie | `head_top` | hat | 130 |
-| `eh_cable_scarf` | Cable Knit Scarf | `neck` | accessory | 110 |
+| `eh_cable_scarf` | Cable Knit Scarf | `neck` | neck | 110 |
 | `eh_ugly_sweater` | Ugly Holiday Sweater | `torso_over` | outfit | 280 |
 | `eh_snow_boots` | Fluffy Snow Boots | `feet` | town only | 230 |
 
@@ -47,7 +47,7 @@ are the same pixels: v2's `down.png` and the town rows match exactly.
 ## Slot mapping: v2 slot to Caelza layer
 
 A Caelza look is a 40 x 44 head-and-shoulders bust with one piece per layer
-(backdrop, body, outfit, hair, hat, face, accessory). v2 draws a full-body
+(backdrop, body, outfit, hair, hat, neck, face, accessory). v2 draws a full-body
 32 x 56 sprite with a small head, with one item per slot. The converter maps
 the slot and scales the art nearest-neighbour onto Caelza's grid (`FIT` in
 `scripts/looks_store.py`; grid conventions from `looks/parts.py`):
@@ -58,7 +58,7 @@ the slot and scales the art nearest-neighbour onto Caelza's grid (`FIT` in
 | `head_top` with a `hair`/`mohawk`/`wig` tag | `hair` | 14 wide, at most 12 tall, ends on row 11 (the top of the head) |
 | `torso_over` | `outfit` | 24 wide (the torso, x 8..31), from row 30, cut at the bottom edge (a bust shows the chest, not the hem) |
 | `face` | `accessory` | 16 wide (Caelza's glasses), from row 15, so the lenses sit on the eyes (rows 17..20) |
-| `neck` | `accessory` | 8 wide for a collar-sized piece (the neck, x 16..23), 16 for a wrap, from row 28 |
+| `neck` | `neck` | 8 wide for a collar-sized piece (the neck, x 16..23), 16 for a wrap, from row 28 |
 | `feet` | none: **town only** | not drawn; the Shop shows the art itself |
 | `back` | none: **town only** | as above (a backpack would be behind the shoulders) |
 | `hand_l`, `hand_r` | none: town only | no hands on a bust |
@@ -66,9 +66,13 @@ the slot and scales the art nearest-neighbour onto Caelza's grid (`FIT` in
 
 What does not map cleanly:
 
-- **Two v2 slots share Caelza's `accessory` layer** (`face`, `neck`). Caelza
-  wears one accessory at a time, so the shades and the choker do not go on
-  together. v2's `torso_over` sleeves (`sleeve_*.png`) are not used; Caelza's
+- **v2's `face` and `neck` are two Caelza layers** (`accessory`, `neck`), so
+  the shades and the choker go on together. The neck is the first detail
+  layer: over the collar and any hair past the chin, under the face and the
+  accessory. A look saved when the choker and the scarf were accessories
+  wears them on the neck now, pixel for pixel the same (`upgrade_look` in
+  `looks/parts.py`, `upgradeParts` on the dashboard, `upgrade_parts` in the
+  agent's `look` tool). v2's `torso_over` sleeves (`sleeve_*.png`) are not used; Caelza's
   outfit covers the shoulders.
 - **Shoes and the backpack are town-only**: bought, owned, and in the bag the
   same way, worn in Ether Hollow; their Shop card says so.
@@ -234,8 +238,8 @@ Caelza's own pieces. No third-party art is involved.
    shopping), or give the town a "delivery" exception for owner-confirmed buys?
 3. **Refunds**: should a crew refund also take the piece out of Caelza?
    Today the wardrobe keeps what it recorded.
-4. **Two accessories**: Caelza has one accessory layer, so shades and a choker
-   cannot be worn together. Add a `neck` layer to Caelza looks later?
+4. **Two accessories**: answered: Caelza looks have a `neck` layer (patch
+   0040), so shades and a choker are worn together.
 5. **Town-only items**: sell shoes and the backpack in Caelza at all (they are
    now), or hide them until a full-body view exists?
 6. **Unlock codes for RC items**: minted by the owner for people with no

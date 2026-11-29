@@ -6,7 +6,7 @@ import type { Look } from "./looks.logic.ts";
 
 const look: Look = {
   version: 1,
-  parts: { backdrop: "backdrop.space", body: "body.a", outfit: "outfit.a", hair: "hair.a", hat: "hat.none", face: "face.a", accessory: "accessory.none" },
+  parts: { backdrop: "backdrop.space", body: "body.a", outfit: "outfit.a", hair: "hair.a", hat: "hat.none", neck: "neck.none", face: "face.a", accessory: "accessory.none" },
   colors: { skin: "#f0c8a0", hair: "#303030", outfit: "#3050a0", accent: "#f0d040", eyes: "#2080ff" },
 };
 

@@ -27,7 +27,12 @@ use serde_json::{Map, Value, json};
 /// looks/catalog.json, copied here by runtime/build.sh (the one source).
 const CATALOG_JSON: &str = include_str!("looks_catalog.json");
 
-pub const LAYERS: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
+pub const LAYERS: [&str; 8] = ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"];
+/// The layers a default is dealt over, in the order the deal was first made (parts.py `DEALT`): the
+/// neck came later and is bare in every default, so adding it changed no agent's face.
+pub const DEALT: [&str; 7] = ["backdrop", "body", "outfit", "hair", "hat", "face", "accessory"];
+/// What a look saved before the neck layer wears there.
+pub const NECK_NONE: &str = "neck.none";
 pub const SLOTS: [&str; 5] = ["skin", "hair", "outfit", "accent", "eyes"];
 pub const LOOK_FILE: &str = "look.json";
 pub const WARDROBE_FILE: &str = "wardrobe.json";
@@ -181,7 +186,8 @@ pub fn fnv1a(text: &str) -> u32 {
 pub fn default_look(alias: &str, catalog: &Catalog) -> Value {
     let h = fnv1a(alias);
     let mut parts = Map::new();
-    for (i, layer) in LAYERS.iter().enumerate() {
+    parts.insert("neck".to_string(), Value::String(NECK_NONE.to_string()));
+    for (i, layer) in DEALT.iter().enumerate() {
         let ids = catalog.parts_for(layer, Some(STARTER));
         if ids.is_empty() {
             continue;
@@ -199,6 +205,24 @@ pub fn default_look(alias: &str, catalog: &Catalog) -> Value {
         colors.insert((*slot).to_string(), Value::String(palette[pick].clone()));
     }
     json!({"version": 1, "parts": parts, "colors": colors})
+}
+
+/// A look's parts as saved before the neck layer, made current (parts.py `upgrade_look`,
+/// looks.logic.ts `upgradeParts`, the same rule): no neck is a bare one, and an accessory that is
+/// now a neck piece (`accessory.<x>` gone from the catalog, `neck.<x>` in it: the Ether Hollow
+/// choker and scarf) moves to the neck, so the look wears it still and can add shades.
+pub fn upgrade_parts(parts: &mut Map<String, Value>, catalog: &Catalog) {
+    let mut neck = parts.get("neck").and_then(Value::as_str).unwrap_or(NECK_NONE).to_string();
+    if let Some(acc) = parts.get("accessory").and_then(Value::as_str).map(str::to_string) {
+        if let Some(name) = acc.strip_prefix("accessory.") {
+            let moved = format!("neck.{name}");
+            if catalog.part(&acc).is_none() && catalog.part(&moved).is_some() && neck == NECK_NONE {
+                neck = moved;
+                parts.insert("accessory".to_string(), Value::String("accessory.none".to_string()));
+            }
+        }
+    }
+    parts.insert("neck".to_string(), Value::String(neck));
 }
 
 fn is_hex_color(s: &str) -> bool {
@@ -335,7 +359,12 @@ impl LookTool {
     /// The saved look, else the one dealt from the alias.
     fn current(&self, catalog: &Catalog) -> (Value, bool) {
         match read_json(&self.look_path()) {
-            Some(v) if v.get("parts").is_some() => (v, true),
+            Some(mut v) if v.get("parts").is_some_and(Value::is_object) => {
+                if let Some(parts) = v.get_mut("parts").and_then(Value::as_object_mut) {
+                    upgrade_parts(parts, catalog);
+                }
+                (v, true)
+            }
             _ => (default_look(&self.alias, catalog), false),
         }
     }
@@ -383,7 +412,8 @@ impl Tool for LookTool {
     fn description(&self) -> &str {
         "Your own look: the pixel character people see beside your words. `show` tells you what you \
          wear now, every piece the wardrobe holds for each layer (backdrop, body, outfit, hair, hat, \
-         face, accessory), the colour slots (skin, hair, outfit, accent, eyes) and their palettes. \
+         neck, face, accessory: a choker or a scarf is the neck, shades or glasses the accessory, \
+         so both are worn at once), the colour slots (skin, hair, outfit, accent, eyes) and their palettes. \
          `set {parts: {layer: piece_id}, colors: {slot: \"#rrggbb\"}}` changes any of them; `reset` \
          returns to the look dealt from your name. You decide how you look once your owner has \
          said yes (the Looks page's \"Let it be itself\"); until then, `show` and ask."
@@ -591,6 +621,60 @@ mod tests {
         assert!(reset.success);
         assert!(!root.join("agents/main/look.json").exists());
         assert_eq!(data(&reset)["look"], dealt);
+    }
+
+    #[test]
+    fn the_neck_is_bare_in_every_default_and_the_deal_is_unchanged() {
+        let c = Catalog::embedded();
+        assert!(c.part(NECK_NONE).is_some_and(|p| p.layer == "neck" && p.pack == STARTER));
+        for alias in ["main", "niba", "atlas", "pixel", "juno"] {
+            let look = default_look(alias, c);
+            assert_eq!(look["parts"]["neck"], NECK_NONE, "{alias}");
+            // The deal over the first seven layers is the one made before the neck: same bits, same pieces.
+            let h = fnv1a(alias);
+            for (i, layer) in DEALT.iter().enumerate() {
+                let ids = c.parts_for(layer, Some(STARTER));
+                assert_eq!(look["parts"][*layer], ids[(h >> (i * 4)) as usize % ids.len()].id.as_str(), "{alias} {layer}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_old_look_keeps_its_choker_on_the_neck_and_takes_shades_too() {
+        let (t, root) = tool(true);
+        let c = Catalog::embedded();
+        let choker = c.parts.iter().find(|p| p.id == "neck.eh_spiked_choker").expect("the choker is a neck piece");
+        let shades = c.parts.iter().find(|p| p.id == "accessory.eh_wayfarer_shades").expect("the shades stay an accessory");
+        let mut old = default_look("main", c);
+        old["parts"].as_object_mut().unwrap().remove("neck");
+        old["parts"]["accessory"] = json!("accessory.eh_spiked_choker");
+        write_json(&root.join("agents/main/look.json"), &old).unwrap();
+        let unlocks = json!({choker.pack.clone(): "rc:1", shades.pack.clone(): "rc:2"});
+        write_json(
+            &root.join("looks/wardrobe.json"),
+            &json!({"version": 1, "packs": [choker.pack.clone(), shades.pack.clone()], "unlocks": unlocks}),
+        )
+        .unwrap();
+        let d = data(&t.execute(json!({"action": "show"})).await.unwrap());
+        assert_eq!(d["look"]["parts"]["neck"], "neck.eh_spiked_choker");
+        assert_eq!(d["look"]["parts"]["accessory"], "accessory.none");
+        assert!(d["pieces"]["neck"].as_array().unwrap().iter().any(|p| p["id"] == "neck.eh_cable_scarf"));
+        let r = t
+            .execute(json!({"action": "set", "parts": {"accessory": "accessory.eh_wayfarer_shades"}}))
+            .await
+            .unwrap();
+        assert!(r.success, "{:?}", r.error);
+        let saved = data(&r)["look"].clone();
+        assert_eq!(saved["parts"]["neck"], "neck.eh_spiked_choker");
+        assert_eq!(saved["parts"]["accessory"], "accessory.eh_wayfarer_shades");
+        let r = t.execute(json!({"action": "set", "parts": {"accessory": "neck.eh_cable_scarf"}})).await.unwrap();
+        assert!(!r.success, "a neck piece is not an accessory");
+        // A look with no neck and an accessory that never moved just gains a bare neck.
+        let mut parts = Map::new();
+        parts.insert("accessory".into(), json!("accessory.glasses"));
+        upgrade_parts(&mut parts, c);
+        assert_eq!(parts["neck"], NECK_NONE);
+        assert_eq!(parts["accessory"], "accessory.glasses");
     }
 
     #[test]

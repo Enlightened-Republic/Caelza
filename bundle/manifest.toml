@@ -88,6 +88,7 @@ looks_renderer = "runtime/overlay/web/src/looks/Look.tsx"
 looks_pages = ["runtime/overlay/web/src/pages/Looks.tsx", "runtime/overlay/web/src/pages/Shop.tsx"]
 looks_api = "runtime/overlay/crates/caelza-gateway/src/api_looks.rs"
 looks_patch = "runtime/patches/0011-looks-and-shop.patch"
+looks_neck_patch = "runtime/patches/0040-looks-neck.patch"   # the neck layer (a choker, a scarf) between the outfit and the accessory, so shades are worn with one: the Looks tab's name; the layer, the draw order and the old looks' move are overlay + looks/parts.py
 # The look where the owner talks to the agent (M8d): beside each of its bubbles and on its chat tab, held still (the
 # live turn's look talks); on Home as the agents' tiles and beside the conversations that moved. The patch carries
 # the chat and the tab bar; Home.tsx, home.logic.ts and Look.tsx in the overlay carry the rest.
