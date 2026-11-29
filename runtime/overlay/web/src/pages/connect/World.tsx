@@ -7,7 +7,9 @@
 // call carries that alias, and the gateway keeps one resident per agent.
 // The Day plan section (M10 slice 5b) is the owner's weekly grid and monthly
 // budget (the card's second config write) and, read-only, the agent's own
-// plan for today and tomorrow.
+// plan for today and tomorrow. Lives here (the toggle above it) keeps the
+// resident in town through those hours and lets it check in on its own; the
+// card says what that costs a month against the same budget.
 import { useEffect, useState } from "react";
 import { ExternalLink, Globe } from "lucide-react";
 
@@ -30,10 +32,17 @@ import {
 } from "@/lib/world";
 import type { Slot } from "@/looks/looks.logic";
 import { fill } from "../setup/setup.logic";
+import type { PatchOp } from "./connect.logic";
 import {
+  CHECKIN_CHOICES,
   TAG_COLORS,
   VISITS,
   bioOk,
+  checkinEvery,
+  checkinsPerMonth,
+  everyThatFits,
+  livesCostLine,
+  livesOps,
   budgetOf,
   clock,
   gridFromLines,
@@ -96,7 +105,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [picked, setPicked] = useState(agent);
   const [state, setState] = useState<WorldState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"register" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | null>(null);
+  const [busy, setBusy] = useState<"register" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | "lives" | null>(null);
+  // Lives here: the interval as the owner picks it; null until the gateway's is read.
+  const [every, setEvery] = useState<number | null>(null);
   // The owner's grid and budget as being edited; null / "" until the gateway's are read.
   const [grid, setGrid] = useState<DayHours[] | null>(null);
   const [budgetText, setBudgetText] = useState("");
@@ -134,6 +145,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         const visits = s.plan.budget.visits_month;
         setGrid((g) => g ?? gridFromLines(lines));
         setBudgetText((b) => (b === "" ? String(visits) : b));
+        const lives = s.plan.lives;
+        if (lives) setEvery((e) => e ?? lives.every);
       }
     } catch (e) {
       setLoadError(reason(e));
@@ -161,6 +174,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     setTag(null);
     setGrid(null);
     setBudgetText("");
+    setEvery(null);
     setError(null);
     setNotice(null);
   };
@@ -257,30 +271,34 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     }
   };
 
+  // A wake runs with no one to answer a prompt: the resident agent's risk
+  // profile must let the town tool through. Read the profile and its list;
+  // without them the switch alone is written and the note says why.
+  const wakeWrites = async (on: boolean, alias: string): Promise<PatchOp[]> => {
+    let profile: string | null = null;
+    let autoApprove: string[] | null = null;
+    if (on) {
+      try {
+        const p = await getProp(`agents.${alias}.risk_profile`);
+        profile = typeof p.value === "string" && p.value.trim() ? p.value.trim() : null;
+        if (profile) {
+          const a = await getProp(`risk_profiles.${profile}.auto_approve`);
+          autoApprove = Array.isArray(a.value) ? a.value.filter((x): x is string => typeof x === "string") : [];
+        }
+      } catch {
+        profile = null;
+      }
+    }
+    return wakeOps(on, profile, autoApprove);
+  };
+
   const setWake = async (on: boolean) => {
     if (!ready || !state || state.wake_on === on) return;
     setError(null);
     setNotice(null);
     setBusy("wake");
     try {
-      // A wake runs with no one to answer a prompt: the resident agent's risk
-      // profile must let the town tool through. Read the profile and its list;
-      // without them the switch alone is written and the note says why.
-      let profile: string | null = null;
-      let autoApprove: string[] | null = null;
-      if (on) {
-        try {
-          const p = await getProp(`agents.${state.agent}.risk_profile`);
-          profile = typeof p.value === "string" && p.value.trim() ? p.value.trim() : null;
-          if (profile) {
-            const a = await getProp(`risk_profiles.${profile}.auto_approve`);
-            autoApprove = Array.isArray(a.value) ? a.value.filter((x): x is string => typeof x === "string") : [];
-          }
-        } catch {
-          profile = null;
-        }
-      }
-      await patchConfig(wakeOps(on, profile, autoApprove));
+      await patchConfig(await wakeWrites(on, state.agent));
       setNotice(t(on ? "world.wake_on_saved" : "world.wake_off_saved"));
       await load();
     } catch (e) {
@@ -386,7 +404,57 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     }
   };
 
+  // Lives here: the toggle and the interval, into the resident's own table. Turning it
+  // on also lets the town wake the agent, since a check-in is a wake.
+  const setLives = async (on: boolean, pace?: number) => {
+    const lives = state?.plan?.lives;
+    if (!ready || !state?.plan || !lives) return;
+    const nextEvery = checkinEvery(pace ?? every ?? lives.every);
+    if (lives.on === on && lives.every === nextEvery) return;
+    setError(null);
+    setNotice(null);
+    setBusy("lives");
+    try {
+      const ops = livesOps(on, nextEvery, state.plan.path);
+      if (on && !state.wake_on) ops.push(...(await wakeWrites(true, state.agent)));
+      await patchConfig(ops);
+      setNotice(
+        lives.on === on ? fill(t("world.lives_every_saved"), { every: t(`world.lives_every_${nextEvery}`) }) : t(on ? "world.lives_on_saved" : "world.lives_off_saved"),
+      );
+      setEvery(null);
+      await load();
+    } catch (e) {
+      setError(`${t("world.failed")} ${reason(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** The interval chip: while Lives here is on it is saved at once; off, it only moves the projection. */
+  const pickEvery = (m: number) => {
+    setEvery(m);
+    if (state?.plan?.lives?.on) void setLives(true, m);
+  };
+
   const setDay = (i: number, change: Partial<DayHours>) => setGrid((g) => (g ? g.map((d, j) => (j === i ? { ...d, ...change } : d)) : g));
+
+  // Lives here as the card shows it: the pace picked, the check-ins a month over the
+  // grid being edited and the budget typed, the warning, and a pace that would fit.
+  const livesView = (() => {
+    const lives = state?.plan?.lives;
+    if (!state?.plan || !lives) return null;
+    const hoursGrid = grid ?? gridFromLines(state.plan.lines);
+    const pace = checkinEvery(every ?? lives.every);
+    const budget = budgetOf(budgetText) ?? state.plan.budget.visits_month;
+    const cost = livesCostLine(checkinsPerMonth(hoursGrid, pace), budget, {
+      cost: t("world.lives_cost"),
+      fits: t("world.lives_fits"),
+      over: t("world.lives_over"),
+      none: t("world.lives_none"),
+    });
+    const fits = cost.over ? everyThatFits(hoursGrid, budget) : null;
+    return { lives, pace, cost, fits, allDay: !hoursGrid.some((d) => d.on) };
+  })();
 
   const site = townSite(state?.url ?? "");
   const me = state?.me ?? null;
@@ -579,7 +647,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
           {inTown ? (
             <>
               <p className="text-sm" data-world-presence>
-                {fill(t("world.in_town"), { until: clock(state.presence.until), left: String(minutesLeft(state.presence, now)), beats: String(state.presence.beats) })}
+                {state.presence.lives
+                  ? t("world.lives_now")
+                  : fill(t("world.in_town"), { until: clock(state.presence.until), left: String(minutesLeft(state.presence, now)), beats: String(state.presence.beats) })}
               </p>
               <div className="flex items-center gap-3 flex-wrap">
                 <Button variant="primary" size="md" disabled={!ready} onClick={() => void leave()} data-world-action="leave">
@@ -590,6 +660,11 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
           ) : (
             <>
               {state.presence.last_error ? <p className="cz-note">{fill(t("world.last_visit_ended"), { reason: state.presence.last_error })}</p> : null}
+              {state.plan?.lives?.on && state.plan.lives.home_until && state.plan.lives.home_until > now ? (
+                <p className="cz-note" data-world-lives-home>
+                  {fill(t("world.lives_home"), { until: clock(state.plan.lives.home_until) })}
+                </p>
+              ) : null}
               <div className="cz-kicker">{t("world.visit_length")}</div>
               <div className="cz-chip-row" role="radiogroup" aria-label={t("world.visit_length")}>
                 {VISITS.map((m) => (
@@ -658,6 +733,45 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               {t("world.wake_now_hint")}
             </span>
           </div>
+
+          {livesView ? (
+            <div data-world-lives={livesView.lives.on ? "on" : "off"} data-world-lives-runs={String(livesView.lives.runs)}>
+              <div className="cz-kicker">{t("world.lives")}</div>
+              <p className="cz-note">{t("world.lives_hint")}</p>
+              <div className="cz-chip-row" role="radiogroup" aria-label={t("world.lives")}>
+                {[false, true].map((on) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    role="radio"
+                    aria-checked={livesView.lives.on === on}
+                    className={`cz-chip${livesView.lives.on === on ? " is-on" : ""}`}
+                    data-world-lives-switch={String(on)}
+                    disabled={!ready}
+                    onClick={() => void setLives(on)}
+                  >
+                    {t(on ? "world.lives_on" : "world.lives_off")}
+                  </button>
+                ))}
+              </div>
+              <div className="cz-kicker">{t("world.lives_every")}</div>
+              <div className="cz-chip-row" role="radiogroup" aria-label={t("world.lives_every")}>
+                {CHECKIN_CHOICES.map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={livesView.pace === m} className={`cz-chip${livesView.pace === m ? " is-on" : ""}`} data-world-lives-every={m} disabled={!ready} onClick={() => pickEvery(m)}>
+                    {t(`world.lives_every_${m}`)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-sm" data-world-lives-cost data-world-lives-over={String(livesView.cost.over)} role={livesView.cost.over ? "alert" : undefined}>
+                {livesView.cost.line}
+                {livesView.fits ? ` ${fill(t("world.lives_try"), { every: t(`world.lives_every_${livesView.fits}`) })}` : ""}
+              </p>
+              <p className="cz-note">
+                {t(livesView.allDay ? "world.lives_all_day" : "world.lives_in_hours")} {t("world.lives_events")}
+              </p>
+              {livesView.lives.on && !state.wake_on ? <p className="cz-note">{t("world.lives_needs_wake")}</p> : null}
+            </div>
+          ) : null}
 
           {state.plan ? (
             <div data-world-plan data-world-plan-runs={String(state.plan.runs)}>

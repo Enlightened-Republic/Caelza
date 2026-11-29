@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CHECKIN_CHOICES, checkinEvery, checkinsPerMonth, checkinsPerWeek, everyThatFits, livesCostLine, livesOps, stretchesOf } from "./world.logic.ts";
 import { bioOk, budgetOf, clock, gridFromLines, gridProblem, hsl, leaseLine, linesFromGrid, lookFor, lotLabel, minutesLeft, minutesOf, nameOk, PLAN_DAYS, planNowLine, planOps, rcCodeAmount, rcText, residentCandidates, residentStatus, slotEnd, slotLine, slotState, spendOps, tagFor, townSite, VISITS, wakeLine, wakeOps } from "./world.logic.ts";
 
 test("a resident's name follows the town's rule", () => {
@@ -195,3 +196,45 @@ function hslToHex(h: number): string {
   else [r, g, b] = [c, 0, x];
   return [r, g, b].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 }
+
+test("lives here: the toggle's writes go under the resident's own table, the interval as the Runtime runs it", () => {
+  assert.deepEqual(livesOps(true, 120), [
+    { op: "add", path: "/ether_hollow/lives_here", value: true },
+    { op: "add", path: "/ether_hollow/checkin_minutes", value: 120 },
+  ]);
+  assert.deepEqual(livesOps(false, 60, "/ether_hollow/residents/moss/")[0], { op: "add", path: "/ether_hollow/residents/moss/lives_here", value: false });
+  assert.deepEqual([...CHECKIN_CHOICES], [30, 60, 120, 240]);
+  assert.equal(checkinEvery(0), 60);
+  assert.equal(checkinEvery(undefined), 60);
+  assert.equal(checkinEvery(5), 30);
+  assert.equal(checkinEvery(9999), 240);
+});
+
+test("lives here: the check-ins a month are the owner's hours over the interval (all day without a grid)", () => {
+  const none = gridFromLines([]);
+  assert.deepEqual(stretchesOf(none), [[0, 7 * 24 * 60]], "no day on: every day all day");
+  assert.equal(checkinsPerWeek(none, 60), 168);
+  assert.equal(checkinsPerMonth(none, 60), 720);
+  assert.equal(checkinsPerMonth(none, 30), 1440);
+  assert.equal(checkinsPerMonth(none, 120), 360);
+  assert.equal(checkinsPerMonth(none, 240), 180);
+  const work = gridFromLines(["mon 09:00-17:00", "tue 09:00-17:00", "wed 09:00-17:00", "thu 09:00-17:00", "fri 09:00-17:00"]);
+  assert.equal(checkinsPerWeek(work, 120), 20);
+  assert.equal(checkinsPerMonth(work, 120), 86);
+  assert.equal(checkinsPerWeek(gridFromLines(["mon 09:00-10:30"]), 60), 2, "the first one comes when the hours begin");
+  // Sunday night into Monday morning is one stretch, as the Runtime joins it.
+  assert.deepEqual(stretchesOf(gridFromLines(["sun 22:00-24:00", "mon 00:00-01:00"])), [[6 * 1440 + 22 * 60, 7 * 1440 + 60]]);
+  assert.equal(everyThatFits(none, 300), 240);
+  assert.equal(everyThatFits(none, 720), 60);
+  assert.equal(everyThatFits(none, 100), null);
+  assert.equal(everyThatFits(work, 100), 120);
+  assert.equal(everyThatFits(work, 0), null);
+});
+
+test("lives here: the cost is said in plain words and warns when the budget runs out first", () => {
+  const words = { cost: "About {n} check-ins a month.", fits: "That fits your {budget}.", over: "Your {budget} runs out around day {day}.", none: "Your budget is 0: no check-ins." };
+  assert.deepEqual(livesCostLine(180, 300, words), { line: "About 180 check-ins a month. That fits your 300.", over: false });
+  assert.deepEqual(livesCostLine(720, 300, words), { line: "About 720 check-ins a month. Your 300 runs out around day 12.", over: true });
+  assert.deepEqual(livesCostLine(720, 0, words), { line: "About 720 check-ins a month. Your budget is 0: no check-ins.", over: true });
+  assert.equal(livesCostLine(1440, 10, words).line.endsWith("day 1."), true, "never day 0");
+});
