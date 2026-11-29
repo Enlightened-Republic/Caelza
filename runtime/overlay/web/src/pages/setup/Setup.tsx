@@ -31,6 +31,7 @@ import { rememberAgentName } from "@/lib/agentName";
 import { createCael } from "@/lib/cael";
 import { GUIDE } from "@/lib/cael.logic";
 import { getIdentity, getPersonality, putPersonality, setAgentName, setUserFile } from "@/lib/identity";
+import { syncMindTraits } from "@/lib/mind";
 import { IDENTITY_FILE, NAME_MAX, nameOk, suggestName, userTemplate } from "@/lib/identity.logic";
 import {
   SOUL_FILE,
@@ -361,6 +362,8 @@ export default function Setup() {
    * vibe, traits, quirk, likes, its look in words, its wants) and SOUL.md (who
    * it is, how it talks, its first hello, its look, its inner life). Only over
    * starter files: a soul Cael wrote with the owner, or the agent's own, stays.
+   * Then the pick reaches the Mind as the agent's traits (when a Mind is set up
+   * here; the Memory page's Turn on memory does it for one set up later).
    */
   const givePersona = async (alias: string, name: string) => {
     const vibe = vibeById(vibeId) ?? dealVibe(alias);
@@ -377,6 +380,7 @@ export default function Setup() {
     ]);
     if (isStarterFile(identity?.content)) await putPersonality(alias, IDENTITY_FILE, buddyIdentity(persona));
     if (isStarterFile(soul?.content)) await putPersonality(alias, SOUL_FILE, buddySoul(persona));
+    await syncMindTraits(alias).catch(() => undefined);
   };
 
   const apply = async (staged: StagedProvider, guide?: string) => {

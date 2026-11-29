@@ -297,3 +297,31 @@ export function getMindInstall(): Promise<MindInstall> {
 export function startMindInstall(): Promise<MindInstall> {
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
 }
+
+/** One agent's traits as `POST /api/mind/traits` left them. */
+export interface MindTraitsAgent {
+  agent: string;
+  traits: string[];
+  /** written | unchanged | kept the owner's | why nothing was written */
+  outcome: string;
+}
+
+export interface MindTraits {
+  agents: MindTraitsAgent[];
+  written: boolean;
+  /** The Mind runs and reads its config when it starts: the traits arrive with its next start. */
+  restart_needed: boolean;
+}
+
+/**
+ * The personality the agent's files record (the first run's pick) as its
+ * traits in this device's Mind (`brain.innerLife.traitsByAgent`), so its
+ * moods and wants follow who it is. An entry the owner edited stays theirs.
+ */
+export function syncMindTraits(agent?: string): Promise<MindTraits> {
+  return apiFetch<MindTraits>('/api/mind/traits', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(agent ? { agent } : {}),
+  });
+}
