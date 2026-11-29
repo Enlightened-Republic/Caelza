@@ -14,6 +14,7 @@ export type Screen =
   | "agent"
   | "looks"
   | "shop"
+  | "town"
   | "connect"
   | "setup"
   | "quickstart"
@@ -41,6 +42,7 @@ const BY_SEGMENT: Record<string, Screen> = {
   agent: "agent",
   looks: "looks",
   shop: "shop",
+  town: "town",
   connect: "connect",
   setup: "setup",
   quickstart: "quickstart",
@@ -85,6 +87,7 @@ export function nextRoute(screen: Screen): string | null {
     agent: "/looks",
     looks: "/shop",
     shop: "/looks",
+    town: "/connect",
     connect: "/agents",
     setup: "/quickstart",
     quickstart: "/setup",

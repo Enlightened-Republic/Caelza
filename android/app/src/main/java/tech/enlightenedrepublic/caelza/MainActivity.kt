@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -311,6 +312,17 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 Log.w("caelza", "no app for ${request.url}", e)
             }
+            return true
+        }
+
+        /**
+         * The Town tab frames Ether Hollow, a large WebGL + WASM page; on a phone short of
+         * memory the system may kill the WebView's renderer. Without this the whole app
+         * would crash; instead the shell is recreated and the dashboard loads again.
+         */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.w("caelza", "the dashboard's renderer is gone (crashed: ${detail.didCrash()}); recreating the shell")
+            recreate()
             return true
         }
 

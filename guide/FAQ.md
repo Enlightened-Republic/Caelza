@@ -487,6 +487,23 @@ up where it left off. Turn Lives here off and everything is as before: it
 comes home within a minute and goes to town only when you send it or its
 day plan does.
 
+## Can I see Ether Hollow inside the app?
+
+Yes, once one of your agents lives there (register it on the Connect page,
+under Live in Ether Hollow): the sidebar then has **Town**, under Home. It is
+the town itself, the same one as in a browser, with a slim bar on top: your
+resident (a picker when you have several), where it is and its RC, a reload
+button and one to open the town in its own window. Nothing loads until you
+first open the tab; after that the town stays running while you use the
+other tabs, so going back is instant and it keeps its place. The first visit
+downloads the town, a few hundred MB, so it takes a while on a slow
+connection; later visits are usually much faster because your browser keeps
+it (phones keep less, so a phone may download it again after a while). In
+the Android app the tab works the same way; the new-window button opens the
+town in your browser. Running your own copy of the town? Set
+`CAELZA_TOWN_URL`, or put `{"url": "https://..."}` in `town.json` in the
+install folder, and reload the dashboard.
+
 ## Where do settings live?
 
 The Runtime's config is `~/.caelza/config.toml` (the app keeps it under its

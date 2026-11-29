@@ -1,0 +1,125 @@
+// The Town tab with nothing React in it: whether the tab shows, which
+// residents it can follow, the frame's address and the header's line. The
+// data is the gateway's (`/api/world/home`, `/api/town`: api_town.rs).
+// `node --experimental-strip-types --test` runs town.logic.test.ts (imported
+// by home.logic.test.ts), so this file stays plain TypeScript; type imports
+// are erased.
+import type { TownResidentSlice } from './home.logic';
+
+/** What the gateway says about the town to frame (`GET /api/town`). */
+export interface TownConfigSlice {
+  url: string;
+  origin: string;
+  /** The query parameter the town follows a resident by; null until the town has one. */
+  follow_param: string | null;
+  source?: 'env' | 'file' | 'default';
+}
+
+/** One resident as Home's glance gives it, with the alias and the town's own id. */
+export interface TownTabResident extends TownResidentSlice {
+  agent: string;
+  me: (TownResidentSlice['me'] & { agent?: { place?: string; aid?: string; name?: string } }) | null;
+}
+
+/** Home's glance: the default resident's fields at the top, every resident under `residents`. */
+export interface TownTabHome extends Partial<TownTabResident> {
+  residents?: TownTabResident[];
+}
+
+/** The live town, when the gateway is older than the Town tab. */
+export const DEFAULT_TOWN_URL = 'https://etherhollow.enlightenedrepublic.online/';
+
+/**
+ * The frame's permissions. The town is a single-threaded Godot web build:
+ * WebGL and WASM need scripts and its own origin (its passport lives in its
+ * localStorage); it opens checkout and links in new windows (popups that
+ * escape the sandbox), asks for a passport code with a prompt (modals) and
+ * may capture the pointer for the camera. It may not navigate the dashboard.
+ */
+export const TOWN_SANDBOX =
+  'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms allow-pointer-lock';
+export const TOWN_ALLOW = 'fullscreen; autoplay; gamepad';
+
+/** The residents the tab can show: the registered ones; the top-level resident when there is no list. */
+export function townResidents(home: TownTabHome | null): TownTabResident[] {
+  if (!home) return [];
+  const list = (home.residents ?? []).filter((r) => r.registered);
+  if (list.length === 0 && home.registered === true && home.agent && home.presence) {
+    return [home as TownTabResident];
+  }
+  return list;
+}
+
+/** The sidebar shows Town once the owner has a resident. */
+export function showTownTab(home: TownTabHome | null): boolean {
+  if (!home) return false;
+  return home.registered === true || townResidents(home).length > 0;
+}
+
+/** The resident the header picks: the one asked for, else the first in town, else the first. */
+export function pickResident(list: TownTabResident[], wanted?: string | null): TownTabResident | null {
+  if (list.length === 0) return null;
+  if (wanted) {
+    const hit = list.find((r) => r.agent === wanted);
+    if (hit) return hit;
+  }
+  return list.find((r) => r.presence.in_town) ?? list[0] ?? null;
+}
+
+/** `scheme://host[:port]` the way the gateway's api_town.rs checks it; null when it would not be framed. */
+export function townOrigin(url: string): string | null {
+  const u = url.trim();
+  if (!u || u.length > 300 || /[\s\u0000-\u001f]/.test(u)) return null;
+  const m = /^(https?):\/\/([^/?#]*)/.exec(u);
+  if (!m) return null;
+  const scheme = m[1] ?? '';
+  const authority = m[2] ?? '';
+  if (authority.includes('@')) return null;
+  const hp = /^([A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?$/.exec(authority);
+  if (!hp) return null;
+  const host = (hp[1] ?? '').toLowerCase();
+  if (scheme === 'http' && host !== 'localhost' && host !== '127.0.0.1') return null;
+  return hp[2] ? `${scheme}://${host}:${hp[2]}` : `${scheme}://${host}`;
+}
+
+/** Whether the header can offer "Follow <name>": the town follows by a parameter, and the resident has an id or a name. */
+export function canFollow(cfg: TownConfigSlice | null, r: TownTabResident | null): boolean {
+  return !!(cfg?.follow_param && r && followValue(r));
+}
+
+function followValue(r: TownTabResident): string {
+  return (r.me?.agent?.aid ?? '').trim() || (r.me?.agent?.name ?? '').trim() || (r.name ?? '').trim();
+}
+
+/**
+ * The frame's address: the configured town (the live one when the gateway
+ * has no answer or an address it would not frame), with `<follow_param>=<aid>`
+ * when following. Any query the address already has is kept.
+ */
+export function townSrc(cfg: TownConfigSlice | null, r: TownTabResident | null, follow: boolean): string {
+  const base = cfg && townOrigin(cfg.url) ? cfg.url.trim() : DEFAULT_TOWN_URL;
+  if (!follow || !cfg || !canFollow(cfg, r) || !r) return base;
+  const value = followValue(r);
+  const hashAt = base.indexOf('#');
+  const head = hashAt >= 0 ? base.slice(0, hashAt) : base;
+  const hash = hashAt >= 0 ? base.slice(hashAt) : '';
+  const sep = head.includes('?') ? (head.endsWith('?') || head.endsWith('&') ? '' : '&') : '?';
+  return `${head}${sep}${encodeURIComponent(cfg.follow_param as string)}=${encodeURIComponent(value)}${hash}`;
+}
+
+/** The header's line for a resident: where it is and its RC, `In town · the bank · 42 RC`. */
+export function residentLine(r: TownTabResident | null): string {
+  if (!r) return '';
+  const parts: string[] = [];
+  const p = r.presence.in_town ? r.presence.plan : null;
+  const place = (p?.place ?? '').trim() || (r.me?.agent?.place ?? '').trim();
+  parts.push(r.presence.in_town ? 'In town' : 'At home');
+  if (place) parts.push(place);
+  if (p?.doing?.trim()) parts.push(p.doing.trim());
+  const rc = r.me?.passport?.rc;
+  if (typeof rc === 'number' && Number.isFinite(rc)) parts.push(`${rc} RC`);
+  return parts.join(' · ');
+}
+
+/** How long the frame may take before the loading card offers "open in a new window" (the town's first load is a large download). */
+export const SLOW_LOAD_MS = 20_000;
