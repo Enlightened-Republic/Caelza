@@ -4,7 +4,7 @@
 
 [caelza]
 name = "Caelza"
-version = "0.8.0"   # the release tag is v<version>; release.yml stamps it into the Runtime's crates (runtime/lib/stamp_version.py)
+version = "0.8.1"   # the release tag is v<version>; release.yml stamps it into the Runtime's crates (runtime/lib/stamp_version.py)
 tagline = "The embodied agent runtime."
 repo = "https://github.com/Enlightened-Republic/caelza"
 license = "MIT OR Apache-2.0"   # runtime; Mind and Body are MIT
@@ -143,9 +143,9 @@ formerly = "openwave"
 repo = "https://github.com/Enlightened-Republic/xanima-openclaw"   # main carries the rename (merged 2026-10-18)
 npm = "xanima-openclaw"           # published 2026-10-19; ClawHub: clawhub:xanima
 plugin_id = "xanima"              # legacyPluginIds: ["openwave"]; config entry plugins.entries.xanima
-version = "0.7.0"                 # the plugin vendors the 0.7.0 engine (its README, read 2026-11-01); npm 0.8.0 is pending (upstream's publish of the v0.8.0 tag failed), so the plugin stays at 0.7.0
+version = "0.7.0"                 # the plugin vendors the 0.7.0 engine (its README, read 2026-11-01); npm has had 0.8.0 since 2026-11-25, and a patch release does not move this pin, so the plugin stays at 0.7.0 here
 engine = "xanima-core"            # formerly sharpwave-core; published 2026-10-19
-engine_version = "0.7.0"          # npm, read 2026-11-24: still 0.7.0, the 0.8.0 publish is pending; the Mind below is built from source at 0.8.0
+engine_version = "0.7.0"          # npm has xanima-core 0.8.0 (published 2026-11-25); the pin stays at 0.7.0 for this patch release; the Mind below is built from source at 0.8.0
 engine_repo = "https://github.com/Enlightened-Republic/xanima"   # main carries the rename
 service = "xanima-server"         # formerly sharpwave-server; a private workspace package (not on npm): every Caelza release carries it built, see service_asset; MCP Streamable HTTP on 127.0.0.1:18790
 service_version = "0.8.0"         # packages/server/package.json at service_commit

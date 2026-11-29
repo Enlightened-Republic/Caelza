@@ -165,10 +165,10 @@ def test_the_mind_is_xanima_0_8_from_source_and_the_npm_pins_wait():
     assert MIND["service_version"] == "0.8.0"
     assert MIND["service_commit"] == "af975ed9937b954ca937ea609be5073b6a6f2716", "xanima main at the v0.8.0 tag"
     assert MIND["tools"] == 43, "0.7.0's 42 plus brain_inner, for an agent token"
-    # npm still has 0.7.0 (upstream's 0.8.0 publish failed): the plugin and engine pins do not move yet.
+    # npm has 0.8.0 since 2026-11-25, but a patch release does not move the plugin and engine pins.
     assert MIND["version"] == "0.7.0" and MIND["engine_version"] == "0.7.0"
     text = MANIFEST.read_text(encoding="utf-8")
-    assert "schema v31" in text and "npm 0.8.0 is pending" in text
+    assert "schema v31" in text and "npm has had 0.8.0 since 2026-11-25" in text and "npm 0.8.0 is pending" not in text
     assert json.loads(MIND["inner_life"]) == {"brain": {"innerLife": {"excludeAgents": ["cael"]}}}
 
 
