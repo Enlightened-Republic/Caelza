@@ -120,7 +120,7 @@ def test_the_patch_registers_the_module_and_the_route_only():
     patch = MANIFEST["components"]["runtime"]["mind_traits_patch"]
     assert (REPO_ROOT / patch).is_file() and patch.endswith("0033-mind-traits.patch")
     numbers = sorted(p.name[:4] for p in PATCHES.glob("*.patch"))
-    assert numbers[-1] == "0033"
+    assert numbers.count("0033") == 1, "0033 is in the series, once (later patches follow it)"
 
 
 def test_the_first_run_and_the_install_write_them():
