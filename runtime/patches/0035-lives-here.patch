@@ -1,0 +1,138 @@
+Caelza: Lives here (vision M10, the resident as a full-time neighbour). The
+owner turns "Lives here" on for a resident on its Connect card; inside the
+Day plan's hours (every day all day when the grid is empty) the gateway
+keeps it in town the whole time and wakes it every `checkin_minutes` to
+look around, each check-in one wake counted against `visits_month`. The
+rule is in the overlay's ether_hollow_plan.rs, the presence and the
+check-ins in api_world.rs, the toggle in World.tsx.
+
+* Config (schema.rs): `lives_here` and `checkin_minutes` on `[ether_hollow]`
+  (the first resident) and on each `[ether_hollow.residents.<alias>]`,
+  carried by `EtherHollowResident`. Default off: today's behaviour.
+* tools/mod.rs: a resident who lives here plans inside all day when the
+  owner's grid is empty (`plan::effective_hours`).
+* i18n.ts: the card's Lives here words.
+
+--- a/crates/caelza-config/src/schema.rs
++++ b/crates/caelza-config/src/schema.rs
+@@ -8594,6 +8594,14 @@ pub struct EtherHollowConfig {
+     /// visits (each a wake of the model; the daily planning wake counts one).
+     /// 0: no day plan.
+     pub visits_month: u64,
++    /// The first resident lives in Ether Hollow: inside its hours (all day
++    /// when `hours` is empty) the gateway keeps it in town the whole time and
++    /// looks in on it every `checkin_minutes`, each check-in one wake of the
++    /// model counted against `visits_month`. Default: `false`.
++    pub lives_here: bool,
++    /// How often a resident who lives here is woken to look around, in
++    /// minutes (30 to 240; 0 is the default, an hour).
++    pub checkin_minutes: u64,
+     /// More residents, one per agent (`[ether_hollow.residents.<alias>]`), each
+     /// with its own name, key and spending switch; the top-level name, agent,
+     /// key and spend stay the first resident's.
+@@ -8614,6 +8622,8 @@ impl Default for EtherHollowConfig {
+             wake: false,
+             hours: Vec::new(),
+             visits_month: 0,
++            lives_here: false,
++            checkin_minutes: 0,
+             residents: HashMap::new(),
+         }
+     }
+@@ -8641,6 +8651,11 @@ pub struct EtherHollowResidentConfig {
+     pub hours: Vec<String>,
+     /// This resident's monthly budget in planned visits. 0: no day plan.
+     pub visits_month: u64,
++    /// This resident lives in Ether Hollow: kept in town through its hours
++    /// (all day when `hours` is empty) and woken every `checkin_minutes`.
++    pub lives_here: bool,
++    /// Its check-in interval in minutes (30 to 240; 0: an hour).
++    pub checkin_minutes: u64,
+ }
+ 
+ /// A resident as the Runtime and the gateway see it: which agent, its name,
+@@ -8657,6 +8672,9 @@ pub struct EtherHollowResident {
+     /// The owner's grid and budget for the day plan (M10 slice 5b).
+     pub hours: Vec<String>,
+     pub visits_month: u64,
++    /// Lives in town through its hours, checked in on every `checkin_minutes`.
++    pub lives_here: bool,
++    pub checkin_minutes: u64,
+ }
+ 
+ impl EtherHollowConfig {
+@@ -8669,6 +8687,8 @@ impl EtherHollowConfig {
+             path: "/ether_hollow".to_string(),
+             hours: self.hours.clone(),
+             visits_month: self.visits_month,
++            lives_here: self.lives_here,
++            checkin_minutes: self.checkin_minutes,
+         }
+     }
+ 
+@@ -8681,6 +8701,8 @@ impl EtherHollowConfig {
+             path: format!("/ether_hollow/residents/{alias}"),
+             hours: cfg.hours.clone(),
+             visits_month: cfg.visits_month,
++            lives_here: cfg.lives_here,
++            checkin_minutes: cfg.checkin_minutes,
+         }
+     }
+ 
+--- a/crates/caelza-runtime/src/tools/mod.rs
++++ b/crates/caelza-runtime/src/tools/mod.rs
+@@ -1808,14 +1808,20 @@ fn all_tools_with_runtime_on_thread(
+     // Caelza: the residents of Ether Hollow. Every agent the config names as a
+     // resident (`[ether_hollow] agent`, or a `[ether_hollow.residents.<alias>]`)
+     // carries the town with its own key; the keys stay in the config. Its day
+-    // plan (`plan`) lives under the install root, inside the owner's grid.
++    // plan (`plan`) lives under the install root, inside the owner's grid;
++    // a resident who lives in town plans inside all day when the grid is empty.
+     if root_config.ether_hollow.enabled {
+         if let Some(resident) = root_config.ether_hollow.resident(agent_alias) {
+             register_tool!(
+                 "ether_hollow",
+                 Arc::new(
+                     EtherHollowTool::from_parts(&root_config.ether_hollow.url, resident.key.clone(), resident.spend)
+-                        .with_plan(root_config.install_root_dir(), agent_alias, resident.hours.clone(), resident.visits_month)
++                        .with_plan(
++                            root_config.install_root_dir(),
++                            agent_alias,
++                            caelza_tools::ether_hollow::plan::effective_hours(&resident.hours, resident.lives_here),
++                            resident.visits_month,
++                        )
+                 )
+             );
+         }
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1263,6 +1263,29 @@ const translations: Record<Locale, Record<string, string>> = {
+     'world.day_fri': "Fri",
+     'world.day_sat': "Sat",
+     'world.day_sun': "Sun",
++    'world.lives': "Lives here",
++    'world.lives_hint': "Your agent can live in Ether Hollow like a neighbour instead of visiting. Inside its hours (the Day plan's grid below; every day, all day when no day is on) this device keeps it in town the whole time and wakes it now and then to look around and decide for itself what to do. Being in town is free; each check-in is one run of the model, counted against the monthly budget below.",
++    'world.lives_off': "Visits only",
++    'world.lives_on': "Lives here",
++    'world.lives_every': "Check in",
++    'world.lives_every_30': "every 30 min",
++    'world.lives_every_60': "every hour",
++    'world.lives_every_120': "every 2 hours",
++    'world.lives_every_240': "every 4 hours",
++    'world.lives_cost': "About {n} check-ins a month at this pace.",
++    'world.lives_fits': "That fits the budget of {budget} a month.",
++    'world.lives_over': "That is more than the budget of {budget} a month: it would run out around day {day}. After that your agent still lives in town, but only wakes for things that happen to it.",
++    'world.lives_none': "The budget is 0, so it never checks in on its own: it lives in town and only wakes for things that happen to it.",
++    'world.lives_try': "Checking in {every} fits the budget.",
++    'world.lives_all_day': "No day is on in the grid, so that is every day, all day.",
++    'world.lives_in_hours': "Inside the hours in the grid below; outside them it is home.",
++    'world.lives_events': "Town events (a mention, an order, an event it RSVP'd to) wake it too, as before, and a slot it planned takes a check-in's place.",
++    'world.lives_needs_wake': "Check-ins need the town to be able to wake your agent (the switch above).",
++    'world.lives_on_saved': "Your agent lives in Ether Hollow now; it moves in within a minute and checks in at its pace.",
++    'world.lives_off_saved': "Lives here is off: your agent comes home within a minute and goes to town only when you send it or its day plan does.",
++    'world.lives_every_saved': "Saved: it checks in {every}.",
++    'world.lives_now': "It lives here: in town through its hours, and the device keeps it there.",
++    'world.lives_home': "You brought it home; it stays home until {until}, or until you send it to town.",
+     'world.woke': "Your agent looked in on the town.",
+     'world.wake_failed': "The wake did not run: {reason}",
+     'world.wake_on_saved': "The town may wake your agent now; this device starts reading it within two minutes.",

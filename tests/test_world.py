@@ -126,7 +126,8 @@ def test_the_gateway_keeps_the_key_and_the_presence():
     assert "pub const BEAT: Duration = Duration::from_secs(10);" in API
     assert "pub const DEFAULT_MINUTES: u64 = 60;" in API and "pub const MAX_MINUTES: u64 = 24 * 60;" in API
     assert "matches!(status, 401 | 403 | 423)" in API
-    assert 'Some(&json!({"action": "here"}))' in API and API.count('{"action": "leave"}') == 2
+    # `leave`: the owner's, the visit's own end, and the end of a resident's hours when it lives here.
+    assert 'Some(&json!({"action": "here"}))' in API and API.count('{"action": "leave"}') == 3
     # The key is read live at every beat, so a removed key stops the ghost.
     assert "let Some(key) = live_key(&state, &alias) else {" in API
     # Ten routes, every one behind pairing: get, register, enter, leave, wake, lots, rent, rent/pay, redeem, home.
@@ -144,7 +145,9 @@ WAKE_PATCH = (REPO_ROOT / "runtime" / "patches" / "0020-world-wake.patch").read_
 RENT_PATCH = (REPO_ROOT / "runtime" / "patches" / "0021-world-rent.patch").read_text()
 RESIDENTS_PATCH = (REPO_ROOT / "runtime" / "patches" / "0028-world-residents.patch").read_text()
 DAY_PLAN_PATCH = (REPO_ROOT / "runtime" / "patches" / "0029-day-plan.patch").read_text()
+LIVES_PATCH = (REPO_ROOT / "runtime" / "patches" / "0035-lives-here.patch").read_text(encoding="utf-8")
 FAQ = (REPO_ROOT / "guide" / "FAQ.md").read_text()
+README = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 CORPUS = (REPO_ROOT / "guide" / "corpus.jsonl").read_text()
 APP_CORPUS = (REPO_ROOT / "android" / "app" / "src" / "main" / "assets" / "cael-corpus.jsonl").read_text()
 
@@ -177,11 +180,13 @@ def test_the_door_patch_carries_its_strings_the_sentence_and_the_test():
     used = set(re.findall(r'"(world\.[a-z_0-9]+)"', DOOR))
     used |= {f"world.color_{c}" for c in ("cyan", "gold", "magenta", "lime", "orange", "violet")}
     used |= {f"world.visit_{m}" for m in (15, 60, 240)}
+    used |= {f"world.lives_every_{m}" for m in (30, 60, 120, 240)}
     added = set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", DOOR_PATCH, re.M))
     added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", WAKE_PATCH, re.M))
     added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", RENT_PATCH, re.M))
     added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", RESIDENTS_PATCH, re.M))
     added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", DAY_PLAN_PATCH, re.M))
+    added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", LIVES_PATCH, re.M))
     assert used and used <= added, sorted(used - added)
     for key, phrase in (
         ("world.body", "100 RC = $1"),
@@ -230,8 +235,8 @@ def test_the_town_wakes_the_agent_through_a_cron_job_it_never_schedules():
     assert "run_manual_job_with_selection(&config, &job, CronDeliveryContext::GatewayManual, &event_tx, Some(selection))" in API
     assert "answer exactly NO_REPLY" in API and "do not pay it yourself" in API
     # The card: the switch, the line, Wake now; the client's call.
-    assert "await patchConfig(wakeOps(on, profile, autoApprove));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
-    assert "getProp(`agents.${state.agent}.risk_profile`)" in DOOR and "getProp(`risk_profiles.${profile}.auto_approve`)" in DOOR
+    assert "return wakeOps(on, profile, autoApprove);" in DOOR and "await patchConfig(await wakeWrites(on, state.agent));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
+    assert "getProp(`agents.${alias}.risk_profile`)" in DOOR and "getProp(`risk_profiles.${profile}.auto_approve`)" in DOOR
     assert 'export const WAKE_TOOLS = ["ether_hollow", "memory_recall", "memory_store"] as const;' in DOOR_LOGIC
     assert "path: `/risk_profiles/${profile}/auto_approve`" in DOOR_LOGIC
     assert "export function wakeOps(" in DOOR_LOGIC and "export function wakeLine(" in DOOR_LOGIC
@@ -386,7 +391,7 @@ def test_renting_is_the_owners_tap_behind_the_spending_switch():
     # The strings: every world.* key the card and the Shop use is in one of the four patches.
     used = set(re.findall(r'"(world\.[a-z_0-9]+)"', DOOR + SHOP))
     added = set()
-    for patch in (DOOR_PATCH, WAKE_PATCH, RENT_PATCH, RESIDENTS_PATCH, DAY_PLAN_PATCH):
+    for patch in (DOOR_PATCH, WAKE_PATCH, RENT_PATCH, RESIDENTS_PATCH, DAY_PLAN_PATCH, LIVES_PATCH):
         added |= set(re.findall(r"^\+    '(world\.[a-z_0-9]+)': ", patch, re.M))
     assert used <= added, sorted(used - added)
     note = re.search(r"^\+    'world\.lease_note': (.*),$", RENT_PATCH, re.M).group(1)
@@ -509,3 +514,60 @@ def test_the_resident_keeps_its_own_hours_in_town():
     assert "keep its own hours in town" in CORPUS and CORPUS == APP_CORPUS
     row = VISION.split("| **M10 Ether Hollow** |", 1)[1].split("\n", 1)[0]
     assert "**The day plan (slice 5b, 2026-11-24):**" in row and "slice 5's day plan" not in row
+
+
+def test_the_resident_can_live_in_town_full_time():
+    """Lives here: kept in town through the owner's hours, checked in on at the owner's pace, inside the same budget."""
+    # The config: the toggle and the interval on each resident, off by default; the tool plans all day without a grid.
+    files = re.findall(r"^\+\+\+ b/(.+)$", LIVES_PATCH, flags=re.M)
+    assert files == ["crates/caelza-config/src/schema.rs", "crates/caelza-runtime/src/tools/mod.rs", "web/src/lib/i18n.ts"], files
+    assert LIVES_PATCH.count("+    pub lives_here: bool,") == 3 and LIVES_PATCH.count("+    pub checkin_minutes: u64,") == 3
+    assert "+            lives_here: false," in LIVES_PATCH, "off by default: today's behaviour"
+    assert "+            lives_here: self.lives_here," in LIVES_PATCH and "+            lives_here: cfg.lives_here," in LIVES_PATCH
+    assert "caelza_tools::ether_hollow::plan::effective_hours(&resident.hours, resident.lives_here)," in LIVES_PATCH
+    removed = [l for l in LIVES_PATCH.splitlines() if l.startswith("-") and not l.startswith("---")]
+    assert len(removed) == 2, removed
+    assert MANIFEST["components"]["runtime"]["world_lives_here_patch"] == "runtime/patches/0035-lives-here.patch"
+    # The rule: the intervals, all day without a grid, the projection, the gap, the files.
+    assert "pub const CHECKIN_CHOICES: [u64; 4] = [30, 60, 120, 240];" in PLAN and "pub const CHECKIN_DEFAULT: u64 = 60;" in PLAN
+    assert 'DAYS.iter().map(|d| format!("{d} 00:00-24:00")).collect()' in PLAN
+    assert "if lives_here && hours.iter().all(|h| h.trim().is_empty()) { all_day_lines() } else { hours.to_vec() }" in PLAN
+    assert "(checkins_per_week(spans, every) * 30 + 3) / 7" in PLAN
+    assert "if waking || last_wake.is_some_and(|t| now.saturating_sub(t) < gap_secs) {" in PLAN
+    assert "pub last_checkin: Option<u64>," in PLAN and "pub home_until: Option<u64>," in PLAN
+    assert 'skip_serializing_if = "Option::is_none"' in PLAN, "off writes the file it wrote before"
+    for phrase in ("You live in Ether Hollow;", "What you want most right now:", "Since your last wake:", "a planned slot takes the place of a check-in", "do not spend RC yourself", "answer exactly NO_REPLY"):
+        assert phrase in PLAN, phrase
+    # The gateway: presence free of the budget, renewed in place, check-ins counted first and spawned.
+    assert "pub fn lives_runs(enabled: bool, has_key: bool, lives_here: bool) -> bool {\n    enabled && has_key && lives_here\n}" in API
+    assert "pub fn checkins_run(wake: bool, visits_month: u64) -> bool {\n    wake && visits_month > 0\n}" in API
+    assert "let g = begin_visit(p, minutes, now);\n            p.lives = true;" in API
+    assert "if let Some(until) = renewal(p, now, minutes) {\n            p.until = Some(until);\n        }" in API, "renewed in place, no new visit"
+    assert "used.last_checkin = Some(now);\n    used.count(&month, None);\n    if let Err(e) = plan::save_used(&root, &alias, &used) {" in API, "counted and kept before it runs"
+    assert "plan::checkin_due(used.last_checkin, w.last_at, now, town.checkin_minutes, MIN_GAP.as_secs(), w.waking)" in API
+    assert "std::mem::take(&mut w.pending_news)" in API.split("async fn lives_checkin(", 1)[1], "the news since the last wake"
+    assert "if town.lives_here {\n            used.last_checkin = Some(now_secs());\n        }" in API, "a slot's wake is the check-in"
+    assert "if !town.lives_here && plan::wants_planning(" in API, "no morning planning wake for a resident who lives here"
+    assert "if !town.lives_here && !snapshot(&alias).in_town {" in API, "the planner already keeps it in town"
+    assert 'end_lives_if_living(&state, &town, "the owner turned Lives here off").await;' in API, "off: the visit it started ends"
+    assert "let home_until = if town.lives_here && (was_living || was_in_town) { keep_home(&state, &town) } else { None };" in API
+    assert "lift_home(&state, &alias);" in API.split("pub async fn handle_world_enter(", 1)[1].split("pub async fn handle_world_leave(", 1)[0]
+    assert 'out["lives"] = lives;' in API and "pub fn lives_visit_episode(" in API
+    # The card: the toggle, the pace, the cost in words, the warning; the client's shape; the logic tests.
+    for attr in ("data-world-lives=", "data-world-lives-switch={String(on)}", "data-world-lives-every={m}", "data-world-lives-cost", "data-world-lives-over=", "data-world-lives-home"):
+        assert attr in DOOR, attr
+    assert "const ops = livesOps(on, nextEvery, state.plan.path);\n      if (on && !state.wake_on) ops.push(...(await wakeWrites(true, state.agent)));" in DOOR
+    for fn in ("checkinEvery", "stretchesOf", "checkinsPerWeek", "checkinsPerMonth", "livesOps", "livesCostLine", "everyThatFits"):
+        assert f"export function {fn}(" in DOOR_LOGIC and f"{fn}(" in DOOR_LOGIC_TEST, fn
+    assert "export const CHECKIN_CHOICES = [30, 60, 120, 240] as const;" in DOOR_LOGIC
+    assert "export const VISITS = [15, 60, 240] as const;" in DOOR_LOGIC, "visits stay as they were"
+    assert "export interface WorldLives {" in CLIENT and "lives?: WorldLives;" in CLIENT and "lives?: boolean;" in CLIENT
+    over = re.search(r"^\+    'world\.lives_over': (.*),$", LIVES_PATCH, re.M).group(1)
+    assert "{budget}" in json.loads(over) and "{day}" in json.loads(over) and "still lives in town" in json.loads(over)
+    # The README, the FAQ and the corpus, so Cael can explain it.
+    assert "**Lives here**" in README and "about 720 a month" in README
+    assert "## Can my agent live in Ether Hollow full time?" in FAQ
+    section = " ".join(FAQ.split("## Can my agent live in Ether Hollow full time?", 1)[1].split("\n## ", 1)[0].split())
+    for phrase in ("Lives here", "no 4-hour limit", "every hour (the default)", "about 720 check-ins a month", "counts against the card's visits a month", "still lives in town", "Bring back", "everything is as before"):
+        assert phrase in section, phrase
+    assert "Can my agent live in Ether Hollow full time?" in CORPUS and CORPUS == APP_CORPUS

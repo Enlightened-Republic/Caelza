@@ -24,6 +24,8 @@ export interface WorldPresence {
   last_error: string | null;
   /** The day plan's slot this visit is, when the agent's own plan sent it (M10 slice 5b). */
   plan?: WorldPlanNow | null;
+  /** This visit is the resident living here: the device keeps it in town through the owner's hours. */
+  lives?: boolean;
 }
 
 /** The slot running now: `end` is the device's local `HH:MM`. */
@@ -71,6 +73,29 @@ export interface WorldPlan {
   planner: { last_tick: number | null; last_error: string | null; last_started: string | null; out_of_budget: boolean };
   /** The resident's own table, for the grid's writes. */
   path: string;
+  /** Lives here (the toggle); absent from an older gateway. */
+  lives?: WorldLives;
+}
+
+/**
+ * Lives here as the gateway reports it: on, the check-in interval in minutes,
+ * the check-ins a week and a month it would make over the owner's hours (all
+ * day when the grid is empty), whether that is more than the budget, whether
+ * the device keeps it in town now (`runs`) and whether the check-ins run
+ * (the wake switch and a budget), the last check-in and how long "Bring back"
+ * keeps it home (unix seconds).
+ */
+export interface WorldLives {
+  on: boolean;
+  every: number;
+  choices: number[];
+  checkins_week: number;
+  checkins_month: number;
+  over_budget: boolean;
+  runs: boolean;
+  checkins_run: boolean;
+  last_checkin: number | null;
+  home_until: number | null;
 }
 
 /** The town's `me`, scrubbed of anything key-shaped by the gateway. */
@@ -178,6 +203,8 @@ export interface WorldLeaveResult {
   presence: WorldPresence;
   was_in_town: boolean;
   told_town: boolean;
+  /** A resident who lives here stays home until its hours end (unix seconds). */
+  home_until?: number | null;
 }
 
 export function getWorld(agent?: string): Promise<WorldState> {
