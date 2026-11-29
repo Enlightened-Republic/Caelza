@@ -1,0 +1,52 @@
+One look everywhere: the agent's look (its pixel parts, or the PNGtuber
+character it wears) is its body in Ether Hollow and its passport photo.
+The handlers are in the overlay's api_world_look.rs (GET /api/world/looks,
+GET/PUT /api/world/look, PUT /api/world/look/share, GET /api/world/look/sheet);
+the dashboard draws the town's sheet (looks/townSheet.ts) and sends it
+(lib/townLook.ts, components/TownLookSync.tsx, pages/connect/WorldLook.tsx).
+This patch routes the handlers and adds the World card's strings.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -20,6 +20,7 @@ pub mod api_mind_install;
+ pub mod api_world;
+ pub mod api_voice;
+ pub mod api_mind_share;
++pub mod api_world_look;
+ pub mod api_oidc;
+ pub mod api_pairing;
+ pub mod api_personality;
+@@ -2425,6 +2426,15 @@ pub async fn run_gateway_with_plugin_webhooks(
+             "/api/looks/characters/{id}/{frame}",
+             get(api_looks::handle_character_frame_get).put(api_looks::handle_character_frame_put),
+         )
++        // One look everywhere: the agent's look as its body in Ether Hollow and
++        // its passport photo (api_world_look.rs; the dashboard draws the sheet).
++        .route("/api/world/looks", get(api_world_look::handle_looks_list))
++        .route(
++            "/api/world/look",
++            get(api_world_look::handle_look_get).put(api_world_look::handle_look_put),
++        )
++        .route("/api/world/look/share", put(api_world_look::handle_look_share))
++        .route("/api/world/look/sheet", get(api_world_look::handle_look_sheet))
+         // The voice (vision M10 §10): what the agent sounds like when a device
+         // reads its replies aloud; the devices' offers; the owner's ElevenLabs voices.
+         .route(
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1840,6 +1840,15 @@ const translations: Record<Locale, Record<string, string>> = {
+     'looks.avatar': "Save as avatar",
+     'looks.avatar_hint': "A 512 px PNG, for Telegram, Discord or anywhere a profile picture goes.",
+     'looks.avatar_saved': "Saved to your downloads: a 512 px PNG of this look.",
++    'world.look_title': "Its look in town",
++    'world.look_in_town': "Ether Hollow sees it as it looks here: its body in town and its passport photo (sent {when}).",
++    'world.look_waiting': "The town has an older look. This page sends the new one in a moment.",
++    'world.look_error': "The town has not taken its look yet: {reason}",
++    'world.look_off': "Off: in town it wears the town's plain look, and its passport has no photo.",
++    'world.look_not_registered': "Once it is registered, its look goes with it.",
++    'world.look_share': "Wear this look in town",
++    'world.look_send': "Send it now",
++    'world.look_sending': "Sending\u2026",
+     'looks.avatar_saving': "Drawing\u2026",
+     'looks.blinks': "It blinks on its own; in chat it talks while the agent answers.",
+     'looks.colors': "Colours",
