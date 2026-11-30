@@ -124,6 +124,16 @@ same piece bought in the Shop sit alike; a slot that converter keeps in town
 (feet, back, hands, a hair-tagged hat) comes over with no `bust` until one is
 drawn.
 
+- **Trousers and shoes** are the `legs` and `feet` slots. They sit below the portrait, so
+  they have no `bust`: they are drawn on `stand`, 17 rows of 40 (`STAND`), the lower body
+  under the Looks bust as the town's sheet stands it up (`standUp` in
+  `townSheet.logic.ts`): rows 0-13 are the legs (a `legs` item draws only these), rows
+  14-16 the shoes (a `feet` item draws only these). A look wears one with `made.legs` /
+  `made.feet` (the agent's `wear_made` does it from the item's slot; `take_off {layer:
+  "legs"}` takes it off); in town the plain trousers or shoes then give way to bare
+  legs or feet with the drawing over them. ER Studio v2 has no legs slot, so a `legs`
+  item stays in Caelza (`to_studio` refuses it); a `feet` item may still carry its v2
+  `town` piece beside the `stand` one.
 - The Runtime keeps items in `<install root>/looks/made/<id>.json`
   (`api_made.rs`, `/api/looks/made`), checked by the same rules as here
   (caelza-tools `look_made.rs`) and by the dashboard (`web/src/looks/made.logic.ts`).

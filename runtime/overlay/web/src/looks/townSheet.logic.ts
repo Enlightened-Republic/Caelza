@@ -14,6 +14,14 @@ export const SHEET_VERSION = "town-sheet/2";
 /** Rows `standUp` adds under the bust: the rest of the torso and the hands (8),
  *  the legs (14), the shoes (3), the outline under them (1). */
 export const STAND_ROWS = 26;
+/** The worn legs and shoes a made item draws over the plain ones (made.logic.ts `STAND`): RGBA, 40 wide
+ *  and 17 tall, rows 0-13 the legs, 14-16 the shoes, starting where the legs do. */
+export const LOWER_WIDTH = 40;
+export const LOWER_ROWS = 17;
+export interface Lower {
+  legs?: Uint8ClampedArray;
+  feet?: Uint8ClampedArray;
+}
 
 /** The frames on a sheet, in this order: the town wears the first and blinks with the last of three. */
 export const SHEET_FRAMES: readonly Frame[] = ["closed", "open", "blink"];
@@ -70,13 +78,15 @@ function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
  * shoes, outlined like the parts are. A bust whose bottom row is empty or
  * narrow (nothing to stand on) comes back as it is. Pure: the same bust and
  * colours give the same pixels, so the three frames (closed, open, blink)
- * share one body.
+ * share one body. `lower` is what a made legs and a made feet item draw (the plain trousers
+ * and the plain shoes give way to bare skin under the drawing).
  */
 export function standUp(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
   colors: { skin?: string; outfit?: string } = {},
+  lower: Lower = {},
 ): { data: Uint8ClampedArray; width: number; height: number } {
   const bottom = height - 1;
   let L = -1;
@@ -128,22 +138,36 @@ export function standUp(
       else copy(x, y);
     }
   }
-  // The legs: two of them, a dark seam between, a shade down the inside.
+  // The legs: two of them, a dark seam between, a shade down the inside. Under a made legs item they
+  // are bare, and the item is drawn over them.
+  const bareLegs = lower.legs !== undefined;
   for (let k = 8; k < 22; k++) {
     const y = y0 + k;
     for (let x = sL + 1; x <= sR - 1; x++) {
       if (x === mid || x === mid + 1) put(x, y, OUTLINE_RGB);
-      else if (x === mid - 1 || x === mid + 2) put(x, y, pantsD);
-      else if (x === sL + 1 || x === sR - 1) put(x, y, pantsL);
-      else put(x, y, pants);
+      else if (x === mid - 1 || x === mid + 2) put(x, y, bareLegs ? skinD : pantsD);
+      else if (x === sL + 1 || x === sR - 1) put(x, y, bareLegs ? skinD : pantsL);
+      else put(x, y, bareLegs ? skin : pants);
     }
   }
-  // The shoes: a toe out to each side.
+  // The shoes: a toe out to each side. Bare feet under a made feet item.
+  const bareFeet = lower.feet !== undefined;
   for (let k = 22; k < 25; k++) {
     const y = y0 + k;
     for (let x = sL; x <= sR; x++) {
       if (x === mid || x === mid + 1) put(x, y, OUTLINE_RGB);
-      else put(x, y, k === 22 ? shoeL : SHOE);
+      else put(x, y, bareFeet ? (k === 22 ? skin : skinD) : k === 22 ? shoeL : SHOE);
+    }
+  }
+  // What a made legs item and a made feet item draw: their pixels over the body, the outline below goes round them.
+  for (const [piece, from, to] of [[lower.legs, 0, 14], [lower.feet, 14, 17]] as const) {
+    if (!piece || piece.length < LOWER_WIDTH * LOWER_ROWS * 4) continue;
+    for (let r = from; r < to; r++) {
+      for (let x = 0; x < Math.min(width, LOWER_WIDTH); x++) {
+        const i = (r * LOWER_WIDTH + x) * 4;
+        if (piece[i + 3]! < 128) continue;
+        put(x, y0 + 8 + r, [piece[i]!, piece[i + 1]!, piece[i + 2]!]);
+      }
     }
   }
   // The outline: every clear pixel next to the new body, as the parts are outlined.

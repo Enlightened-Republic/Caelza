@@ -437,7 +437,7 @@ impl Tool for LookTool {
             "properties": {
                 "action": { "type": "string", "enum": ["show", "set", "reset", "made", "make", "wear_made", "take_off"], "description": "show what you wear and can wear; set pieces and colours; reset to the dealt look; made / make / wear_made / take_off for the wearables you draw." },
                 "item": { "type": ["object", "string"], "description": "make: the item object (er-wearable/1, see `made`). wear_made: the item id." },
-                "layer": { "type": "string", "description": "take_off: the layer (hat, outfit, neck, accessory)." },
+                "layer": { "type": "string", "description": "take_off: the layer (hat, outfit, neck, accessory) or legs / feet." },
                 "parts": { "type": "object", "description": "set: layer -> piece id, for the layers you change (from `show`)." },
                 "colors": { "type": "object", "description": "set: slot -> #rrggbb, for the slots you change." }
             },

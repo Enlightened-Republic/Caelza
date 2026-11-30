@@ -4,8 +4,9 @@
 // owner's colours with no backdrop, or the PNGtuber character it wears.
 import { characterImage } from "@/lib/characters";
 import { compose } from "./Look";
+import { madeStand } from "@/lib/made";
 import { GRID, type Frame, type Look } from "./looks.logic";
-import { SHEET_FRAMES, SHEET_MAX_BYTES, FRAME_MIN, fitFrame, standUp, townLook } from "./townSheet.logic";
+import { SHEET_FRAMES, SHEET_MAX_BYTES, FRAME_MIN, fitFrame, standUp, townLook, type Lower } from "./townSheet.logic";
 
 export interface TownSheet {
   blob: Blob;
@@ -56,7 +57,14 @@ export async function townSheetPng(look: Look): Promise<TownSheet> {
   const parts = await Promise.all(SHEET_FRAMES.map((f) => compose(worn, f)));
   if (parts.some((p) => !p.complete)) throw new Error("a piece of the look did not load; the town gets it next time");
   // The Looks grid is a bust; in town the agent stands, so each frame gets the rest of the figure.
-  let bodies = parts.map((p) => standUp(p.data.data, GRID.width, GRID.height, look.colors));
+  // Made trousers and shoes the look wears (the Make page's legs and feet items) are drawn over the plain ones.
+  const lower: Lower = {};
+  for (const slot of ["legs", "feet"] as const) {
+    const id = look.made?.[slot];
+    const px = id ? await madeStand(id, slot) : null;
+    if (px) lower[slot] = px;
+  }
+  let bodies = parts.map((p) => standUp(p.data.data, GRID.width, GRID.height, look.colors, lower));
   if (bodies.some((b) => b.height !== bodies[0]!.height)) bodies = parts.map((p) => ({ data: p.data.data, width: GRID.width, height: GRID.height }));
   const fh = bodies[0]!.height;
   const [c, ctx] = canvas(GRID.width * bodies.length, fh);
