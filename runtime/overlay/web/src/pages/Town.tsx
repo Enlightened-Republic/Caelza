@@ -4,27 +4,41 @@
 // lets the dashboard's CSP frame it. Layout mounts <TownKeeper /> beside the
 // routed page: nothing loads until the owner first opens /town, and after
 // that the frame stays mounted (hidden) while they use other tabs, so coming
-// back is instant and the town keeps its place. The wording and the address
-// are town.logic.ts.
-import { useEffect, useMemo, useState } from 'react';
+// back is instant and the town keeps its place.
+//
+// Over the frame: the owner's agents, where each is and what it is doing now
+// (Home's glance, `/api/world/home`), each with Watch. The frame opens on the
+// first resident (`?follow=<name>`); Watch after that tells the running town
+// by postMessage (`eh-follow:<name>`, tripp/visitor_ghosts.gd) so the 300 MB
+// town is not loaded again. The town says `eh-town-ready` when it listens
+// (then the dashboard sends who to watch) and `eh-follow-stopped` when the
+// viewer walks off on their own. The wording and the address are town.logic.ts.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Crosshair, ExternalLink, MapPin, RotateCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, EyeOff, ExternalLink, MapPin, RotateCw } from 'lucide-react';
 
 import { Button, Card } from '@/components/ui';
 import { t } from '@/lib/i18n';
 import { getTownConfig, type TownConfig } from '@/lib/town';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import { usePolling } from '@/hooks/usePolling';
+import { AgentLook } from '@/looks/Look';
 import {
   canFollow,
+  followMessage,
   pickResident,
-  residentLine,
   SLOW_LOAD_MS,
   TOWN_ALLOW,
   TOWN_SANDBOX,
+  TOWN_WORDS,
+  townMessage,
+  townOrigin,
   townResidents,
   townSrc,
+  WHERE_EVERY_MS,
+  whereNow,
   type TownTabHome,
+  type TownTabResident,
 } from './town.logic';
 
 /** Whether a path is the Town tab. */
@@ -52,12 +66,17 @@ function TownView({ active }: { active: boolean }) {
   const [cfg, setCfg] = useState<TownConfig | null>(null);
   const [cfgRead, setCfgRead] = useState(false);
   const [home, setHome] = useState<WorldHome | null>(null);
+  const [homeRead, setHomeRead] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [listOpen, setListOpen] = useState(true);
+  const frame = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     getTownConfig()
@@ -66,7 +85,7 @@ function TownView({ active }: { active: boolean }) {
       .finally(() => setCfgRead(true));
   }, []);
 
-  // The header's place and RC: Home's glance, read while the tab is in front.
+  // Where everyone is: Home's glance, read while the tab is in front.
   usePolling(
     async (isStale) => {
       if (!active) return;
@@ -77,24 +96,70 @@ function TownView({ active }: { active: boolean }) {
         setHomeError(null);
       } catch (e) {
         if (!isStale()) setHomeError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!isStale()) setHomeRead(true);
       }
     },
-    60000,
+    WHERE_EVERY_MS,
     [active],
   );
 
   const residents = useMemo(() => townResidents(home as unknown as TownTabHome | null), [home]);
   const current = pickResident(residents, picked ?? (home?.agent || null));
-  const following = follow && canFollow(cfg, current);
-  const src = townSrc(cfg, current, following);
+  const watchable = canFollow(cfg, current);
+  const following = follow && watchable;
+  const townAt = townOrigin(frameSrc ?? '') ?? (cfg ? townOrigin(cfg.url) : null);
 
-  // A new address or a reload starts the loading card again.
+  // The frame's address is chosen once (and again on Reload), so Watch does not load the town again.
   useEffect(() => {
+    if (frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(townSrc(cfg, current, following));
+  }, [frameSrc, cfgRead, homeRead, homeError, cfg, current, following]);
+
+  // A new frame starts the loading card again.
+  useEffect(() => {
+    if (frameSrc === null) return;
     setLoaded(false);
+    setReady(false);
     setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
     return () => window.clearTimeout(timer);
-  }, [src, frameKey]);
+  }, [frameSrc, frameKey]);
+
+  const tell = useCallback(
+    (msg: string) => {
+      const w = frame.current?.contentWindow;
+      if (w && townAt) w.postMessage(msg, townAt);
+    },
+    [townAt],
+  );
+
+  // The town listens once it is up; it also says when the viewer walked off on their own.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      const said = townMessage(e.data, e.origin, townAt);
+      if (said === 'ready') setReady(true);
+      if (said === 'stopped') setFollow(false);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [townAt]);
+
+  // Whenever the town is listening, it watches who the owner picked (or nobody).
+  const watchMsg = followMessage(following ? current : null);
+  useEffect(() => {
+    if (ready) tell(watchMsg);
+  }, [ready, watchMsg, tell]);
+
+  const watch = (r: TownTabResident) => {
+    setPicked(r.agent);
+    setFollow(true);
+  };
+
+  const reload = () => {
+    setFrameSrc(townSrc(cfg, current, following));
+    setFrameKey((k) => k + 1);
+  };
 
   if (home && residents.length === 0) {
     return (
@@ -113,52 +178,81 @@ function TownView({ active }: { active: boolean }) {
   }
 
   const name = current?.name || current?.agent || '';
-  const openWindow = () => window.open(src, '_blank', 'noopener');
+  const openWindow = () => window.open(townSrc(cfg, current, following), '_blank', 'noopener');
 
   return (
     <>
-      <div
-        className="flex items-center gap-2 px-3 py-1.5 border-b text-xs shrink-0 min-w-0"
-        style={{ borderColor: 'var(--pc-border)', background: 'var(--pc-bg-surface)' }}
-      >
-        <MapPin size={14} className="text-pc-accent shrink-0" aria-hidden="true" />
-        {residents.length > 1 ? (
-          <select
-            aria-label={t('town.resident')}
-            value={current?.agent ?? ''}
-            onChange={(e) => setPicked(e.target.value)}
-            className="rounded-[var(--radius-sm)] border px-1.5 py-1 text-xs bg-transparent"
-            style={{ borderColor: 'var(--pc-border)' }}
+      <div className="border-b shrink-0 min-w-0" style={{ borderColor: 'var(--pc-border)', background: 'var(--pc-bg-surface)' }}>
+        <div className="flex items-center gap-2 px-3 py-1.5 text-xs min-w-0">
+          <MapPin size={14} className="text-pc-accent shrink-0" aria-hidden="true" />
+          <button
+            type="button"
+            className="font-medium shrink-0 flex items-center gap-1"
+            onClick={() => setListOpen((v) => !v)}
+            aria-expanded={listOpen}
+            data-town-agents-toggle
           >
-            {residents.map((r) => (
-              <option key={r.agent} value={r.agent}>
-                {r.name || r.agent}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="font-medium shrink-0">{name}</span>
-        )}
-        <span className="text-pc-text-muted truncate min-w-0 flex-1" data-town-line>
-          {current ? residentLine(current) : homeError ? t('town.unread') : '…'}
-        </span>
-        {canFollow(cfg, current) && (
-          <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setFollow((v) => !v)} aria-pressed={following}>
-            <Crosshair size={13} /> {(following ? t('town.following') : t('town.follow')).replace('{name}', name)}
+            {TOWN_WORDS.agents} ({residents.length}) {listOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+          <span className="text-pc-text-muted truncate min-w-0 flex-1" data-town-line>
+            {following && name ? `${TOWN_WORDS.watching} ${name}` : homeError ? t('town.unread') : ''}
+          </span>
+          {following && (
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setFollow(false)}>
+              <EyeOff size={13} /> <span className="hidden sm:inline">{TOWN_WORDS.stop}</span>
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" className="shrink-0" onClick={reload} title={t('town.reload')} aria-label={t('town.reload')}>
+            <RotateCw size={13} />
           </Button>
+          <Button variant="ghost" size="sm" className="shrink-0" onClick={openWindow} title={t('town.new_window')} aria-label={t('town.new_window')}>
+            <ExternalLink size={13} />
+          </Button>
+        </div>
+        {listOpen && residents.length > 0 && (
+          <ul className="max-h-40 overflow-y-auto px-2 pb-1.5 space-y-1" data-town-agents>
+            {residents.map((r) => {
+              const on = following && current?.agent === r.agent;
+              const label = r.name || r.agent;
+              return (
+                <li
+                  key={r.agent}
+                  className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 min-w-0"
+                  style={{ background: on ? 'var(--pc-bg-elevated, rgba(127,127,127,0.12))' : undefined }}
+                  data-town-agent={r.agent}
+                >
+                  <AgentLook alias={r.agent} size={28} decorative />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium truncate">{label}</div>
+                    <div className="text-xs text-pc-text-muted truncate" data-town-where>
+                      {whereNow(r)}
+                    </div>
+                  </div>
+                  {canFollow(cfg, r) && (
+                    <Button
+                      variant={on ? 'ghost' : 'primary'}
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => (on ? setFollow(false) : watch(r))}
+                      aria-pressed={on}
+                      title={TOWN_WORDS.watch_title.replace('{name}', label)}
+                      data-town-watch={r.agent}
+                    >
+                      <Eye size={13} /> {on ? TOWN_WORDS.watching : TOWN_WORDS.watch}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setFrameKey((k) => k + 1)} title={t('town.reload')} aria-label={t('town.reload')}>
-          <RotateCw size={13} />
-        </Button>
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={openWindow} title={t('town.new_window')} aria-label={t('town.new_window')}>
-          <ExternalLink size={13} />
-        </Button>
       </div>
       <div className="relative flex-1 min-h-0" style={{ background: '#05060a' }}>
-        {cfgRead && (
+        {frameSrc !== null && (
           <iframe
             key={frameKey}
-            src={src}
+            ref={frame}
+            src={frameSrc}
             title={t('town.frame_title')}
             allow={TOWN_ALLOW}
             sandbox={TOWN_SANDBOX}
@@ -175,7 +269,7 @@ function TownView({ active }: { active: boolean }) {
                 className="mx-auto mb-3 h-8 w-8 border-2 rounded-full animate-spin"
                 style={{ borderColor: 'var(--pc-border)', borderTopColor: 'var(--pc-accent)' }}
               />
-              <p className="text-sm font-medium">{t('town.loading')}</p>
+              <p className="text-sm font-medium">{TOWN_WORDS.loading}</p>
               <p className="text-xs text-pc-text-muted mt-1">{t('town.loading_body')}</p>
               {slow && (
                 <button type="button" onClick={openWindow} className="mt-3 text-xs text-pc-accent hover:underline">

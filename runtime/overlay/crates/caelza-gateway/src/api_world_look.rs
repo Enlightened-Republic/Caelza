@@ -43,10 +43,13 @@
 //! When it syncs: the dashboard looks at every resident's state when it opens,
 //! every couple of minutes while open, when a look is saved on the Looks page
 //! and right after a registration (components/TownLookSync.tsx). The look's
-//! fingerprint is the look file's bytes and, when it wears a character, the
-//! sizes and times of the character's frames, so the agent dressing itself
-//! (the `look` tool, "Let it be itself") or a character imported again makes
-//! the town's copy stale too, and the next open dashboard sends it. A gateway
+//! fingerprint is the sheet version ([`SHEET_VERSION`]), the look file's bytes,
+//! each Make item it wears and, when it wears a character, the sizes and times
+//! of the character's frames, so the agent dressing itself (the `look` tool,
+//! "Let it be itself"), a worn item redrawn on the Make tab, a character
+//! imported again or a new way of drawing the sheet (v0.8.3: the whole figure
+//! standing, not the bust) makes the town's copy stale too, and the next open
+//! dashboard sends it. A gateway
 //! alone cannot draw a look; nothing is sent until a dashboard has drawn it.
 //!
 //! Only a paired client may call any of them. The switch and what was sent are
@@ -168,16 +171,41 @@ fn fnv(h: &mut u64, bytes: &[u8]) {
     }
 }
 
-/// The look's fingerprint: the look file's bytes (none: the default look), and
-/// for a look that wears a character, each frame's size and modified time, so
-/// a character imported again under the same id changes it too.
+/// How the dashboard draws the town's sheet (web/src/looks/townSheet.logic.ts
+/// `SHEET_VERSION`). Part of every fingerprint, so a new way of drawing (2: the
+/// whole figure standing, not the Looks bust) makes every town copy stale and
+/// the next open dashboard sends it again, without the owner saving anything.
+pub const SHEET_VERSION: &str = "town-sheet/2";
+
+/// The look's fingerprint: the sheet version, the look file's bytes (none: the
+/// default look), each made item it wears (the Make tab: redrawing a worn item
+/// changes the look without touching the look file), and for a look that wears
+/// a character, each frame's size and modified time, so a character imported
+/// again under the same id changes it too. `characters_root` is
+/// `<install root>/looks/characters`; made items are its sibling `made`.
 pub fn look_hash(agent_dir: &Path, characters_root: &Path) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    fnv(&mut h, SHEET_VERSION.as_bytes());
     let bytes = std::fs::read(agent_dir.join(LOOK_FILE)).unwrap_or_default();
     fnv(&mut h, b"look:");
     fnv(&mut h, &bytes);
-    let character = serde_json::from_slice::<Value>(&bytes)
-        .ok()
+    let parsed = serde_json::from_slice::<Value>(&bytes).ok();
+    if let (Some(made), Some(looks_root)) = (parsed.as_ref().and_then(|v| v.get("made")).and_then(Value::as_object), characters_root.parent()) {
+        let mut worn: Vec<(&String, &str)> = made.iter().filter_map(|(layer, id)| id.as_str().map(|id| (layer, id))).collect();
+        worn.sort();
+        for (layer, id) in worn {
+            if !caelza_tools::look::made::is_item_id(id) {
+                continue;
+            }
+            fnv(&mut h, b"made:");
+            fnv(&mut h, layer.as_bytes());
+            fnv(&mut h, id.as_bytes());
+            let item = std::fs::read(looks_root.join(caelza_tools::look::made::MADE_DIR).join(format!("{id}.json"))).unwrap_or_default();
+            fnv(&mut h, &item);
+        }
+    }
+    let character = parsed
+        .as_ref()
         .and_then(|v| v.get("character").and_then(Value::as_str).map(str::to_string))
         .filter(|c| !c.is_empty() && !c.contains(['/', '\\', '.']));
     if let Some(id) = character {
@@ -560,6 +588,29 @@ mod tests {
         assert_ne!(fox, fox_drawn, "the character's frames are part of it");
         std::fs::write(chars.join("fox").join("closed.png"), png(80, 88)).unwrap();
         assert_ne!(fox_drawn, look_hash(&agent, &chars), "a character imported again changes it");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_fingerprint_follows_a_worn_made_item_redrawn_on_the_make_tab() {
+        let d = temp("made");
+        let agent = d.join("agents").join("nova");
+        let chars = d.join("looks").join("characters");
+        let made = d.join("looks").join(caelza_tools::look::made::MADE_DIR);
+        std::fs::create_dir_all(&agent).unwrap();
+        std::fs::create_dir_all(&made).unwrap();
+        std::fs::write(agent.join(LOOK_FILE), br#"{"version":1,"parts":{},"colors":{},"made":{"outfit":"star-coat"}}"#).unwrap();
+        let missing = look_hash(&agent, &chars);
+        std::fs::write(made.join("star-coat.json"), br#"{"id":"star-coat","bust":["1"]}"#).unwrap();
+        let drawn = look_hash(&agent, &chars);
+        assert_ne!(missing, drawn, "the item's drawing is part of it");
+        assert_eq!(drawn, look_hash(&agent, &chars), "stable");
+        std::fs::write(made.join("star-coat.json"), br#"{"id":"star-coat","bust":["2"]}"#).unwrap();
+        assert_ne!(drawn, look_hash(&agent, &chars), "redrawing the worn item makes the town's copy stale");
+        std::fs::write(made.join("other.json"), br#"{"id":"other"}"#).unwrap();
+        let worn = look_hash(&agent, &chars);
+        std::fs::write(made.join("other.json"), br#"{"id":"other","x":1}"#).unwrap();
+        assert_eq!(worn, look_hash(&agent, &chars), "an item it does not wear is not part of it");
         let _ = std::fs::remove_dir_all(&d);
     }
 

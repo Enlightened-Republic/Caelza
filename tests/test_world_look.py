@@ -89,6 +89,22 @@ def test_the_sheet_is_drawn_by_the_one_renderer():
     assert "characterImage(" in SHEET, "a look that wears a character sends the character"
 
 
+def test_in_town_the_agent_stands_and_a_new_drawing_or_a_redrawn_item_sends_it_again():
+    # The Looks grid is a bust; the town's copy is the whole figure (standUp), and the town stands a
+    # frame much taller than wide at a visitor's 1.7 m (tripp/visitor_ghosts.gd face_height).
+    assert "standUp(p.data.data, GRID.width, GRID.height, look.colors)" in SHEET
+    assert "export function standUp(" in LOGIC and "export const STAND_ROWS = 26;" in LOGIC
+    assert 44 + 26 <= 128, "a standing frame is still one the town takes"
+    # One version, both sides: a new way of drawing makes every town copy stale on its own.
+    web = re.search(r'export const SHEET_VERSION = "([^"]+)";', LOGIC).group(1)
+    rust = re.search(r'pub const SHEET_VERSION: &str = "([^"]+)";', RUST).group(1)
+    assert web == rust == "town-sheet/2"
+    assert "fnv(&mut h, SHEET_VERSION.as_bytes());" in RUST
+    # A worn Make item redrawn changes the look without touching look.json: its file is in the fingerprint.
+    assert 'caelza_tools::look::made::MADE_DIR).join(format!("{id}.json"))' in RUST
+    assert "fn the_fingerprint_follows_a_worn_made_item_redrawn_on_the_make_tab()" in RUST
+
+
 def test_it_syncs_on_register_on_a_save_and_while_a_dashboard_is_open():
     assert "townLookChanged(picked)" in WORLD and "<WorldLook agent={picked}" in WORLD
     assert "<TownLookSync />" in CAEL, "one per page, beside Cael's button in the top bar"

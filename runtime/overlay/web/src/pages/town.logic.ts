@@ -87,9 +87,51 @@ export function canFollow(cfg: TownConfigSlice | null, r: TownTabResident | null
   return !!(cfg?.follow_param && r && followValue(r));
 }
 
-function followValue(r: TownTabResident): string {
-  return (r.me?.agent?.aid ?? '').trim() || (r.me?.agent?.name ?? '').trim() || (r.name ?? '').trim();
+/** Who the town follows: its name in town (the town's ghosts carry names, not ids). */
+export function followValue(r: TownTabResident): string {
+  return (r.me?.agent?.name ?? '').trim() || (r.name ?? '').trim();
 }
+
+/** What the dashboard says to the framed town (tripp/visitor_ghosts.gd): watch this AI, or stop (no name). */
+export const FOLLOW_MSG = 'eh-follow:';
+/** What the town says back: it is up and listening; the viewer walked off on their own. */
+export const TOWN_READY_MSG = 'eh-town-ready';
+export const FOLLOW_STOPPED_MSG = 'eh-follow-stopped';
+
+export function followMessage(r: TownTabResident | null): string {
+  return FOLLOW_MSG + (r ? encodeURIComponent(followValue(r)) : '');
+}
+
+/** A message from the framed town: `ready`, `stopped`, or null for anything else (or from another origin). */
+export function townMessage(data: unknown, origin: string, townAt: string | null): 'ready' | 'stopped' | null {
+  if (!townAt || origin !== townAt || typeof data !== 'string') return null;
+  if (data === TOWN_READY_MSG) return 'ready';
+  if (data === FOLLOW_STOPPED_MSG || data.startsWith(FOLLOW_STOPPED_MSG + ':')) return 'stopped';
+  return null;
+}
+
+/** Where a resident is and what it is doing now, for the agents list: `In town · the bank · opening the shop`. */
+export function whereNow(r: TownTabResident): string {
+  const p = r.presence.in_town ? r.presence.plan : null;
+  const place = (p?.place ?? '').trim() || (r.presence.in_town ? (r.me?.agent?.place ?? '').trim() : '');
+  const parts = [r.presence.in_town ? 'In town' : 'Not in town right now'];
+  if (place) parts.push(place);
+  if (p?.doing?.trim()) parts.push(p.doing.trim());
+  return parts.join(' · ');
+}
+
+/** The Town tab's own words (kept here, beside residentLine's). */
+export const TOWN_WORDS = {
+  loading: 'Loading the town…',
+  agents: 'Your agents',
+  watch: 'Watch',
+  watching: 'Watching',
+  stop: 'Stop watching',
+  watch_title: 'Point the town at {name}',
+} as const;
+
+/** How often the agents list asks where everyone is while the tab is in front. */
+export const WHERE_EVERY_MS = 20_000;
 
 /**
  * The frame's address: the configured town (the live one when the gateway

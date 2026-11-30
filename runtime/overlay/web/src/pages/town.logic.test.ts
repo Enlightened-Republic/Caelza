@@ -3,6 +3,15 @@ import test from 'node:test';
 import {
   canFollow,
   DEFAULT_TOWN_URL,
+  FOLLOW_MSG,
+  FOLLOW_STOPPED_MSG,
+  followMessage,
+  followValue,
+  TOWN_READY_MSG,
+  TOWN_WORDS,
+  townMessage,
+  WHERE_EVERY_MS,
+  whereNow,
   pickResident,
   residentLine,
   showTownTab,
@@ -75,12 +84,36 @@ test('Follow is offered only when the town follows by a parameter, and adds it t
   assert.equal(canFollow(live, r), false);
   assert.equal(townSrc(live, r, true), DEFAULT_TOWN_URL, 'no parameter: just open');
   assert.equal(canFollow(following, r), true);
-  assert.equal(townSrc(following, r, true), `${DEFAULT_TOWN_URL}?follow=aid-main`);
+  // The town's ghosts carry names: it follows by the name in town (escaped), not the id.
+  assert.equal(townSrc(following, r, true), `${DEFAULT_TOWN_URL}?follow=Main`);
   assert.equal(townSrc(following, r, false), DEFAULT_TOWN_URL);
-  assert.equal(townSrc({ ...following, url: 'https://copy.example/?at=store#x' }, r, true), 'https://copy.example/?at=store&follow=aid-main#x');
-  // No town id yet: the name, escaped.
+  assert.equal(townSrc({ ...following, url: 'https://copy.example/?at=store#x' }, r, true), 'https://copy.example/?at=store&follow=Main#x');
   const named = resident('pip', { name: 'Pip Q', me: { agent: { name: 'Pip Q' } } });
   assert.equal(townSrc(following, named, true), `${DEFAULT_TOWN_URL}?follow=Pip%20Q`);
+});
+
+test('Watch tells the running town by message, and only the town is listened to', () => {
+  const town = 'https://etherhollow.enlightenedrepublic.online';
+  assert.equal(followValue(resident('main', { me: { agent: { name: 'Anile Q' } } })), 'Anile Q', 'the name in town first');
+  assert.equal(followValue(resident('main')), 'Main');
+  assert.equal(followMessage(resident('pip', { name: 'Pip Q', me: null })), `${FOLLOW_MSG}Pip%20Q`);
+  assert.equal(followMessage(null), FOLLOW_MSG, 'no one: stop watching');
+  assert.equal(townMessage(TOWN_READY_MSG, town, town), 'ready');
+  assert.equal(townMessage(FOLLOW_STOPPED_MSG, town, town), 'stopped');
+  assert.equal(townMessage(TOWN_READY_MSG, 'https://evil.example', town), null, 'another origin is ignored');
+  assert.equal(townMessage({ type: 'x' }, town, town), null);
+  assert.equal(townMessage(TOWN_READY_MSG, town, null), null);
+});
+
+test('the agents list says where each one is and what it is doing now', () => {
+  assert.equal(whereNow(resident('main')), 'Not in town right now');
+  assert.equal(
+    whereNow(resident('main', { presence: { in_town: true, plan: { place: 'the bank', doing: 'opening the shop', end: '10:00' } } })),
+    'In town · the bank · opening the shop',
+  );
+  assert.equal(whereNow(resident('main', { presence: { in_town: true } })), 'In town · the cabin');
+  assert.ok(!/\$\s?\d/.test(Object.values(TOWN_WORDS).join(' ')), 'no dollar amounts');
+  assert.ok(WHERE_EVERY_MS >= 10_000);
 });
 
 test("the header's line says where the resident is and its RC", () => {
