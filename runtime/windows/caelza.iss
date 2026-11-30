@@ -27,6 +27,15 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Caelza
 DisableProgramGroupPage=yes
+; Update now (the dashboard's upgrade dialog, api_update.rs) runs a newer Caelza-Setup.exe with
+;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1
+; after Caelza has shut itself down. Whatever still holds a file Setup replaces is closed
+; (Restart Manager); Setup does not restart it (that would run caelza.exe without
+; `daemon`): the [Run] entry for /RELAUNCH=1 starts Caelza the normal way instead.
+; Only the files below are replaced: settings and workspaces (~/.caelza), the Mind
+; (mind\, node\ under {app}) and caelza-mind.cmd are not Setup's files and stay.
+CloseApplications=yes
+RestartApplications=no
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -44,8 +53,17 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 
 [Run]
 Filename: "{app}\caelza-launch.cmd"; Description: "Start Caelza now"; Flags: postinstall nowait skipifsilent shellexec
+; A silent update from Update now: start Caelza again (no wizard page to tick, so no postinstall).
+; /updated: the dashboard tab that asked for the update reloads itself, so no new tab.
+Filename: "{app}\caelza-launch.cmd"; Parameters: "/updated"; Flags: nowait shellexec runhidden; Check: RelaunchAfterUpdate
 
 [Code]
+// True for a silent install that asked to start Caelza afterwards (/RELAUNCH=1, Update now).
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
+
 function NeedsAddPath(Param: string): boolean;
 var
   OrigPath: string;

@@ -1,0 +1,145 @@
+Update now: the one-click update on Windows.
+
+The gateway gets api_update.rs (overlay) and its routes: GET /api/update
+says whether this install can update itself (a Caelza-Setup.exe install on
+Windows: unins000.exe beside caelza.exe) and where the job is; POST
+/api/update fetches the release's Caelza-Setup.exe, checks it against the
+published Caelza-Setup.exe.sha256, starts it detached and silent
+(/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1)
+once this process has exited, and shuts the daemon down so the installer
+can replace caelza.exe; caelza.iss starts Caelza again. Elsewhere the
+routes answer supported: false. The upgrade dialog (upstream's
+UpgradeDialog, fed by /api/version/check) gets the Update now button
+beside View release and its progress lines (components/UpdateNow.tsx,
+lib/update.ts); where Update now runs it replaces upstream's in-place
+swap in the dialog. The strings get the update_now.* set (English; the
+other locales fall back) and update.logic.test.ts joins the web test list.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -33,6 +33,7 @@ pub mod api_sop;
+ pub mod api_sop_author;
+ pub mod api_support;
+ pub mod api_town;
++pub mod api_update;
+ mod api_sop_webhook;
+ pub mod api_upload;
+ #[cfg(feature = "webauthn")]
+@@ -2478,6 +2479,11 @@ pub async fn run_gateway_with_plugin_webhooks(
+         )
+         // The Town tab: which Ether Hollow the dashboard frames (api_town.rs).
+         .route("/api/town", get(api_town::handle_town_get))
++        // Update now: the newer Caelza-Setup.exe, checked and run silently (api_update.rs; Windows only).
++        .route(
++            "/api/update",
++            get(api_update::handle_update_get).post(api_update::handle_update_post),
++        )
+         // The Connect page: the skills the Runtime carries, put on disk for an agent.
+         .route("/api/connect/skills", get(api_connect::handle_skills_get))
+         .route("/api/connect/skills/{name}", post(api_connect::handle_skill_install))
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",
+--- a/web/src/components/UpgradeDialog.tsx
++++ b/web/src/components/UpgradeDialog.tsx
+@@ -2,6 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
+ import { Check, Loader2, RefreshCw } from 'lucide-react';
+ import { Button } from '@/components/ui/Button';
+ import { t } from '@/lib/i18n';
++// Update now (Windows): the newer installer, checked and run from here (lib/update.ts).
++import { useUpdateNow } from '@/lib/update';
++import { UpdateNowButton, UpdateNowProgress } from '@/components/UpdateNow';
+ import {
+   startUpgrade,
+   getUpgradeStatus,
+@@ -114,6 +117,10 @@ export function UpgradeDialog({
+ 
+   // Primitive string so the polling effect dep doesn't react to object identity churn.
+   const targetVersion = status?.target_version ?? info?.latest_version ?? null;
++  // Where Update now runs (a Caelza-Setup.exe install on Windows) it replaces the
++  // in-place binary swap below, so the dialog offers one way to update, not two.
++  const update = useUpdateNow(open, info?.latest_version, info?.is_newer === true);
++  const upstreamUpgrade = allowSelfUpgrade && !update.supported;
+ 
+   // Reset on open, and re-attach to an upgrade that is still running server-side.
+   useEffect(() => {
+@@ -374,10 +381,10 @@ export function UpgradeDialog({
+                     </div>
+                   </div>
+                 )}
+-                {isNewer && !allowSelfUpgrade && (
++                {isNewer && !allowSelfUpgrade && !update.supported && (
+                   <div className="text-xs text-pc-text-muted">{t('upgrade.disabled')}</div>
+                 )}
+-                {isNewer && allowSelfUpgrade && autoRestartAvailable && view === 'info' && (
++                {isNewer && upstreamUpgrade && autoRestartAvailable && view === 'info' && (
+                   <div className="flex flex-col gap-1">
+                     <label className="flex items-center gap-2 text-xs text-pc-text-muted">
+                       <input
+@@ -394,7 +401,7 @@ export function UpgradeDialog({
+                     )}
+                   </div>
+                 )}
+-                {isNewer && allowSelfUpgrade && !autoRestartAvailable && view === 'info' && (
++                {isNewer && upstreamUpgrade && !autoRestartAvailable && view === 'info' && (
+                   <div className="text-xs text-pc-text-muted">
+                     {t('upgrade.manual_note')}
+                     {restartHint && (
+@@ -406,6 +413,8 @@ export function UpgradeDialog({
+             ))}
+ 
+           {/* ── Confirm ── */}
++          {view === 'info' && isNewer && <UpdateNowProgress u={update} />}
++
+           {view === 'confirm' && (
+             <div className="text-xs text-pc-text-muted rounded-[var(--radius-md)] border border-pc-border bg-pc-surface px-3 py-2">
+               {t('upgrade.confirm_body')}
+@@ -594,8 +603,9 @@ export function UpgradeDialog({
+               {t('upgrade.open_release')}
+             </a>
+           )}
++          {view === 'info' && isNewer && <UpdateNowButton u={update} />}
+ 
+-          {view === 'info' && isNewer && allowSelfUpgrade && (
++          {view === 'info' && isNewer && upstreamUpgrade && (
+             <Button variant="primary" onClick={() => setView('confirm')}>
+               {t('upgrade.do_upgrade')}
+             </Button>
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1387,6 +1387,27 @@ const translations: Record<Locale, Record<string, string>> = {
+     'upgrade.phase.verify': "Verify",
+     'upgrade.phase.swap': "Swap",
+     'upgrade.phase.cleanup': "Cleanup",
++    'update_now.button': "Update now",
++    'update_now.note': "Update now downloads the new installer, checks it, installs it and starts Caelza again. Your agents, settings and memory stay as they are.",
++    'update_now.starting': "Starting the update",
++    'update_now.stage_release': "Finding the new version",
++    'update_now.stage_download': "Downloading the installer",
++    'update_now.stage_verify': "Checking the download is the real one",
++    'update_now.stage_install': "Starting the installer",
++    'update_now.stage_restarting': "Installing: Caelza closes and starts again by itself",
++    'update_now.waiting': "Waiting for Caelza to come back. This page reloads when it does.",
++    'update_now.back': "Updated. Caelza {version} is running; reloading…",
++    'update_now.timeout': "Caelza has not come back yet. If it does not appear in a minute, start it from the Start menu (Caelza). The installer's log is in your Temp folder, under caelza-update.",
++    'update_now.failed': "The update did not happen",
++    'update_now.try_again': "Try again",
++    'update_now.details': "Details",
++    'update_now.err_network': "Caelza could not reach GitHub to download the update. Check the internet connection and try again.",
++    'update_now.err_checksum': "The download did not match the release's checksum, so it was thrown away and nothing changed. Try again; if it keeps happening, download Caelza-Setup.exe from the release page.",
++    'update_now.err_up_to_date': "You already have the newest version.",
++    'update_now.err_busy': "An update is already running.",
++    'update_now.err_missing': "This release has no Windows installer yet. Try again later, or use the release page.",
++    'update_now.err_unsupported': "This copy of Caelza cannot update itself. Use View release to download the new version.",
++    'update_now.err_other': "Something went wrong and nothing was changed. Try again, or update from the release page.",
+     'skills.agent': "Agent",
+     'skills.editable': "Editable (bundle skill)",
+     'skills.empty': "This agent has no skills.",

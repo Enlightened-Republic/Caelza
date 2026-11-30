@@ -4,8 +4,12 @@ rem The first run is Cael's setup in the browser: until an agent exists the dash
 rem lands on /setup (two doors, a provider wheel, a model wheel, one key box), and the
 rem pairing screen before it shows its code already filled in, so pairing is one click.
 rem No console wizard: the agent's own window stays minimised in the taskbar.
+rem After Update now the installer runs this with /updated: the dashboard tab that asked for
+rem the update reloads itself once Caelza is back, so no second tab is opened.
 setlocal
 set "HERE=%~dp0"
+set "NOOPEN="
+if /i "%~1"=="/updated" set "NOOPEN=1"
 set "URL=http://127.0.0.1:42617"
 
 rem The Mind (long-term memory), when mind\windows-install.ps1 put its launcher here:
@@ -37,5 +41,5 @@ timeout /t 1 /nobreak >nul
 goto wait2
 
 :open
-start "" "%URL%/"
+if not defined NOOPEN start "" "%URL%/"
 endlocal
