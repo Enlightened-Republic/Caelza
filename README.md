@@ -56,7 +56,8 @@ Experimental: the Windows build is new and has not had many real runs yet.
 2. Open **Caelza** from the Start menu. The agent starts in a minimised window and your browser opens the dashboard.
 3. Click **Pair** on the first screen (the code is already filled in), then follow Cael's setup: a free local model or your own provider key. The free model runs through [Ollama](https://ollama.com/download); Cael checks whether it is installed, points you to its download if not, and fetches the model for you (one click, a progress bar, a few GB).
 4. Want long-term memory (the Mind) on the PC too? On the dashboard's Memory page, tap **Turn on memory**: Caelza fetches the Mind and a small Node runtime it runs on (about 60 MB, once), installs it under your user folder, makes the keys and starts it; then tap **Reload daemon** in the yellow bar. (The PowerShell line still works instead: with [Node.js](https://nodejs.org) 22 installed, `irm https://raw.githubusercontent.com/Enlightened-Republic/Caelza/main/mind/windows-install.ps1 | iex`.) Then, on the same Memory page, **Share** the Mind under *Your other devices* and paste the code into your phone's Memory page: Cael remembers the same things on both.
-5. Something broke? The agent's minimised window shows what it is doing; copy its text into an [issue](https://github.com/Enlightened-Republic/Caelza/issues).
+5. A new version out? The sidebar says **Update available**: click it, then **Update now**. Caelza downloads the new installer, checks it against the release's checksum, closes, installs it silently and starts again; the page reloads by itself. Your agents, settings and memory stay.
+6. Something broke? The agent's minimised window shows what it is doing; copy its text into an [issue](https://github.com/Enlightened-Republic/Caelza/issues).
 
 A Linux hub or a Raspberry Pi works too, from the Runtime archives on the
 [releases page](https://github.com/Enlightened-Republic/Caelza/releases/latest);

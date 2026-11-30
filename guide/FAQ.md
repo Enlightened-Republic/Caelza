@@ -550,6 +550,21 @@ release's version and the gateway must serve `/health`), keeps the previous
 version as `last-good`, and rolls back on a crash loop. The Caelza app does
 the same by itself. Nothing is trusted before it is probed.
 
+## How do I update Caelza on my PC?
+
+When a newer release is out, the sidebar says **Update available**; click it.
+On Windows, when Caelza was installed with `Caelza-Setup.exe`, the dialog has
+**Update now** beside View release: it downloads the new `Caelza-Setup.exe`,
+checks it against the checksum published with the release, closes Caelza,
+installs the new version silently and starts Caelza again; the page reloads
+by itself once the new version answers. Your agents, settings, memory and
+the Mind stay as they are: the installer only replaces the program files. If
+anything fails before the install (no internet, a checksum that does not
+match), nothing is changed and the dialog says why. A copy unpacked from the
+zip cannot update itself: run `Caelza-Setup.exe` from the release page once,
+and Update now works from then on. On Linux, macOS or in Termux, update with
+the release page or the install line; the Android app updates itself.
+
 ## Where do I see what went wrong?
 
 The dashboard's Logs page shows the Runtime's log; the Home page shows
