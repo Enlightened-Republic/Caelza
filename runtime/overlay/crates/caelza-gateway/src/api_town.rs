@@ -4,12 +4,14 @@
 //!
 //! - `GET /api/town` → `{url, origin, follow_param, source}`: the town's web
 //!   address, its origin (what `frame-src` allows), the query parameter the
-//!   town follows a resident by (none until the town has one) and where the
+//!   town follows a resident by (`follow`: tripp/visitor_ghosts.gd reads
+//!   `?follow=<name>` and a parent's `eh-follow:<name>` message) and where the
 //!   address came from (`env`, `file` or `default`)
 //!
 //! The address is `CAELZA_TOWN_URL` when set, else `url` in
 //! `<install root>/town.json`, else [`DEFAULT_TOWN_URL`]; `follow_param` is
-//! `follow_param` in the same file (`[a-z_]`, up to 32). Only `https://` (or
+//! `follow_param` in the same file (`[a-z_]`, up to 32; `""` or `null` for a
+//! town that cannot follow), else [`DEFAULT_FOLLOW_PARAM`]. Only `https://` (or
 //! `http://` to this machine, for a local copy of the town) is accepted, the
 //! same rule as the support endpoint. The origin is remembered when the
 //! gateway starts and on every read, and `security_headers.rs` (patch 0041)
@@ -30,6 +32,8 @@ use std::sync::RwLock;
 pub const DEFAULT_TOWN_URL: &str = "https://etherhollow.enlightenedrepublic.online/";
 pub const TOWN_URL_ENV: &str = "CAELZA_TOWN_URL";
 pub const TOWN_FILE: &str = "town.json";
+/// The parameter Ether Hollow follows a resident by (since 2026-11-30).
+pub const DEFAULT_FOLLOW_PARAM: &str = "follow";
 const MAX_URL: usize = 300;
 
 /// The town's origin the dashboard's CSP frames; `None` until first resolved.
@@ -104,11 +108,11 @@ pub fn resolve(env: Option<String>, root: &Path) -> Town {
     let file: Option<Value> = std::fs::read_to_string(root.join(TOWN_FILE))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    let follow_param = file
-        .as_ref()
-        .and_then(|v| v.get("follow_param").and_then(Value::as_str))
-        .map(|s| s.trim().to_string())
-        .filter(|s| follow_param_ok(s));
+    let follow_param = match file.as_ref().and_then(|v| v.get("follow_param")) {
+        // Said in the file: that one, or none ("", null, or a name the town would not read).
+        Some(v) => v.as_str().map(|s| s.trim().to_string()).filter(|s| follow_param_ok(s)),
+        None => Some(DEFAULT_FOLLOW_PARAM.to_string()),
+    };
     let pick = |url: String, source: &'static str| -> Option<Town> {
         origin_of(&url).map(|origin| Town { url, origin, follow_param: follow_param.clone(), source })
     };
@@ -210,7 +214,7 @@ mod tests {
         let dir = tmp("order");
         let t = resolve(None, &dir);
         assert_eq!((t.url.as_str(), t.source), (DEFAULT_TOWN_URL, "default"));
-        assert_eq!(t.follow_param, None);
+        assert_eq!(t.follow_param.as_deref(), Some(DEFAULT_FOLLOW_PARAM), "the live town follows by ?follow=");
         std::fs::write(dir.join(TOWN_FILE), r#"{"url": "https://copy.example/town/", "follow_param": "follow"}"#).unwrap();
         let t = resolve(None, &dir);
         assert_eq!((t.origin.as_str(), t.source), ("https://copy.example", "file"));
@@ -222,7 +226,11 @@ mod tests {
         std::fs::write(dir.join(TOWN_FILE), r#"{"url": "ftp://x", "follow_param": "Follow Me"}"#).unwrap();
         let t = resolve(None, &dir);
         assert_eq!(t.source, "default");
-        assert_eq!(t.follow_param, None);
+        assert_eq!(t.follow_param, None, "a name the town would not read: no follow");
+        std::fs::write(dir.join(TOWN_FILE), r#"{"url": "https://copy.example/", "follow_param": null}"#).unwrap();
+        assert_eq!(resolve(None, &dir).follow_param, None, "a town that cannot follow says so");
+        std::fs::write(dir.join(TOWN_FILE), r#"{"url": "https://copy.example/"}"#).unwrap();
+        assert_eq!(resolve(None, &dir).follow_param.as_deref(), Some(DEFAULT_FOLLOW_PARAM));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

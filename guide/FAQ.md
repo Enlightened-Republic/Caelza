@@ -523,8 +523,14 @@ day plan does.
 Yes, once one of your agents lives there (register it on the Connect page,
 under Live in Ether Hollow): the sidebar then has **Town**, under Home. It is
 the town itself, the same one as in a browser, with a slim bar on top: your
-resident (a picker when you have several), where it is and its RC, a reload
-button and one to open the town in its own window. Nothing loads until you
+agents, each with where it is and what it is doing right now and a
+**Watch** button, a reload button and one to open the town in its own
+window. Watch points the town's camera at that agent and follows it around
+(no reload); walk yourself and the town is yours again. The town opens on
+your first agent. In town your agent stands as its whole figure, in the
+look you saved on the Looks page (its head and shoulders with the rest of
+its body under them); a saved look, a redrawn Make item it wears, or a new
+app version reaches the town on its own while the dashboard is open. Nothing loads until you
 first open the tab; after that the town stays running while you use the
 other tabs, so going back is instant and it keeps its place. The first visit
 downloads the town, a few hundred MB, so it takes a while on a slow

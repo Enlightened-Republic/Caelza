@@ -5,7 +5,7 @@
 import { characterImage } from "@/lib/characters";
 import { compose } from "./Look";
 import { GRID, type Frame, type Look } from "./looks.logic";
-import { SHEET_FRAMES, SHEET_MAX_BYTES, FRAME_MIN, fitFrame, townLook } from "./townSheet.logic";
+import { SHEET_FRAMES, SHEET_MAX_BYTES, FRAME_MIN, fitFrame, standUp, townLook } from "./townSheet.logic";
 
 export interface TownSheet {
   blob: Blob;
@@ -55,7 +55,11 @@ export async function townSheetPng(look: Look): Promise<TownSheet> {
   const worn = townLook(look);
   const parts = await Promise.all(SHEET_FRAMES.map((f) => compose(worn, f)));
   if (parts.some((p) => !p.complete)) throw new Error("a piece of the look did not load; the town gets it next time");
-  const [c, ctx] = canvas(GRID.width * parts.length, GRID.height);
-  parts.forEach((p, i) => ctx.putImageData(p.data, i * GRID.width, 0));
-  return { blob: await encode(c), frames: parts.length, width: GRID.width, height: GRID.height };
+  // The Looks grid is a bust; in town the agent stands, so each frame gets the rest of the figure.
+  let bodies = parts.map((p) => standUp(p.data.data, GRID.width, GRID.height, look.colors));
+  if (bodies.some((b) => b.height !== bodies[0]!.height)) bodies = parts.map((p) => ({ data: p.data.data, width: GRID.width, height: GRID.height }));
+  const fh = bodies[0]!.height;
+  const [c, ctx] = canvas(GRID.width * bodies.length, fh);
+  bodies.forEach((b, i) => ctx.putImageData(new ImageData(new Uint8ClampedArray(b.data), GRID.width, b.height), i * GRID.width, 0));
+  return { blob: await encode(c), frames: bodies.length, width: GRID.width, height: fh };
 }
