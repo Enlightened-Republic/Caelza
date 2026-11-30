@@ -597,7 +597,7 @@ mod tests {
         assert!(!is_newer("0.8.2-rc1", "0.8.2"));
         assert!(!is_newer("garbage", "0.8.2"));
         assert_eq!(version_triplet("v1.2"), Some((1, 2, 0)));
-        assert_eq!(version_triplet("0.8.2+zeroclaw.c473221313"), Some((0, 8, 2)));
+        assert_eq!(version_triplet("0.8.2+upstream.c473221313"), Some((0, 8, 2)));
     }
 
     #[test]
