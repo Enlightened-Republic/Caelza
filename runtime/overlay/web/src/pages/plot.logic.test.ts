@@ -29,8 +29,10 @@ const OPEN = [
 test('the map draws open plots and the resident’s own, in map units', () => {
   const lots = mapLots(OPEN, null, '3');
   assert.deepEqual(lots.map((l) => [l.lot, l.state]), [['9', 'open'], ['3', 'picked']]);
-  assert.deepEqual([lots[0].x, lots[0].y, lots[0].w, lots[0].h], [10 - MAP_BOX.x0, -22 - MAP_BOX.z0, 12, 11]);
-  assert.equal(lots[0].price, '18,000 RC');
+  const [nine] = lots;
+  assert.ok(nine);
+  assert.deepEqual([nine.x, nine.y, nine.w, nine.h], [10 - MAP_BOX.x0, -22 - MAP_BOX.z0, 12, 11]);
+  assert.equal(nine.price, '18,000 RC');
   const mine = mapLots(OPEN, { lot: '9', rect: [10, -22, 22, -11] }, null);
   assert.deepEqual(mine.map((l) => [l.lot, l.state]), [['9', 'mine'], ['3', 'open']], 'one entry for the owned plot');
   assert.deepEqual(mapLots([{ lot: 'x', rect: [5, 5, 1, 1] }], null, null), [], 'a bad rect is dropped');
