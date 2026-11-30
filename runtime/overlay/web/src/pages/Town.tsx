@@ -13,6 +13,10 @@
 // town is not loaded again. The town says `eh-town-ready` when it listens
 // (then the dashboard sends who to watch) and `eh-follow-stopped` when the
 // viewer walks off on their own. The wording and the address are town.logic.ts.
+//
+// Visit (My Plot, pages/MyPlot.tsx): `/town?visit=<lot>` stops watching and
+// puts the viewer in front of that plot: `?visit=<lot>` on the frame's first
+// address, or `eh-visit:<lot>` (tripp/my_plots.gd) once the town listens.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Eye, EyeOff, ExternalLink, MapPin, RotateCw } from 'lucide-react';
@@ -40,6 +44,7 @@ import {
   type TownTabHome,
   type TownTabResident,
 } from './town.logic';
+import { lotOk, visitMessage, withVisit } from './plot.logic';
 
 /** Whether a path is the Town tab. */
 export function isTownPath(pathname: string): boolean {
@@ -63,6 +68,8 @@ export default function TownKeeper() {
 }
 
 function TownView({ active }: { active: boolean }) {
+  const { search } = useLocation();
+  const visit = lotOk(new URLSearchParams(search).get('visit'));
   const [cfg, setCfg] = useState<TownConfig | null>(null);
   const [cfgRead, setCfgRead] = useState(false);
   const [home, setHome] = useState<WorldHome | null>(null);
@@ -112,8 +119,8 @@ function TownView({ active }: { active: boolean }) {
 
   // The frame's address is chosen once (and again on Reload), so Watch does not load the town again.
   useEffect(() => {
-    if (frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(townSrc(cfg, current, following));
-  }, [frameSrc, cfgRead, homeRead, homeError, cfg, current, following]);
+    if (frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(withVisit(townSrc(cfg, current, following && !visit), visit));
+  }, [frameSrc, cfgRead, homeRead, homeError, cfg, current, following, visit]);
 
   // A new frame starts the loading card again.
   useEffect(() => {
@@ -150,6 +157,13 @@ function TownView({ active }: { active: boolean }) {
   useEffect(() => {
     if (ready) tell(watchMsg);
   }, [ready, watchMsg, tell]);
+
+  // Visit: stop watching an agent, and tell a town that is already up where to stand.
+  useEffect(() => {
+    if (!visit) return;
+    setFollow(false);
+    if (ready) tell(visitMessage(visit));
+  }, [visit, ready, tell]);
 
   const watch = (r: TownTabResident) => {
     setPicked(r.agent);
