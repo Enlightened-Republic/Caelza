@@ -12,13 +12,36 @@ $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 $work = Join-Path ([IO.Path]::GetTempPath()) ("caelza-iss-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
-function Fail($msg) { Write-Host "FAIL: $msg"; exit 1 }
+# What the relaunch leaves running (the launcher, and the Mind stand-in it starts with
+# start, i.e. cmd /K): anything whose command line points into the install folder.
+function Stop-Leftovers {
+    $dir = Join-Path $env:LOCALAPPDATA 'Caelza'
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$dir*" } |
+        ForEach-Object { Write-Host "  stopping leftover $($_.Name) $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Fail($msg) { Write-Host "FAIL: $msg"; Stop-Leftovers; exit 1 }
+
+# Setup itself, not its children: Start-Process -Wait also waits for everything the
+# relaunch starts (the launcher polling for a gateway the stand-in never starts, the Mind
+# window), which is what hung this job until the 20-minute timeout.
+function Run-Setup($exe, [string[]]$arguments, $log) {
+    Write-Host "running $exe $($arguments -join ' ')"
+    $p = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
+    if (-not $p.WaitForExit(180000)) {
+        if (Test-Path $log) { Get-Content $log -Tail 30 | ForEach-Object { Write-Host "  log: $_" } }
+        $p.Kill(); Fail "$exe did not finish in 3 minutes"
+    }
+    Write-Host "  exit $($p.ExitCode)"
+    return $p.ExitCode
+}
 
 foreach ($v in '0.0.1', '0.0.2') {
     $stage = Join-Path $work "stage-$v"
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     Copy-Item "$env:SystemRoot\System32\hostname.exe" (Join-Path $stage 'caelza.exe')
     "build $v" | Set-Content -Encoding ascii (Join-Path $stage 'VERSION.txt')
+    Write-Host "compiling Setup $v"
     & $iscc /Q "/DAppVersion=$v" "/DSourceDir=$stage" "/DOutDir=$work\out-$v" (Join-Path $repo 'runtime\windows\caelza.iss')
     if ($LASTEXITCODE -ne 0) { Fail "ISCC $v exited $LASTEXITCODE" }
 }
@@ -28,8 +51,7 @@ $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATION
 
 # 1. The first install, silent, no relaunch asked.
 $log1 = Join-Path $work 'install-1.log'
-$p = Start-Process (Join-Path $work 'out-0.0.1\Caelza-Setup.exe') -ArgumentList ($silent + "/LOG=`"$log1`"") -Wait -PassThru
-if ($p.ExitCode -ne 0) { Fail "first install exited $($p.ExitCode)" }
+if ((Run-Setup (Join-Path $work 'out-0.0.1\Caelza-Setup.exe') ($silent + "/LOG=`"$log1`"") $log1) -ne 0) { Fail 'first install failed' }
 if ((Get-Content (Join-Path $app 'VERSION.txt')) -ne 'build 0.0.1') { Fail 'first install did not put 0.0.1 in place' }
 if (-not (Get-ChildItem $app -Filter 'unins*.exe')) { Fail 'no uninstaller beside caelza.exe (api_update.rs looks for it)' }
 if (Select-String -Path $log1 -Pattern '/updated' -SimpleMatch -Quiet) { Fail 'a silent install without /RELAUNCH=1 started Caelza' }
@@ -37,12 +59,12 @@ if (Select-String -Path $log1 -Pattern '/updated' -SimpleMatch -Quiet) { Fail 'a
 # 2. What Setup does not ship: the Mind, its launcher, a file of the user's.
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'mind') | Out-Null
 'mind data' | Set-Content -Encoding ascii (Join-Path $app 'mind\keep.txt')
-'@echo off' | Set-Content -Encoding ascii (Join-Path $app 'caelza-mind.cmd')
+# The launcher starts this with start (cmd /K), so the stand-in has to exit by itself.
+@('@echo off', 'exit') | Set-Content -Encoding ascii (Join-Path $app 'caelza-mind.cmd')
 
 # 3. The update, the way Update now runs it.
 $log2 = Join-Path $work 'install-2.log'
-$p = Start-Process (Join-Path $work 'out-0.0.2\Caelza-Setup.exe') -ArgumentList ($silent + '/RELAUNCH=1' + "/LOG=`"$log2`"") -Wait -PassThru
-if ($p.ExitCode -ne 0) { Fail "update exited $($p.ExitCode)" }
+if ((Run-Setup (Join-Path $work 'out-0.0.2\Caelza-Setup.exe') ($silent + '/RELAUNCH=1' + "/LOG=`"$log2`"") $log2) -ne 0) { Fail 'the update failed' }
 if ((Get-Content (Join-Path $app 'VERSION.txt')) -ne 'build 0.0.2') { Fail 'the update did not replace the program files' }
 if ((Get-Content (Join-Path $app 'mind\keep.txt')) -ne 'mind data') { Fail 'the update touched the Mind folder' }
 if (-not (Test-Path (Join-Path $app 'caelza-mind.cmd'))) { Fail 'the update removed caelza-mind.cmd' }
@@ -52,4 +74,7 @@ if (@(Get-ChildItem $app -Filter 'unins*.exe').Count -ne 1) { Fail 'the update l
 
 Write-Host "--- update log, the Run entries"
 Select-String -Path $log2 -Pattern 'Run entry|Filename:|Parameters:' | ForEach-Object { $_.Line }
+# The relaunched launcher is still waiting for a gateway; it is not part of the test.
+Stop-Leftovers
 Write-Host 'OK: caelza.iss compiles; a silent update replaces the program files, keeps the rest, and relaunches only when asked.'
+exit 0
