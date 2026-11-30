@@ -1,0 +1,86 @@
+My Plot: the owner buys the resident a plot in Ether Hollow with RC, picks
+its house and colours and fills its yard, in three steps.
+
+The gateway gets api_world_plot.rs (overlay, a child of api_world) and its
+routes: GET /api/world/plot (the town's plot answer and the RC pack links
+for this resident), POST /api/world/plot/buy, /plot/style, /plot/item and
+/plot/item/remove, each carried to the town's own plot actions with the
+resident's key; anything that costs RC sits behind the Spending RC switch
+with the price the owner confirmed. The router gets /plot (pages/MyPlot.tsx,
+lazy like the Shop and Make), the top bar and the browser tab title it, and
+the strings get nav.plot. Home's town cards link to it; the Town tab takes
+?visit=<lot> and puts the viewer in front of the plot. plot.logic.test.ts
+runs with home.logic.test.ts.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2409,6 +2409,12 @@
+         .route("/api/world/rent/pay", post(api_world::handle_world_rent_pay))
+         .route("/api/world/redeem", post(api_world::handle_world_redeem))
+         .route("/api/world/home", get(api_world::handle_world_home))
++        // My Plot: buy the resident a plot in town with RC, its house and its yard (api_world_plot.rs).
++        .route("/api/world/plot", get(api_world::plot::handle_plot_get))
++        .route("/api/world/plot/buy", post(api_world::plot::handle_plot_buy))
++        .route("/api/world/plot/style", post(api_world::plot::handle_plot_style))
++        .route("/api/world/plot/item", post(api_world::plot::handle_plot_item))
++        .route("/api/world/plot/item/remove", post(api_world::plot::handle_plot_item_remove))
+         // The Body (caelza-body over MCP) for the dashboard's Bodies page;
+         // the gateway owns the connection and makes the tool calls.
+         .route("/api/bodies/status", get(api_bodies::handle_bodies_status))
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -51,6 +51,7 @@
+   'acp-console': 'nav.acp',
+   quickstart: 'nav.quickstart',
+   town: 'nav.town',
++  plot: 'nav.plot',
+ };
+ 
+ // Derive the i18n title key from the matched route/section so every page —
+--- a/web/src/components/layout/Layout.tsx
++++ b/web/src/components/layout/Layout.tsx
+@@ -40,6 +40,7 @@
+   runs: 'nav.runs',
+   plugins: 'nav.plugins',
+   town: 'nav.town',
++  plot: 'nav.plot',
+ };
+ 
+ export default function Layout() {
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1890,6 +1890,7 @@
+     'nav.bodies': 'Bodies',
+     'nav.home': 'Home',
+     'nav.town': "Town",
++    'nav.plot': "My Plot",
+     'town.resident': "Resident",
+     'town.follow': "Follow {name}",
+     'town.following': "Following {name}",
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -31,4 +31,5 @@
+ export const Looks = lazy(() => import('../pages/Looks'));
+ export const Shop = lazy(() => import('../pages/Shop'));
+ export const Make = lazy(() => import('../pages/Make'));
++export const MyPlot = lazy(() => import('../pages/MyPlot'));
+ export const Connect = lazy(() => import('../pages/connect/Connect'));
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -27,6 +27,7 @@
+   Setup,
+   Shop,
+   Make,
++  MyPlot,
+   Skills,
+   SopEditor,
+   SopView,
+@@ -68,6 +69,8 @@
+         <Route path="/shop" element={<Shop />} />
+         {/* Make it, wear it, sell it: a wearable of the owner's or an agent's own. */}
+         <Route path="/make" element={<Make />} />
++        {/* My Plot: a plot in Ether Hollow bought with RC, its house and its yard. */}
++        <Route path="/plot" element={<MyPlot />} />
+         {/* The Connect page: your apps, your home, your printer, from one box or two. */}
+         <Route path="/connect" element={<Connect />} />
+         <Route path="/tools" element={<Tools />} />

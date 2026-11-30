@@ -145,6 +145,10 @@ use caelza_runtime::cron::scheduler::{CronDeliveryContext, run_manual_job_with_s
 #[path = "api_world_home.rs"]
 pub mod home;
 
+/// My Plot: buy the resident a plot in town with RC, pick its house, fill its yard.
+#[path = "api_world_plot.rs"]
+pub mod plot;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";

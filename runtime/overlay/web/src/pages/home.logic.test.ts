@@ -31,6 +31,7 @@ import {
 import './home.town.logic.test.ts';
 // The Town tab's logic (pages/town.logic.ts) runs with Home's.
 import './town.logic.test.ts';
+import './plot.logic.test.ts';
 
 test('a disabled SOP engine is a state, not an error', () => {
   assert.ok(sopEngineOff('API 503: {"error":"SOP subsystem not enabled"}'));

@@ -5,7 +5,7 @@
 // the wording is home.town.logic.ts. Nothing here spends RC.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Coins, HeartHandshake } from 'lucide-react';
+import { CalendarDays, Coins, HeartHandshake, MapPin } from 'lucide-react';
 
 import { Badge, Button, Card } from '@/components/ui';
 import type { WorldHome } from '@/lib/world';
@@ -174,6 +174,18 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
           ))}
         </ul>
         {money.more > 0 && <p className="mt-2 text-xs text-pc-text-faint">and {money.more} older</p>}
+      </Card>
+
+      {/* My Plot (pages/MyPlot.tsx): buy a plot in town with RC, pick a house, fill the yard. */}
+      <Card className="lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-my-plot">
+        <MapPin size={16} aria-hidden="true" className="text-pc-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium text-pc-text">My Plot</div>
+          <p className="text-xs text-pc-text-faint">Own a plot in Ether Hollow. Everyone in town sees your house.</p>
+        </div>
+        <Link to="/plot" className="text-sm text-pc-accent hover:underline">
+          Open My Plot
+        </Link>
       </Card>
     </div>
   );
