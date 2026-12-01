@@ -16,6 +16,7 @@ import { Button, PageHeader } from "@/components/ui";
 import { loadAgentSummaries, type AgentSummary } from "@/lib/agents";
 import { getLook, putLook } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { askConfirm } from "@/lib/ask";
 import { deleteMade, listMade, putMade, putMadeSale } from "@/lib/made";
 import { AgentLook, catalog, rememberLook } from "@/looks/Look";
 import { normalizeLook } from "@/looks/looks.logic";
@@ -268,7 +269,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
   };
 
   const remove = async () => {
-    if (!saved || !window.confirm(t("make.remove_confirm").replace("{name}", saved.name))) return;
+    if (!saved || !(await askConfirm({ title: t("make.remove_confirm").replace("{name}", saved.name), confirmLabel: t("make.remove"), danger: true }))) return;
     await deleteMade(saved.id).catch(() => undefined);
     onDone();
   };

@@ -33,6 +33,7 @@ import './home.town.logic.test.ts';
 import './town.logic.test.ts';
 import './plot.logic.test.ts';
 import './jobs.logic.test.ts';
+import '../lib/ask.logic.test.ts';
 
 test('a disabled SOP engine is a state, not an error', () => {
   assert.ok(sopEngineOff('API 503: {"error":"SOP subsystem not enabled"}'));

@@ -13,6 +13,7 @@ import { Coins, Eye, Home as HomeIcon, MapPin, Trees, X } from 'lucide-react';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import { addPlotItem, buyPlot, getPlot, removePlotItem, stylePlot, type PlotState } from '@/lib/plot';
+import { askConfirm } from '@/lib/ask';
 import {
   canAfford,
   fill,
@@ -188,8 +189,8 @@ export default function MyPlot() {
                 <Button
                   variant="primary"
                   disabled={busy !== null || !ok || spendOff}
-                  onClick={() => {
-                    if (!window.confirm(fill(W.confirm_buy, { lot: p.lot, rc: rc(p.price_rc) }))) return;
+                  onClick={async () => {
+                    if (!(await askConfirm({ title: fill(W.confirm_buy, { lot: p.lot, rc: rc(p.price_rc) }), confirmLabel: fill(W.buy, { lot: p.lot, rc: rc(p.price_rc) }) }))) return;
                     void tap('buy', () => buyPlot(p.lot, p.price_rc, current ?? undefined), fill(W.owned, { lot: p.lot })).then(() => setStep(2));
                   }}
                   data-plot-buy={p.lot}
@@ -218,9 +219,9 @@ export default function MyPlot() {
                       className="rounded-[var(--radius-md)] border p-3 text-left"
                       style={{ borderColor: on ? 'var(--pc-accent)' : 'var(--pc-border)' }}
                       disabled={busy !== null || (price > 0 && spendOff)}
-                      onClick={() => {
+                      onClick={async () => {
                         if (on) return;
-                        if (price > 0 && !window.confirm(fill(W.confirm_style, { name: s.name, rc: rc(price) }))) return;
+                        if (price > 0 && !(await askConfirm({ title: fill(W.confirm_style, { name: s.name, rc: rc(price) }), confirmLabel: rc(price) }))) return;
                         void tap('style', () => stylePlot(price > 0 ? { style: s.id, confirm_rc: price } : { style: s.id }, current ?? undefined));
                       }}
                       aria-pressed={on}
