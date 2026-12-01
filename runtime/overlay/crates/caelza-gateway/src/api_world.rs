@@ -149,6 +149,10 @@ pub mod home;
 #[path = "api_world_plot.rs"]
 pub mod plot;
 
+/// Jobs: the resident earns RC on the town's Job Board (claim, hand in, drop, report).
+#[path = "api_world_jobs.rs"]
+pub mod jobs;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";

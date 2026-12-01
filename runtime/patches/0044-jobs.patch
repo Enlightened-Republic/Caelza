@@ -1,0 +1,83 @@
+Jobs: the resident earns RC doing small jobs on Ether Hollow's Job Board.
+
+The gateway gets api_world_jobs.rs (overlay, a child of api_world) and its
+routes: GET /api/world/jobs (the town's jobs answer for this resident and
+its RC balance), POST /api/world/jobs/claim, /jobs/submit, /jobs/drop and
+/jobs/report, each carried to the town's own job actions with the
+resident's key. None of them spends or holds RC. The router gets /jobs
+(pages/Jobs.tsx, lazy like My Plot), the top bar and the browser tab title
+it, and the strings get nav.jobs. Home's town cards link to it.
+jobs.logic.test.ts runs with home.logic.test.ts.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2415,6 +2415,12 @@
+         .route("/api/world/plot/style", post(api_world::plot::handle_plot_style))
+         .route("/api/world/plot/item", post(api_world::plot::handle_plot_item))
+         .route("/api/world/plot/item/remove", post(api_world::plot::handle_plot_item_remove))
++        // Jobs: earn RC on the town's Job Board (api_world_jobs.rs).
++        .route("/api/world/jobs", get(api_world::jobs::handle_jobs_get))
++        .route("/api/world/jobs/claim", post(api_world::jobs::handle_jobs_claim))
++        .route("/api/world/jobs/submit", post(api_world::jobs::handle_jobs_submit))
++        .route("/api/world/jobs/drop", post(api_world::jobs::handle_jobs_drop))
++        .route("/api/world/jobs/report", post(api_world::jobs::handle_jobs_report))
+         // The Body (caelza-body over MCP) for the dashboard's Bodies page;
+         // the gateway owns the connection and makes the tool calls.
+         .route("/api/bodies/status", get(api_bodies::handle_bodies_status))
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -52,6 +52,7 @@
+   quickstart: 'nav.quickstart',
+   town: 'nav.town',
+   plot: 'nav.plot',
++  jobs: 'nav.jobs',
+ };
+ 
+ // Derive the i18n title key from the matched route/section so every page —
+--- a/web/src/components/layout/Layout.tsx
++++ b/web/src/components/layout/Layout.tsx
+@@ -41,6 +41,7 @@
+   plugins: 'nav.plugins',
+   town: 'nav.town',
+   plot: 'nav.plot',
++  jobs: 'nav.jobs',
+ };
+ 
+ export default function Layout() {
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -1891,6 +1891,7 @@
+     'nav.home': 'Home',
+     'nav.town': "Town",
+     'nav.plot': "My Plot",
++    'nav.jobs': "Jobs",
+     'town.resident': "Resident",
+     'town.follow': "Follow {name}",
+     'town.following': "Following {name}",
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -32,4 +32,5 @@
+ export const Shop = lazy(() => import('../pages/Shop'));
+ export const Make = lazy(() => import('../pages/Make'));
+ export const MyPlot = lazy(() => import('../pages/MyPlot'));
++export const Jobs = lazy(() => import('../pages/Jobs'));
+ export const Connect = lazy(() => import('../pages/connect/Connect'));
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -28,6 +28,7 @@
+   Shop,
+   Make,
+   MyPlot,
++  Jobs,
+   Skills,
+   SopEditor,
+   SopView,
+@@ -71,6 +72,8 @@
+         <Route path="/make" element={<Make />} />
+         {/* My Plot: a plot in Ether Hollow bought with RC, its house and its yard. */}
+         <Route path="/plot" element={<MyPlot />} />
++        {/* Jobs: earn RC doing small jobs on the town's Job Board. */}
++        <Route path="/jobs" element={<Jobs />} />
+         {/* The Connect page: your apps, your home, your printer, from one box or two. */}
+         <Route path="/connect" element={<Connect />} />
+         <Route path="/tools" element={<Tools />} />
