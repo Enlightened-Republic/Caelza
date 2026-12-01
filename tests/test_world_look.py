@@ -92,7 +92,7 @@ def test_the_sheet_is_drawn_by_the_one_renderer():
 def test_in_town_the_agent_stands_and_a_new_drawing_or_a_redrawn_item_sends_it_again():
     # The Looks grid is a bust; the town's copy is the whole figure (standUp), and the town stands a
     # frame much taller than wide at a visitor's 1.7 m (tripp/visitor_ghosts.gd face_height).
-    assert "standUp(p.data.data, GRID.width, GRID.height, look.colors)" in SHEET
+    assert "standUp(p.data.data, GRID.width, GRID.height, look.colors, lower)" in SHEET
     assert "export function standUp(" in LOGIC and "export const STAND_ROWS = 26;" in LOGIC
     assert 44 + 26 <= 128, "a standing frame is still one the town takes"
     # One version, both sides: a new way of drawing makes every town copy stale on its own.
