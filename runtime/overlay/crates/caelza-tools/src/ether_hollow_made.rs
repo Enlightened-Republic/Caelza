@@ -28,6 +28,7 @@ pub fn slot_words(slot: &str) -> &'static str {
         "back" => "back piece",
         "hand_l" | "hand_r" => "held item",
         "feet" => "pair of shoes",
+        "legs" => "pair of trousers",
         _ => "wearable",
     }
 }
@@ -63,12 +64,17 @@ pub fn digest(item: &Value) -> String {
             lines.push("-".to_string());
         }
     }
+    // Only when there is one, so the digest of every item from before stays the same.
+    if let Some(stand) = item["stand"].as_array().filter(|_| !item["stand"].is_null()) {
+        let joined: Vec<&str> = stand.iter().filter_map(Value::as_str).collect();
+        lines.push(format!("stand:{}", joined.join("/")));
+    }
     format!("{:08x}", crate::look::fnv1a(&lines.join("\n")))
 }
 
 /// What a listing carries of the item (looks/made.py `wear`): what it is, whose, which drawing.
 pub fn wear(item: &Value) -> Value {
-    json!({
+    let mut w = json!({
         "format": made::FORMAT,
         "id": item["id"],
         "slot": item["slot"],
@@ -77,7 +83,11 @@ pub fn wear(item: &Value) -> Value {
         "looks": item["bust"].is_array(),
         "town": item["town"].is_object(),
         "v": digest(item),
-    })
+    });
+    if item["stand"].is_array() {
+        w["stand"] = json!(true);
+    }
+    w
 }
 
 /// The town's `list` body for an item (looks/made.py `listing`).

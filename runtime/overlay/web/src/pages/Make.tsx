@@ -28,8 +28,11 @@ import {
   NAME_MAX,
   BLURB_MAX,
   RC_MAX,
+  STAND,
+  STAND_LEGS_ROWS,
   TOWN,
   VIEWS,
+  blankStand,
   blankTown,
   dropColor,
   fill,
@@ -43,6 +46,7 @@ import {
   saleState,
   shift,
   slug,
+  standable,
   validateItem,
   wearMade,
   wearable,
@@ -54,7 +58,9 @@ import {
 } from "@/looks/made.logic";
 
 const MUTED = { color: "var(--pc-text-muted)" } as const;
-type Surface = "bust" | View;
+type Surface = "bust" | "stand" | View;
+/** Legs and feet are worn below the portrait: they are drawn on the standing piece, not on the Looks grid. */
+const isLower = (slot: ItemSlot) => slot === "legs" || slot === "feet";
 type Tool = "pen" | "eraser" | "fill" | "anchor";
 
 /** A drawing on a canvas at 1x, scaled crisp by CSS. */
@@ -147,6 +153,8 @@ export default function Make() {
                     <Pixels rows={item.bust} palette={item.palette} width={BUST.width} height={BUST.height} size={88} />
                   ) : item.town ? (
                     <Pixels rows={item.town.down} palette={item.palette} width={TOWN.width} height={TOWN.height} size={88} />
+                  ) : item.stand ? (
+                    <Pixels rows={item.stand} palette={item.palette} width={STAND.width} height={STAND.height} size={88} />
                   ) : null}
                 </div>
                 <div className="font-semibold text-sm text-pc-text truncate">{item.name}</div>
@@ -172,7 +180,7 @@ export default function Make() {
 function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents: AgentSummary[]; taken: string[]; onDone: () => void }) {
   const isNew = !taken.includes(initial.id);
   const [item, setItem] = useState<MadeItem>(() => ({ ...initial }));
-  const [surface, setSurface] = useState<Surface>(initial.bust !== null || initial.slot !== "feet" ? "bust" : "down");
+  const [surface, setSurface] = useState<Surface>(isLower(initial.slot) ? "stand" : "bust");
   const [tool, setTool] = useState<Tool>("pen");
   const [ink, setInk] = useState("1");
   const [busy, setBusy] = useState(false);
@@ -183,13 +191,15 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
   const painting = useRef(false);
 
   const town = item.town;
-  const rows: Rows | null = surface === "bust" ? item.bust : town ? town[surface] : null;
-  const width = surface === "bust" ? BUST.width : TOWN.width;
-  const height = surface === "bust" ? BUST.height : TOWN.height;
+  const rows: Rows | null = surface === "bust" ? item.bust : surface === "stand" ? (item.stand ?? null) : town ? town[surface] : null;
+  const grid = surface === "bust" ? BUST : surface === "stand" ? STAND : TOWN;
+  const width = grid.width;
+  const height = grid.height;
   const cell = Math.max(6, Math.min(14, Math.floor(340 / width)));
 
   const setRows = (next: Rows) => {
     if (surface === "bust") setItem((it) => ({ ...it, bust: next }));
+    else if (surface === "stand") setItem((it) => ({ ...it, stand: next }));
     else setItem((it) => ({ ...it, town: { ...(it.town ?? blankTown()), [surface]: next } }));
   };
 
@@ -201,7 +211,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
     if (!rows) return;
     const [x, y] = at(e);
     if (tool === "anchor") {
-      if (surface !== "bust" && town) setItem((it) => ({ ...it, town: { ...it.town!, anchor: { ...it.town!.anchor, [surface]: [x, y] } } }));
+      if (surface !== "bust" && surface !== "stand" && town) setItem((it) => ({ ...it, town: { ...it.town!, anchor: { ...it.town!.anchor, [surface]: [x, y] } } }));
       return;
     }
     if (tool === "fill") setRows(fill(rows, x, y, ink));
@@ -219,7 +229,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
     try {
       const done = await putMade(ready);
       setSaved(done);
-      setItem({ ...done, bust: done.bust ?? item.bust, town: done.town ?? item.town });
+      setItem({ ...done, bust: done.bust ?? item.bust, town: done.town ?? item.town, stand: done.stand ?? item.stand });
       setNote(t("make.saved").replace("{name}", done.name));
       return done;
     } catch (e) {
@@ -232,7 +242,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
 
   const wear = async (alias: string) => {
     const done = saved && !dirty ? saved : await save();
-    if (!done || !wearable(done)) return;
+    if (!done || !(wearable(done) || standable(done))) return;
     setBusy(true);
     try {
       const current = normalizeLook((await getLook(alias)).look, alias, catalog);
@@ -315,7 +325,8 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
               onChange={(e) => {
                 const next = withSlot(item, e.target.value as ItemSlot);
                 setItem(next);
-                if (next.bust === null) setSurface("down");
+                if (isLower(next.slot)) setSurface("stand");
+                else if (surface === "stand") setSurface("bust");
               }}
             >
               {ITEM_SLOTS.map((s) => (
@@ -364,6 +375,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
                       ...item,
                       palette: item.palette.filter((_, j) => j !== i),
                       bust: drop(item.bust),
+                      stand: item.stand ? dropColor(item.stand, i) : item.stand,
                       town: item.town ? { ...item.town, down: dropColor(item.town.down, i), left: dropColor(item.town.left, i), up: dropColor(item.town.up, i) } : null,
                     });
                     setInk("1");
@@ -384,15 +396,15 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
 
       <section className="card p-4 space-y-3">
         <div className="flex flex-wrap gap-2" role="tablist">
-          {(["bust", ...VIEWS] as Surface[]).map((s) => (
+          {((item.slot === "legs" ? ["stand"] : isLower(item.slot) ? ["stand", ...VIEWS] : ["bust", ...VIEWS]) as Surface[]).map((s) => (
             <Button
               key={s}
               size="sm"
               variant={surface === s ? "primary" : "ghost"}
-              disabled={s === "bust" && item.slot === "feet"}
               onClick={() => {
                 setSurface(s);
-                if (s !== "bust" && !item.town) setItem({ ...item, town: blankTown() });
+                if (s === "stand" && !item.stand) setItem({ ...item, stand: blankStand() });
+                else if (s !== "bust" && s !== "stand" && !item.town) setItem({ ...item, town: blankTown() });
               }}
               role="tab"
               aria-selected={surface === s}
@@ -402,7 +414,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
           ))}
         </div>
         <p className="text-xs" style={MUTED}>
-          {surface === "bust" ? t("make.bust_help") : t("make.town_help")}
+          {surface === "bust" ? t("make.bust_help") : surface === "stand" ? t("make.stand_help") : t("make.town_help")}
         </p>
         <div className="flex flex-wrap gap-2">
           {([
@@ -414,7 +426,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
               <Icon className="h-4 w-4" /> {t(`make.tool_${k}`)}
             </Button>
           ))}
-          {surface !== "bust" && (
+          {surface !== "bust" && surface !== "stand" && (
             <Button size="sm" variant={tool === "anchor" ? "primary" : "ghost"} onClick={() => setTool("anchor")} aria-pressed={tool === "anchor"}>
               + {t("make.tool_anchor")}
             </Button>
@@ -468,7 +480,14 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
               <div className="absolute inset-0 pointer-events-none">
                 <Pixels rows={rows} palette={item.palette} width={width} height={height} size={cell * height} />
               </div>
-              {surface !== "bust" && town && (
+              {surface === "stand" && (
+                <div
+                  className="absolute pointer-events-none"
+                  style={{ left: 0, right: 0, top: STAND_LEGS_ROWS * cell, borderTop: "1px dashed var(--pc-accent)" }}
+                  title={t("make.surface_stand")}
+                />
+              )}
+              {surface !== "bust" && surface !== "stand" && town && (
                 <div
                   className="absolute pointer-events-none"
                   style={{ left: town.anchor[surface][0] * cell, top: town.anchor[surface][1] * cell, width: cell, height: cell, outline: "2px solid var(--pc-accent)" }}

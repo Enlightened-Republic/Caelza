@@ -86,7 +86,7 @@ Layout.tsx) and adds the strings (i18n.ts).
    {
 --- a/web/src/lib/i18n.ts
 +++ b/web/src/lib/i18n.ts
-@@ -1532,6 +1532,81 @@ const translations: Record<Locale, Record<string, string>> = {
+@@ -1532,6 +1532,84 @@ const translations: Record<Locale, Record<string, string>> = {
      'nav.agents': 'Agents',
      'nav.looks': 'Looks',
      'nav.shop': 'Shop',
@@ -117,7 +117,8 @@ Layout.tsx) and adds the strings (i18n.ts).
 +    'make.slot_back': "Back",
 +    'make.slot_hand_l': "Left hand",
 +    'make.slot_hand_r': "Right hand",
-+    'make.slot_feet': "Feet (town only)",
++    'make.slot_feet': "Shoes (town only)",
++    'make.slot_legs': "Legs (trousers, town only)",
 +    'make.colours': "Colours",
 +    'make.ink': "Draw with colour {n}",
 +    'make.ink_colour': "Change colour {n}",
@@ -127,6 +128,8 @@ Layout.tsx) and adds the strings (i18n.ts).
 +    'make.surface_down': "Town: front",
 +    'make.surface_left': "Town: side",
 +    'make.surface_up': "Town: back",
++    'make.surface_stand': "Legs and shoes",
++    'make.stand_help': "The lower body, 40 by 17, drawn under the Looks grid when the agent stands in the town: the top 14 rows are the legs, the last 3 the shoes. Bare legs and feet show where nothing is drawn.",
 +    'make.bust_help': "The Looks grid, 40 by 44: what the chat, the tabs and Home show.",
 +    'make.town_help': "The town sprite's frame, 32 by 56, one view at a time; the side view is mirrored for the other side. Set the anchor on the pixel that sits on the head top, the face, the neck, the back, the hand or the feet.",
 +    'make.tool_pen': "Pen",

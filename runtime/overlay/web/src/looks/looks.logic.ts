@@ -104,7 +104,7 @@ export interface Look {
   character?: string;
   /** Made items worn in place of a layer's piece (the Make page, made.logic.ts): layer → item id.
    *  The layer's piece stays as what it falls back to. */
-  made?: Partial<Record<Layer, string>>;
+  made?: Partial<Record<Layer | "legs" | "feet", string>>;
 }
 export interface Wardrobe {
   version: 1;
@@ -371,11 +371,11 @@ export function normalizeLook(raw: unknown, alias: string, catalog: Catalog): Lo
 }
 
 /** A look's `made` field kept to layers and item ids (api_looks.rs keeps the same). */
-export function cleanMade(raw: unknown): Partial<Record<Layer, string>> | undefined {
+export function cleanMade(raw: unknown): Partial<Record<Layer | "legs" | "feet", string>> | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const out: Partial<Record<Layer, string>> = {};
+  const out: Partial<Record<Layer | "legs" | "feet", string>> = {};
   for (const [layer, id] of Object.entries(raw as Record<string, unknown>)) {
-    if ((layer === "hat" || layer === "outfit" || layer === "accessory") && typeof id === "string" && CHARACTER_ID.test(id)) out[layer] = id;
+    if ((layer === "hat" || layer === "outfit" || layer === "accessory" || layer === "legs" || layer === "feet") && typeof id === "string" && CHARACTER_ID.test(id)) out[layer] = id;
   }
   return Object.keys(out).length ? out : undefined;
 }

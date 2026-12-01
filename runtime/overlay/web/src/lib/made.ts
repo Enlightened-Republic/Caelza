@@ -3,7 +3,7 @@
 // agent of this Runtime, sold in Ether Hollow by their maker once the owner said
 // yes. A worn item is drawn from its rows (no PNG on the Runtime), once per page.
 import { apiFetch } from "./api";
-import { BUST, rowsToRgba, type MadeItem } from "@/looks/made.logic";
+import { BUST, STAND, rowsToRgba, type LowerSlot, type MadeItem } from "@/looks/made.logic";
 
 export function listMade(): Promise<{ items: MadeItem[] }> {
   return apiFetch<{ items: MadeItem[] }>("/api/looks/made");
@@ -70,6 +70,18 @@ export function madeImage(id: string): Promise<HTMLImageElement> {
     images.set(id, p);
   }
   return p;
+}
+
+/** A worn legs or feet item's standing piece as RGBA (40 x 17) for the town's sheet; null when the item
+ *  is gone, is not for that slot or has none drawn, and the plain legs or shoes stay. */
+export async function madeStand(id: string, slot: LowerSlot): Promise<Uint8ClampedArray | null> {
+  try {
+    const item = await getMade(id);
+    if (item.slot !== slot || !item.stand) return null;
+    return rowsToRgba(item.stand, item.palette, STAND.width, STAND.height);
+  } catch {
+    return null;
+  }
 }
 
 /** After a save or a removal: drop the cached image and tell every Look. */
