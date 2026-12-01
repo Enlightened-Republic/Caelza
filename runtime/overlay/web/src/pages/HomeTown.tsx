@@ -5,7 +5,7 @@
 // the wording is home.town.logic.ts. Nothing here spends RC.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Coins, HeartHandshake, MapPin } from 'lucide-react';
+import { Briefcase, CalendarDays, Coins, HeartHandshake, MapPin } from 'lucide-react';
 
 import { Badge, Button, Card } from '@/components/ui';
 import type { WorldHome } from '@/lib/world';
@@ -185,6 +185,18 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
         </div>
         <Link to="/plot" className="text-sm text-pc-accent hover:underline">
           Open My Plot
+        </Link>
+      </Card>
+
+      {/* Jobs (pages/Jobs.tsx): earn RC doing small jobs on the town's Job Board. */}
+      <Card className="lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-jobs">
+        <Briefcase size={16} aria-hidden="true" className="text-pc-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium text-pc-text">Jobs</div>
+          <p className="text-xs text-pc-text-faint">Do small jobs in Ether Hollow and earn RC.</p>
+        </div>
+        <Link to="/jobs" className="text-sm text-pc-accent hover:underline">
+          Open Jobs
         </Link>
       </Card>
     </div>
