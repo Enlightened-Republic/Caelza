@@ -11,6 +11,7 @@ import { Briefcase, Coins, Flag } from 'lucide-react';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import { claimJob, dropJob, getJobs, reportJob, submitJob, type JobsState } from '@/lib/jobs';
+import { askConfirm, askText } from '@/lib/ask';
 import {
   claimBlock,
   claimStatus,
@@ -177,8 +178,8 @@ export default function Jobs() {
             <Button
               variant="ghost"
               disabled={busy !== null}
-              onClick={() => {
-                if (!window.confirm(fill(W.confirm_drop, { title: on.title ?? on.job }))) return;
+              onClick={async () => {
+                if (!(await askConfirm({ title: fill(W.confirm_drop, { title: on.title ?? on.job }), confirmLabel: W.drop, danger: true }))) return;
                 void tap('drop', () => dropJob(who), W.dropped);
               }}
               data-jobs-drop
@@ -229,10 +230,10 @@ export default function Jobs() {
                     size="sm"
                     variant="ghost"
                     disabled={busy !== null}
-                    onClick={() => {
-                      const why = window.prompt(fill(W.report_ask, { title: j.title }));
-                      if (!why || !why.trim()) return;
-                      void tap('report:' + j.id, () => reportJob(j.id, why.trim(), who), W.reported);
+                    onClick={async () => {
+                      const why = await askText({ title: fill(W.report_ask, { title: j.title }), confirmLabel: W.report, multiline: true });
+                      if (!why) return;
+                      void tap('report:' + j.id, () => reportJob(j.id, why, who), W.reported);
                     }}
                     aria-label={`${W.report} ${j.title}`}
                     data-jobs-report={j.id}

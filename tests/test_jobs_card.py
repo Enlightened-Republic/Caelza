@@ -74,9 +74,9 @@ def test_the_card_has_the_list_claim_hand_in_drop_report_mine_and_the_balance():
     for mark in ("data-jobs-balance", "data-jobs-list", "data-jobs-claim=", "data-jobs-current", "data-jobs-proof",
                  "data-jobs-where", "data-jobs-steps", "data-jobs-submit", "data-jobs-drop", "data-jobs-report=", "data-jobs-mine"):
         assert mark in PAGE, mark
-    for call in ("claimJob(j.id, who)", "submitJob(h.body, who)", "dropJob(who)", "reportJob(j.id, why.trim(), who)"):
+    for call in ("claimJob(j.id, who)", "submitJob(h.body, who)", "dropJob(who)", "reportJob(j.id, why, who)"):
         assert call in PAGE, call
-    assert "window.confirm(fill(W.confirm_drop" in PAGE
+    assert "askConfirm({ title: fill(W.confirm_drop" in PAGE and "askText({ title: fill(W.report_ask" in PAGE
     assert 'to="/jobs"' in HOME_CARDS
     assert '+        <Route path="/jobs" element={<Jobs />} />' in PATCH
     assert "+    'nav.jobs': \"Jobs\"," in PATCH
