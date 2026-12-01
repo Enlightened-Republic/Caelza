@@ -25,6 +25,8 @@ import {
   submission,
   type Catalog,
 } from "./setup.logic.ts";
+// Meeting the agent the device made (never a second agent beside it) runs with this suite.
+import "./meet.logic.test.ts";
 
 // The catalog beside this file in the staged tree (runtime/build.sh copies
 // bundle/models.json here); from the overlay directory, the bundle's own.

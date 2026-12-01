@@ -117,7 +117,8 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
         assert marker in SETUP, marker
     assert 'role="radiogroup"' in SETUP and "aria-checked={v.id === vibeId}" in SETUP
     assert "await givePersona(res.agent.alias, named).catch(() => undefined);" in SETUP
-    assert "await givePersona(AGENT_NAME, label).catch(() => undefined);" in SETUP
+    # The agent the phone made is named and shaped where it is (meet.logic.ts), never a second one.
+    assert "await givePersona(target, label).catch(() => undefined);" in SETUP
     assert "if (isStarterFile(identity?.content)) await putPersonality(alias, IDENTITY_FILE, buddyIdentity(persona));" in SETUP
     assert "if (isStarterFile(soul?.content)) await putPersonality(alias, SOUL_FILE, buddySoul(persona));" in SETUP
     assert "describeLook(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog)" in SETUP

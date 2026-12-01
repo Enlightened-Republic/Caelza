@@ -117,5 +117,5 @@
     <string name="fr_hub_body">Optional. If you have a laptop or a server, Tailscale (a private network between your own devices) lets a Runtime there reach this phone\'s Body, and a bigger model there can do the thinking. Nothing to do now; the Fleet page of the docs has the one-liner when you want it.</string>
 
     <string name="fr_start_title">That\'s everything</string>
-    <string name="fr_start_body">Let\'s start the Runtime. The dashboard appears as soon as it answers, and you\'ll find me in the agent picker if anything on it needs explaining.</string>
+    <string name="fr_start_body">Let\'s start the Runtime. The dashboard appears as soon as it answers, and then you meet your agent: you give it a name, a personality and a look. You\'ll find me in the agent picker if anything on it needs explaining.</string>
 </resources>

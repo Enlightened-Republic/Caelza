@@ -36,7 +36,7 @@ export interface Catalog {
 }
 
 /** The screens, one decision each. */
-export type Screen = "name" | "doors" | "local" | "provider" | "model" | "key" | "done";
+export type Screen = "name" | "doors" | "local" | "provider" | "model" | "key" | "look" | "done";
 
 /** The alias the key door writes: `<provider>.default`, the same one the app's first run writes. */
 export const KEY_ALIAS = "default";
@@ -247,7 +247,11 @@ export function pickRuntime(state: StateForDefaults, providerType: string): stri
   return advertised ?? state.default_runtime_profile ?? pickPreset(state.runtime_presets, "balanced");
 }
 
-/** `main`, or the first of main2, main3… that is free when main exists already. */
+/**
+ * `main`, or the first of main2, main3… that is free when main exists already.
+ * A second agent is only ever made on an explicit, confirmed "Add another
+ * agent" (meet.logic.ts `mayCreate`); Setup otherwise edits the one there.
+ */
 export function agentName(existing: ReadonlyArray<string>): string {
   if (!existing.includes(AGENT_NAME)) return AGENT_NAME;
   for (let n = 2; n < 100; n++) {

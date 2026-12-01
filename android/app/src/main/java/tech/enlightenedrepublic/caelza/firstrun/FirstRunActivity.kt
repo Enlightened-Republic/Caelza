@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import tech.enlightenedrepublic.caelza.R
 import tech.enlightenedrepublic.caelza.RuntimeService
 import tech.enlightenedrepublic.caelza.body.SensorPermissions
@@ -52,15 +53,23 @@ class FirstRunActivity : AppCompatActivity() {
     private val pick: ModelLadder.Pick by lazy { ModelLadder.pick(ModelLadder.ramMb(totalRam())) }
     /** The key door's wheels: the curated providers and their picks (bundle/models.json, bundled). */
     private val providers: List<ModelCatalog.Provider> by lazy { ModelCatalog.load { assets.open(it) } }
+    /** Shizuku's own prompt answers here (it does not always pause this screen): the wizard moves on once it is granted. */
+    private val shizukuAnswer = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { backFromShizuku() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityFirstRunBinding.inflate(layoutInflater)
         setContentView(b.root)
         store = RuntimeStore(filesDir)
-        // Recreated (not a rotation, which the manifest keeps in place): back to the step the owner was on.
-        savedInstanceState?.getString(STATE_STEP)?.let { step = runCatching { FirstRun.Step.valueOf(it) }.getOrDefault(step) }
+        // Recreated (not a rotation, which the manifest keeps in place), or opened again after
+        // Android dropped the app while the owner was in Shizuku: back to the step the owner was on.
+        step = FirstRun.resume(savedInstanceState?.getString(STATE_STEP) ?: prefs().getString(FirstRun.STEP, null))
         savedInstanceState?.getString(STATE_DOOR)?.let { door = runCatching { FirstRun.Door.valueOf(it) }.getOrNull() }
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuAnswer)
+        } catch (_: Throwable) {
+            // Shizuku not installed: its step says so.
+        }
         b.primary.setOnClickListener { onPrimary() }
         b.secondary.setOnClickListener { onSecondary() }
         b.tertiary.setOnClickListener { onTertiary() }
@@ -75,7 +84,38 @@ class FirstRunActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!busy) render()
+        if (!busy) backFromShizuku()
+    }
+
+    override fun onDestroy() {
+        try {
+            Shizuku.removeRequestPermissionResultListener(shizukuAnswer)
+        } catch (_: Throwable) {
+        }
+        super.onDestroy()
+    }
+
+    /** Where the wizard is, saved at once: the owner may leave for Shizuku and Android may drop this app meanwhile. */
+    private fun goTo(next: FirstRun.Step) {
+        step = next
+        prefs().edit().putString(FirstRun.STEP, next.name).putBoolean(FirstRun.SHIZUKU_AWAY, false).apply()
+    }
+
+    /** Back on screen: past the Shizuku step once it is ready (when the owner went there from it), else the same step. */
+    private fun backFromShizuku() {
+        if (busy) return
+        val away = prefs().getBoolean(FirstRun.SHIZUKU_AWAY, false)
+        val ready = runCatching { ShizukuStatus.state() == ShizukuStatus.State.READY }.getOrDefault(false)
+        val next = FirstRun.afterShizuku(step, ready, away)
+        if (next != step) {
+            lines.clear()
+            goTo(next)
+        }
+        render()
+    }
+
+    private fun markShizukuAway() {
+        prefs().edit().putString(FirstRun.STEP, step.name).putBoolean(FirstRun.SHIZUKU_AWAY, true).apply()
     }
 
     @Deprecated("Deprecated in Java")
@@ -258,6 +298,7 @@ class FirstRunActivity : AppCompatActivity() {
                 render()
             }
             FirstRun.Step.SHIZUKU -> {
+                markShizukuAway()
                 if (!ShizukuStatus.request()) render()
             }
             else -> Unit
@@ -283,7 +324,7 @@ class FirstRunActivity : AppCompatActivity() {
             finishSetup()
             return
         }
-        step = next
+        goTo(next)
         render()
     }
 
@@ -349,7 +390,7 @@ class FirstRunActivity : AppCompatActivity() {
         val binary = store.currentBinary
         if (binary == null) {
             line(getString(R.string.fr_needs_runtime))
-            step = FirstRun.Step.RUNTIME
+            goTo(FirstRun.Step.RUNTIME)
             door = null
             render()
             return
@@ -379,7 +420,7 @@ class FirstRunActivity : AppCompatActivity() {
         val binary = store.currentBinary
         if (binary == null) {
             line(getString(R.string.fr_needs_runtime))
-            step = FirstRun.Step.RUNTIME
+            goTo(FirstRun.Step.RUNTIME)
             door = null
             render()
             return
@@ -402,6 +443,7 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun openShizuku() {
+        markShizukuAway()
         val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
         try {
             startActivity(launch ?: Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_SITE)))
@@ -423,7 +465,8 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun finishSetup() {
-        prefs().edit().putBoolean(FirstRun.DONE, true).apply()
+        // Done: the next "Set up with Cael" starts from the top; the dashboard then asks the owner to meet the agent.
+        prefs().edit().putBoolean(FirstRun.DONE, true).remove(FirstRun.STEP).remove(FirstRun.SHIZUKU_AWAY).apply()
         if (store.currentBinary != null) RuntimeService.start(this)
         finish()
     }
