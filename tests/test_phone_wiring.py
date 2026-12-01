@@ -21,6 +21,7 @@ CLI = (ANDROID / "main" / "java" / "tech" / "enlightenedrepublic" / "caelza" / "
 WIRING_TEST = (ANDROID / "test" / "java" / "tech" / "enlightenedrepublic" / "caelza" / "runtime" / "BodyWiringTest.kt").read_text()
 WEB = REPO_ROOT / "runtime" / "overlay" / "web" / "src"
 SETUP = (WEB / "pages" / "setup" / "Setup.tsx").read_text()
+HOME = (WEB / "pages" / "Home.tsx").read_text()
 LOGIC = (WEB / "lib" / "identity.logic.ts").read_text()
 CLIENT = (WEB / "lib" / "identity.ts").read_text()
 MEMORY = (WEB / "pages" / "Memory.tsx").read_text()
@@ -42,12 +43,21 @@ def test_the_body_wiring_repairs_an_agent_another_writer_made_first():
 
 
 def test_the_setup_adopts_the_devices_agent_instead_of_making_a_second():
-    assert "getProp(`agents.${AGENT_NAME}.model_provider`)" in SETUP
-    assert "const adoptMain = async () => {" in SETUP
-    assert "await setAgentName(AGENT_NAME, label);" in SETUP
+    # The mode comes from the agents list (meet.logic.ts), not from the model's answer, so a quick
+    # Next can never fall through to a create; the agent that is there is renamed by its alias.
+    assert "const mode = setupMode(state?.agents ?? null);" in SETUP
+    assert 'const target = meetTarget(state?.agents ?? null, params.get("meet"));' in SETUP
+    assert "getProp(`agents.${target}.model_provider`)" in SETUP
+    assert "const meetExisting = async () => {" in SETUP
+    assert "await setAgentName(target, label);" in SETUP
     assert 'await putProp("onboard_state.quickstart_completed", true)' in SETUP
-    assert "name: [1, adopt ? 1 : 3]," in SETUP
-    assert "if (adopt) void adoptMain();" in SETUP and 'else go("doors");' in SETUP
+    assert "name: [1, meeting ? 2 : 3]," in SETUP
+    assert "if (editing && !adding) void meetExisting();" in SETUP and 'else go("doors");' in SETUP
+    # A create only on a fresh install or a confirmed "Add another agent", in the dashboard's own dialog.
+    assert "if (!mayCreate(mode, addAnother)" in SETUP
+    assert 'title: "Add another agent?"' in SETUP and "await askConfirm({" in SETUP
+    # Home sends the owner to meet the one agent the phone made, and offers a rename later.
+    assert "meetRedirect(" in HOME and "Rename or re-look {mineName}" in HOME
     # Both paths give the agent a USER.md of its own, so it never calls the owner "User".
     assert SETUP.count("userTemplate()") == 2
     assert 'export const USER_FILE = "USER.md";' in LOGIC and "export function userTemplate(" in LOGIC

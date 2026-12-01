@@ -26,6 +26,30 @@ class FirstRunTest {
     }
 
     @Test
+    fun the_wizard_resumes_where_the_owner_left_it() {
+        // Nothing saved, or a name this app does not know: the start.
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume(null))
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume(""))
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume("MEET_THE_AGENT_FROM_THE_FUTURE"))
+        // Every step comes back as itself (the Shizuku round trip lands on Shizuku, not on Hello).
+        for (s in FirstRun.Step.values()) assertEquals(s, FirstRun.resume(s.name))
+    }
+
+    @Test
+    fun back_from_shizuku_it_moves_on_once_shizuku_is_ready() {
+        val shizuku = FirstRun.Step.SHIZUKU
+        assertEquals(FirstRun.Step.PERMISSIONS, FirstRun.afterShizuku(shizuku, ready = true, wentAway = true))
+        // Not ready yet: the same step, so the owner can try again.
+        assertEquals(shizuku, FirstRun.afterShizuku(shizuku, ready = false, wentAway = true))
+        // Arriving at the step with Shizuku ready already: shown, not skipped past unseen.
+        assertEquals(shizuku, FirstRun.afterShizuku(shizuku, ready = true, wentAway = false))
+        // Any other step stays put.
+        for (s in FirstRun.Step.values().filter { it != shizuku }) {
+            assertEquals(s, FirstRun.afterShizuku(s, ready = true, wentAway = true))
+        }
+    }
+
+    @Test
     fun the_local_door_writes_what_model_setup_sh_writes() {
         val pick = ModelLadder.pick(7_600)
         assertEquals(

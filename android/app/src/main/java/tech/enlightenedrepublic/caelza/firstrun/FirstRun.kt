@@ -20,6 +20,24 @@ object FirstRun {
 
     fun next(step: Step): Step? = Step.values().getOrNull(step.ordinal + 1)
 
+    /** Where the owner is in the first run, kept in [PREFS] so leaving for Shizuku (or Android killing the app meanwhile) never starts it over. */
+    const val STEP = "first_run_step"
+
+    /** Set while the owner is away in Shizuku's app or its permission prompt for this step. */
+    const val SHIZUKU_AWAY = "first_run_shizuku_away"
+
+    /** The step to resume at: the saved one, else the start. A name from an older or newer app falls back to the start. */
+    fun resume(saved: String?): Step =
+        saved?.let { s -> Step.values().firstOrNull { it.name == s } } ?: Step.HELLO
+
+    /**
+     * Back from Shizuku: once it is ready, the wizard goes on to the next step by itself
+     * instead of leaving the owner on a screen that is done. Only when the owner went
+     * there from this step; arriving at the step with Shizuku already ready shows it.
+     */
+    fun afterShizuku(step: Step, ready: Boolean, wentAway: Boolean): Step =
+        if (step == Step.SHIZUKU && ready && wentAway) next(step) ?: step else step
+
     /** Cael's one tool: he gives the owner's agent who it is when they first meet (RuntimeStore.GUIDE_TOOL). */
     const val GUIDE_TOOL = "shape_agent"
 

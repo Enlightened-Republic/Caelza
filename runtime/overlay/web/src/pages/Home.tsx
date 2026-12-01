@@ -3,8 +3,8 @@
 // they were away. Phone-first: one column at 390 px. The upstream dashboard
 // (uptime, sessions, channels, health, cost) lives on at /dashboard, and the
 // old `/?tab=` deep links are forwarded there.
-import { useCallback, useState } from 'react';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Brain,
@@ -29,7 +29,10 @@ import { listRuns, runStatusBadge, type SopRunSummary } from '@/lib/sops';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import TownCards from './HomeTown';
 import { AgentLook } from '@/looks/Look';
-import { useAgentName } from '@/lib/agentName';
+import { loadAgentName, useAgentName } from '@/lib/agentName';
+import { parseName } from '@/lib/identity.logic';
+import { getIdentity } from '@/lib/identity';
+import { NOT_NOW_KEY, existingAgent, keptKey, meetPath, meetRedirect } from './setup/meet.logic';
 import type { Session, StatusResponse } from '@/types/api';
 import { usePolling } from '@/hooks/usePolling';
 import {
@@ -68,6 +71,7 @@ const EMPTY: Loaded<never> = { data: null, error: null };
 export default function Home() {
   const [params] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [runtime, setRuntime] = useState<Loaded<StatusResponse>>(EMPTY);
   const [mind, setMind] = useState<Loaded<MindStatus>>(EMPTY);
   const [digest, setDigest] = useState<Loaded<MindDigest>>(EMPTY);
@@ -116,6 +120,49 @@ export default function Home() {
     [reload],
   );
 
+  // The phone's app makes the agent (`main`) before the dashboard loads, so the
+  // fresh-install redirect to Setup never fires there: when the owner's only
+  // agent was never given a name, Home sends them to meet it (name, personality,
+  // look), unless they kept it as it is or said "not now" in this visit.
+  // Keyed by the list's contents: the 15 s poll hands a new array each time.
+  const agentKey = agents.data ? agents.data.join('\n') : null;
+  const asksTab = !!params.get('tab');
+  useEffect(() => {
+    if (agentKey === null || asksTab) return;
+    const agentList = agentKey === '' ? [] : agentKey.split('\n');
+    const only = existingAgent(agentList);
+    if (!only) return;
+    let cancelled = false;
+    // The file itself, not the name cache: the cache says the alias when the file could not be read.
+    getIdentity(only)
+      .then((f) => {
+        if (cancelled) return;
+        const store = (s: () => Storage, key: string) => {
+          try {
+            return s().getItem(key) === '1';
+          } catch {
+            return false;
+          }
+        };
+        const to = meetRedirect(
+          agentList,
+          (a) => (a === only ? (parseName(f.content) ?? null) : undefined),
+          (a) => store(() => window.localStorage, keptKey(a)),
+          store(() => window.sessionStorage, NOT_NOW_KEY),
+        );
+        if (to) navigate(to);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [agentKey, asksTab, navigate]);
+  const mine = agents.data ? existingAgent(agents.data) : null;
+  const mineName = useAgentName(mine ?? '');
+  useEffect(() => {
+    if (mine) void loadAgentName(mine);
+  }, [mine]);
+
   // The upstream dashboard's tabs were deep-linked as `/?tab=…`; keep them working.
   if (params.get('tab')) {
     return <Navigate to={{ pathname: '/dashboard', search: location.search }} replace />;
@@ -160,9 +207,16 @@ export default function Home() {
       <Card>
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="cz-eyebrow">Your agents</div>
-          <Link to="/looks" className="text-xs text-pc-accent hover:underline">
-            Change their looks
-          </Link>
+          <span className="flex items-center gap-3">
+            {mine && (
+              <Link to={meetPath(mine)} className="text-xs text-pc-accent hover:underline" data-home-meet>
+                Rename or re-look {mineName}
+              </Link>
+            )}
+            <Link to="/looks" className="text-xs text-pc-accent hover:underline">
+              Change their looks
+            </Link>
+          </span>
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">Tap one to talk to it.</p>
         {agents.error ? (
