@@ -14,6 +14,7 @@ import { basePath } from "@/lib/basePath";
 import { AgentNameText, rememberAgentName, useAgentName } from "@/lib/agentName";
 import { deleteLook, getLook, getProp, getWardrobe, patchConfig, putLook } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { askConfirm } from "@/lib/ask";
 import { getIdentity, putIdentity, setAgentName } from "@/lib/identity";
 import { NAME_MAX, nameOk } from "@/lib/identity.logic";
 import { describeLook, withLookSection } from "@/lib/buddy.logic";
@@ -621,7 +622,7 @@ function CharactersCard({
   };
 
   const remove = async (c: Character) => {
-    if (busy || !window.confirm(t("looks.character_remove_confirm").replace("{name}", c.name))) return;
+    if (busy || !(await askConfirm({ title: t("looks.character_remove_confirm").replace("{name}", c.name), confirmLabel: t("looks.character_remove"), danger: true }))) return;
     setBusy(c.id);
     onNote(null);
     try {

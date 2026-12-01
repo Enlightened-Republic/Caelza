@@ -70,7 +70,7 @@ def test_rc_only_moves_behind_the_switch_and_a_confirmed_price():
     assert "if plot_costs(&town_body) {\n        if let Err(r) = spend_gate(&town) {" in RUST
     assert 'confirm_rc: the price in RC the owner confirmed' in RUST
     # the page shows the price before it spends and asks before the big ones
-    assert "window.confirm(fill(W.confirm_buy" in PAGE and "window.confirm(fill(W.confirm_style" in PAGE
+    assert "askConfirm({ title: fill(W.confirm_buy" in PAGE and "askConfirm({ title: fill(W.confirm_style" in PAGE
     assert "buyPlot(p.lot, p.price_rc," in PAGE and "addPlotItem(i.id, i.rc," in PAGE
     assert "W.spend_off" in PAGE
 

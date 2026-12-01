@@ -14,6 +14,9 @@ export const FORMAT = "er-wearable/1";
 export const BUST = { width: 40, height: 44 } as const;
 export const TOWN = { width: 32, height: 56 } as const;
 export const SLEEVE = { width: 3, height: 8 } as const;
+/** The standing piece (looks/made.py `STAND`): the lower body under the Looks bust, rows 0-13 the legs, 14-16 the shoes. */
+export const STAND = { width: 40, height: 17 } as const;
+export const STAND_LEGS_ROWS = 14;
 export const VIEWS = ["down", "left", "up"] as const;
 export type View = (typeof VIEWS)[number];
 export const MAX_COLORS = 8;
@@ -25,8 +28,11 @@ export const RC_PER_USD = 100;
 export const CLEAR = ".";
 export const INKS = "12345678";
 
-export type ItemSlot = "head_top" | "face" | "neck" | "torso_over" | "back" | "hand_l" | "hand_r" | "feet";
-/** ER Studio v2's slots and the Looks layer each is worn on (null: the feet, town only). */
+export type ItemSlot = "head_top" | "face" | "neck" | "torso_over" | "back" | "hand_l" | "hand_r" | "feet" | "legs";
+/** The slots below the portrait: worn on the town's sheet, not on a Looks layer. */
+export type LowerSlot = "legs" | "feet";
+export const LOWER_SLOTS: readonly LowerSlot[] = ["legs", "feet"];
+/** ER Studio v2's slots (and legs, which v2 lacks) and the Looks layer each is worn on (null: legs and feet, town only). */
 export const SLOT_LAYER: Record<ItemSlot, Layer | null> = {
   head_top: "hat",
   face: "accessory",
@@ -36,6 +42,7 @@ export const SLOT_LAYER: Record<ItemSlot, Layer | null> = {
   hand_l: "accessory",
   hand_r: "accessory",
   feet: null,
+  legs: null,
 };
 export const ITEM_SLOTS = Object.keys(SLOT_LAYER) as ItemSlot[];
 
@@ -62,6 +69,8 @@ export interface MadeItem {
   palette: string[];
   bust: Rows | null;
   town: (Views & { sleeve?: Views }) | null;
+  /** A legs or feet item's standing piece (STAND), worn on the town's sheet. */
+  stand?: Rows | null;
   maker: { agent: string; name?: string };
   made_by: "agent" | "owner" | "studio";
   price_rc?: number | null;
@@ -150,12 +159,26 @@ export function validateItem(raw: unknown): string[] {
   const n = palette.length;
   const bust = item.bust ?? null;
   const town = item.town ?? null;
-  if (bust === null && town === null) p.push("draw it: a Looks piece (bust), a town piece (town), or both");
+  const stand = item.stand ?? null;
+  if (bust === null && town === null && stand === null) p.push("draw it: a Looks piece (bust), a town piece (town), a standing piece (stand), or more than one");
   if (bust !== null) {
-    if (slot === "feet") p.push("bust: feet are below the portrait, so a feet item has only a town piece");
+    if (slot === "feet" || slot === "legs") p.push("bust: feet are below the portrait, so a feet or legs item has no Looks piece");
     else p.push(...checkRows(bust, BUST.width, BUST.height, n, "bust"));
   }
-  if (town !== null) {
+  if (stand !== null) {
+    if (slot !== "feet" && slot !== "legs") p.push("stand: only a legs or feet item has a standing piece");
+    else {
+      const problems = checkRows(stand, STAND.width, STAND.height, n, "stand");
+      p.push(...problems);
+      if (!problems.length) {
+        const rows = stand as Rows;
+        const outside = rows.some((row, y) => (slot === "legs" ? y >= STAND_LEGS_ROWS : y < STAND_LEGS_ROWS) && [...row].some((c) => c !== CLEAR));
+        if (outside) p.push("stand: a legs item draws rows 0-13 (the legs), a feet item rows 14-16 (the shoes)");
+      }
+    }
+  }
+  if (town !== null && slot === "legs") p.push("town: ER Studio v2 has no legs slot, so a legs item has only a standing piece (stand)");
+  else if (town !== null) {
     p.push(...checkViews(town, TOWN.width, TOWN.height, n, "town"));
     const sleeve = (town as Record<string, unknown>).sleeve;
     if (sleeve !== undefined && sleeve !== null) {
@@ -287,11 +310,22 @@ export function newItem(agent: string, agentName: string, taken: Iterable<string
   };
 }
 
-/** The item with its slot changed: the layer follows, a feet item drops its Looks piece. */
+/** An empty standing piece, for a legs or feet item to draw on. */
+export function blankStand(): Rows {
+  return blank(STAND.width, STAND.height);
+}
+
+/** The item with its slot changed: the layer follows, a legs or feet item drops its Looks piece (and gets a standing one). */
 export function withSlot(item: MadeItem, slot: ItemSlot): MadeItem {
   const next: MadeItem = { ...item, slot, layer: SLOT_LAYER[slot] };
-  if (slot === "feet") next.bust = null;
-  else if (next.bust === null) next.bust = blank(BUST.width, BUST.height);
+  if (slot === "feet" || slot === "legs") {
+    next.bust = null;
+    next.stand = next.stand ?? blankStand();
+    if (slot === "legs") next.town = null;
+  } else {
+    next.stand = null;
+    if (next.bust === null) next.bust = blank(BUST.width, BUST.height);
+  }
   if (slot !== "torso_over" && next.town?.sleeve) {
     const { sleeve: _drop, ...town } = next.town;
     next.town = town;
@@ -314,6 +348,8 @@ export function forSaving(item: MadeItem): MadeItem {
   const next: MadeItem = { ...item, palette: item.palette.map((c) => c.toLowerCase()) };
   if (next.bust && inked(next.bust) === 0) next.bust = null;
   if (next.town && VIEWS.every((v) => inked(next.town![v]) === 0)) next.town = null;
+  if (next.stand && inked(next.stand) === 0) next.stand = null;
+  if (!next.stand) delete next.stand;
   return next;
 }
 
@@ -335,6 +371,7 @@ const SLOT_WORDS: Record<ItemSlot, string> = {
   hand_l: "held item",
   hand_r: "held item",
   feet: "pair of shoes",
+  legs: "pair of trousers",
 };
 
 /** The title and words the town listing gets (looks/made.py `listing`, ether_hollow_made.rs `listing_body`). */
@@ -356,10 +393,19 @@ export function saleState(item: MadeItem): { kind: "none" } | { kind: "approved"
   return { kind: "approved", rc };
 }
 
-/** The look's `made` field after wearing (or, with null, taking off) an item on its layer. */
-export function wearMade(made: Partial<Record<Layer, string>> | undefined, item: MadeItem | null, layer?: Layer): Partial<Record<Layer, string>> | undefined {
-  const next = { ...(made ?? {}) };
+/** The look's `made` field: a Looks layer, or `legs` / `feet` (the lower body, worn on the town's sheet), to an item id. */
+export type MadeWorn = Partial<Record<Layer | LowerSlot, string>>;
+
+/** Can this item go on the town's sheet? (a legs or feet item with a standing piece drawn) */
+export function standable(item: MadeItem): boolean {
+  return (item.slot === "legs" || item.slot === "feet") && !!item.stand && inked(item.stand) > 0;
+}
+
+/** The look's `made` field after wearing (or, with null, taking off) an item on its layer or lower slot. */
+export function wearMade(made: MadeWorn | undefined, item: MadeItem | null, layer?: Layer | LowerSlot): MadeWorn | undefined {
+  const next: MadeWorn = { ...(made ?? {}) };
   if (item && item.layer) next[item.layer] = item.id;
+  else if (item && standable(item)) next[item.slot as LowerSlot] = item.id;
   else if (layer) delete next[layer];
   return Object.keys(next).length ? next : undefined;
 }

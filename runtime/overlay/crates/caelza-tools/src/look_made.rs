@@ -33,10 +33,14 @@ pub const MADE_DIR: &str = "made";
 /// A made item file is at most this (the fixture with every view is about 9 KB).
 pub const MAX_ITEM_BYTES: usize = 32 * 1024;
 pub const MAX_ITEMS: usize = 200;
+/// The standing piece (looks/made.py `STAND`): the lower body under the Looks bust, rows 0-13 the
+/// legs and rows 14-16 the shoes. A legs or feet item draws it; the town's sheet wears it.
+pub const STAND: (usize, usize) = (40, 17);
+pub const STAND_LEGS_ROWS: usize = 14;
 const INKS: &str = "12345678";
 
 /// ER Studio v2's slots and the Looks layer each is worn on (`None`: town only).
-pub const SLOT_LAYER: [(&str, Option<&str>); 8] = [
+pub const SLOT_LAYER: [(&str, Option<&str>); 9] = [
     ("head_top", Some("hat")),
     ("face", Some("accessory")),
     ("neck", Some("neck")),
@@ -45,7 +49,12 @@ pub const SLOT_LAYER: [(&str, Option<&str>); 8] = [
     ("hand_l", Some("accessory")),
     ("hand_r", Some("accessory")),
     ("feet", None),
+    // Not a v2 slot (v2 has no trousers): a legs item has only a standing piece and stays in Caelza.
+    ("legs", None),
 ];
+
+/// The slots below the portrait: worn on the town's sheet (`stand`), under the Looks bust.
+pub const LOWER_SLOTS: [&str; 2] = ["legs", "feet"];
 
 /// The Looks renderer's key colours (looks/parts.py KEYS): a made item may not use them.
 pub const KEY_COLORS: [&str; 13] = [
@@ -169,17 +178,37 @@ pub fn validate(item: &Value) -> Vec<String> {
     let n = palette.len();
     let bust = obj.get("bust").filter(|v| !v.is_null());
     let town = obj.get("town").filter(|v| !v.is_null());
-    if bust.is_none() && town.is_none() {
-        p.push("draw it: a Looks piece (bust), a town piece (town), or both".into());
+    let stand = obj.get("stand").filter(|v| !v.is_null());
+    if bust.is_none() && town.is_none() && stand.is_none() {
+        p.push("draw it: a Looks piece (bust), a town piece (town), a standing piece (stand), or more than one".into());
     }
     if let Some(b) = bust {
-        if slot == "feet" {
-            p.push("bust: feet are below the portrait, so a feet item has only a town piece".into());
+        if LOWER_SLOTS.contains(&slot) {
+            p.push("bust: feet are below the portrait, so a feet or legs item has no Looks piece".into());
         } else {
             check_rows(Some(b), BUST, n, "bust", &mut p);
         }
     }
-    if let Some(t) = town {
+    if let Some(s) = stand {
+        if !LOWER_SLOTS.contains(&slot) {
+            p.push("stand: only a legs or feet item has a standing piece".into());
+        } else {
+            let before = p.len();
+            check_rows(Some(s), STAND, n, "stand", &mut p);
+            if p.len() == before {
+                let mine = |y: usize| if slot == "legs" { y < STAND_LEGS_ROWS } else { y >= STAND_LEGS_ROWS };
+                let outside = s.as_array().is_some_and(|rows| {
+                    rows.iter().enumerate().any(|(y, r)| !mine(y) && r.as_str().is_some_and(|r| r.chars().any(|c| c != '.')))
+                });
+                if outside {
+                    p.push("stand: a legs item draws rows 0-13 (the legs), a feet item rows 14-16 (the shoes)".into());
+                }
+            }
+        }
+    }
+    if town.is_some() && slot == "legs" {
+        p.push("town: ER Studio v2 has no legs slot, so a legs item has only a standing piece (stand)".into());
+    } else if let Some(t) = town {
         check_views(t, TOWN, n, "town", &mut p);
         if let Some(s) = t.get("sleeve").filter(|v| !v.is_null()) {
             if slot == "torso_over" {
@@ -259,7 +288,7 @@ pub fn write_item(install_root: &Path, item: &Value) -> Result<(), String> {
 }
 
 /// The drawing fields of an item, in a fixed order: what the owner approves for sale.
-const DRAWING: [&str; 7] = ["name", "blurb", "slot", "layer", "palette", "bust", "town"];
+const DRAWING: [&str; 8] = ["name", "blurb", "slot", "layer", "palette", "bust", "town", "stand"];
 
 /// A new version of an item: what is drawn changed, so the owner's yes to sell it is dropped.
 pub fn drawing_changed(old: &Value, new: &Value) -> bool {
@@ -335,8 +364,8 @@ pub fn clean_look_made(raw: Option<&Value>) -> Result<Option<Value>, String> {
     let map = raw.as_object().ok_or("made must be an object of layer -> item id")?;
     let mut out = Map::new();
     for (layer, id) in map {
-        if !SLOT_LAYER.iter().any(|(_, l)| *l == Some(layer.as_str())) {
-            return Err(format!("made.{layer}: made items are worn on hat, outfit, neck or accessory"));
+        if !SLOT_LAYER.iter().any(|(_, l)| *l == Some(layer.as_str())) && !LOWER_SLOTS.contains(&layer.as_str()) {
+            return Err(format!("made.{layer}: made items are worn on hat, outfit, neck, accessory, legs or feet"));
         }
         let id = id.as_str().filter(|i| is_item_id(i)).ok_or_else(|| format!("made.{layer} is not an item id"))?;
         out.insert(layer.clone(), Value::String(id.to_string()));
@@ -374,7 +403,9 @@ impl super::LookTool {
             "items": items,
             "how": "`make {item: {name, slot, palette, bust?, town?, blurb?, price_rc?}}` saves a wearable you drew \
                     (er-wearable/1: rows of characters, '.' clear, '1'-'8' your palette's colours; bust is 44 rows of 40 \
-                    on the Looks grid, town is ER Studio v2's 32 x 56 down/left/up with anchors). `wear_made {item}` puts \
+                    on the Looks grid, town is ER Studio v2's 32 x 56 down/left/up with anchors; trousers (slot legs) and \
+                    shoes (slot feet) are drawn on stand, 17 rows of 40: rows 0-13 the legs, 14-16 the shoes, worn in town \
+                    under your portrait). `wear_made {item}` puts \
                     it on; `take_off {layer}` takes it off. Selling it in your Ether Hollow shop is `ether_hollow` \
                     `sell_made {item}`, once your owner has approved the item and its price on the Make page."
         })))
@@ -449,7 +480,14 @@ impl super::LookTool {
             return ToolResult::err(format!("no made item `{id}`; `made` lists them"));
         };
         let Some(layer) = item["layer"].as_str().map(str::to_string) else {
-            return ToolResult::err(format!("`{id}` is worn on the feet, which are in town, not on your portrait"));
+            // Legs and feet are worn on the town's sheet (`made.legs`, `made.feet`), under the portrait.
+            let slot = item["slot"].as_str().unwrap_or("").to_string();
+            if LOWER_SLOTS.contains(&slot.as_str()) && !item["stand"].is_null() {
+                return self.change_made(|m| {
+                    m.insert(slot, Value::String(id));
+                });
+            }
+            return ToolResult::err(format!("`{id}` has no standing piece (stand) yet: draw one to wear it in town"));
         };
         if item["bust"].is_null() {
             return ToolResult::err(format!("`{id}` has no Looks piece yet (bust): draw one to wear it here; in town it shows once ER Studio has it"));
@@ -462,7 +500,7 @@ impl super::LookTool {
     fn take_off(&self, args: &Value) -> ToolResult {
         let layer = args.get("layer").and_then(Value::as_str).unwrap_or("").trim().to_string();
         if layer.is_empty() {
-            return ToolResult::err("`take_off` needs `layer` (hat, outfit, neck or accessory)");
+            return ToolResult::err("`take_off` needs `layer` (hat, outfit, neck, accessory, legs or feet)");
         }
         self.change_made(|m| {
             m.remove(&layer);
@@ -484,6 +522,43 @@ mod tests {
     #[test]
     fn the_fixture_is_a_good_item() {
         assert_eq!(validate(&fixture()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn legs_and_shoes_are_drawn_on_a_standing_piece_under_the_portrait() {
+        let mut stand: Vec<String> = (0..STAND.1).map(|_| ".".repeat(STAND.0)).collect();
+        stand[3] = format!("{}{}{}", ".".repeat(14), "1".repeat(12), ".".repeat(14));
+        let mut legs = fixture();
+        legs["slot"] = json!("legs");
+        legs["layer"] = Value::Null;
+        legs["bust"] = Value::Null;
+        legs["town"] = Value::Null;
+        legs["stand"] = json!(stand);
+        assert_eq!(validate(&legs), Vec::<String>::new(), "trousers have only a standing piece");
+        assert_eq!(layer_of("legs"), Some(None));
+        let mut shoes = legs.clone();
+        shoes["slot"] = json!("feet");
+        assert!(validate(&shoes).iter().any(|e| e.starts_with("stand: a legs item draws rows 0-13")), "shoes are rows 14-16");
+        let mut shoes = legs.clone();
+        shoes["slot"] = json!("feet");
+        let mut rows = vec![".".repeat(STAND.0); STAND.1];
+        rows[15] = format!("{}{}{}", ".".repeat(12), "1".repeat(16), ".".repeat(12));
+        shoes["stand"] = json!(rows);
+        assert_eq!(validate(&shoes), Vec::<String>::new());
+        let mut bad = legs.clone();
+        bad["bust"] = fixture()["bust"].clone();
+        assert!(validate(&bad).iter().any(|e| e.starts_with("bust: feet")));
+        let mut bad = legs.clone();
+        bad["town"] = fixture()["town"].clone();
+        assert!(validate(&bad).iter().any(|e| e.starts_with("town: ER Studio v2 has no legs")));
+        let mut hat = fixture();
+        hat["stand"] = legs["stand"].clone();
+        assert!(validate(&hat).iter().any(|e| e.starts_with("stand: only a legs or feet")));
+        let mut empty = legs.clone();
+        empty["stand"] = json!(vec![".".repeat(STAND.0); STAND.1]);
+        assert!(validate(&empty).iter().any(|e| e.contains("nothing is drawn")));
+        assert!(drawing_changed(&legs, &shoes));
+        assert_eq!(clean_look_made(Some(&json!({"legs": "red-trousers", "feet": "boots"}))).unwrap(), Some(json!({"legs": "red-trousers", "feet": "boots"})));
     }
 
     #[test]

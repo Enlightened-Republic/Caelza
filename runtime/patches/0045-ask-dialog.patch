@@ -1,0 +1,82 @@
+The dashboard asks in its own dialog, never the browser's.
+
+window.confirm / window.prompt / window.alert do nothing in the Android
+app's WebView unless the shell wires a WebChromeClient, so "Are you sure?"
+returned false there and every guarded button looked dead. The app's root
+mounts AskHost (overlay components/AskHost.tsx, the queue in lib/ask.ts and
+lib/ask.logic.ts), and the two upstream confirms, the top bar's Log out and
+the Personality editor's Replace with template, await askConfirm instead.
+tests/test_ask_dialog.py keeps the native dialogs out of the staged web.
+
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -19,6 +19,7 @@
+ import { setLocale, type Locale } from "./lib/i18n";
+ import { Router } from "./router/router";
+ import { Lockup } from "./components/brand/CaelzaLockup";
++import { AskHost } from "./components/AskHost";
+ 
+ // Locale context
+ interface LocaleContextType {
+@@ -460,6 +461,8 @@
+     <AuthProvider>
+       <ThemeProvider>
+         <AppContent />
++        {/* The dashboard's own confirm / prompt dialog (lib/ask.ts); the phone's WebView shows no native ones. */}
++        <AskHost />
+       </ThemeProvider>
+     </AuthProvider>
+   );
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -6,6 +6,7 @@
+ import { useAuth } from '@/hooks/useAuth';
+ import { SettingsModal } from '@/components/SettingsModal';
+ import { Button } from '@/components/ui';
++import { askConfirm } from '@/lib/ask';
+ import { Mark, Wordmark } from '@/components/brand/CaelzaLockup';
+ import { CaelButton } from '@/guide/CaelButton';
+ import { ReportProblemButton } from '@/components/ReportProblem';
+@@ -89,8 +90,8 @@
+   const chatAlias = chatAgentFor(location.pathname, useActiveChatAgent());
+   const chatName = useAgentName(chatAlias ?? '');
+ 
+-  const handleLogout = () => {
+-    if (window.confirm(t('auth.logout_confirm'))) {
++  const handleLogout = async () => {
++    if (await askConfirm({ title: t('auth.logout_confirm'), confirmLabel: t('auth.logout') })) {
+       logout();
+     }
+   };
+--- a/web/src/components/sections/PersonalityEditor.tsx
++++ b/web/src/components/sections/PersonalityEditor.tsx
+@@ -13,6 +13,7 @@
+ import rehypeHighlight from 'rehype-highlight';
+ import remarkGfm from 'remark-gfm';
+ import { t } from '@/lib/i18n';
++import { askConfirm } from '@/lib/ask';
+ import {
+   ApiError,
+   PersonalityConflictError,
+@@ -453,15 +454,17 @@
+             <div className="flex items-center gap-2">
+               <button
+                 type="button"
+-                onClick={() => {
++                onClick={async () => {
+                   // Replacing real content needs explicit confirmation;
+                   // empty buffers can take the template silently.
+                   const hasContent = (activeBuf?.draft ?? '').trim().length > 0;
+                   if (
+                     !hasContent ||
+-                    window.confirm(
+-                      `${t('personality.replace_confirm_prefix')}${active}${t('personality.replace_confirm_suffix')}`,
+-                    )
++                    (await askConfirm({
++                      title: `${t('personality.replace_confirm_prefix')}${active}${t('personality.replace_confirm_suffix')}`,
++                      confirmLabel: t('personality.replace_with_template'),
++                      danger: true,
++                    }))
+                   ) {
+                     void insertTemplateIntoActive();
+                   }

@@ -2,7 +2,11 @@
 
 One item is plain data, never code: a name, the slot it is worn in, up to
 eight colours, and its pixels as rows of characters (`.` is clear, `1` to `8`
-is a colour of the palette, in order). It can carry two drawings:
+is a colour of the palette, in order). It can carry three drawings:
+
+- `stand`: a legs item's trousers (rows 0-13) or a feet item's shoes (rows 14-16) on the
+  Looks grid's width (40 x 17), the lower body under the portrait that the town's sheet
+  stands the bust on (`STAND`). A legs item has only this one; ER Studio v2 has no legs slot.
 
 - `bust`: the piece on the Looks grid (40 x 44, the portrait in the chat, the
   tabs and Home), worn in place of one layer's piece (`SLOT_LAYER`).
@@ -29,6 +33,12 @@ FORMAT = "er-wearable/1"
 #: The Looks grid (looks/parts.py W, H) and ER Studio v2's frame (game_lib W, H).
 BUST = (40, 44)
 TOWN = (32, 56)
+#: The standing piece: the lower body under the Looks bust as the town's sheet draws it, on the
+#: Looks grid's width. Rows 0-13 are the legs (trousers, a skirt, shorts), rows 14-16 the shoes. A
+#: `legs` item draws the first, a `feet` item the second; the town's sheet (one look everywhere)
+#: wears them in place of the plain trousers and shoes it stands the bust on.
+STAND = (40, 17)
+STAND_LEGS_ROWS = 14
 #: A torso_over item's sleeve (v2 "sleeve": a 3 x 8 piece drawn over each arm above its hand).
 SLEEVE = (3, 8)
 VIEWS = ("down", "left", "up")
@@ -47,6 +57,8 @@ SLOT_LAYER: dict[str, str | None] = {
     "hand_l": "accessory",
     "hand_r": "accessory",
     "feet": None,
+    #: Not a v2 slot (v2 has no trousers): a legs item has only a standing piece and stays in Caelza.
+    "legs": None,
 }
 SLOTS = tuple(SLOT_LAYER)
 
@@ -168,14 +180,27 @@ def validate(item: Any) -> list[str]:
             p.append(f"palette: {', '.join(keys)} are the Looks renderer's key colours; nudge them by one")
     n = len(palette)
     bust, town = item.get("bust"), item.get("town")
-    if bust is None and town is None:
-        p.append("draw it: a Looks piece (bust), a town piece (town), or both")
+    stand = item.get("stand")
+    if bust is None and town is None and stand is None:
+        p.append("draw it: a Looks piece (bust), a town piece (town), a standing piece (stand), or more than one")
     if bust is not None:
-        if slot == "feet":
-            p.append("bust: feet are below the portrait, so a feet item has only a town piece")
+        if slot in ("feet", "legs"):
+            p.append("bust: feet are below the portrait, so a feet or legs item has no Looks piece")
         else:
             p += _check_rows(bust, BUST, n, "bust")
-    if town is not None:
+    if stand is not None:
+        if slot not in ("feet", "legs"):
+            p.append("stand: only a legs or feet item has a standing piece")
+        else:
+            problems = _check_rows(stand, STAND, n, "stand")
+            p += problems
+            if not problems:
+                own = range(0, STAND_LEGS_ROWS) if slot == "legs" else range(STAND_LEGS_ROWS, STAND[1])
+                if any(c != CLEAR for y, row in enumerate(stand) if y not in own for c in row):
+                    p.append("stand: a legs item draws rows 0-13 (the legs), a feet item rows 14-16 (the shoes)")
+    if town is not None and slot == "legs":
+        p.append("town: ER Studio v2 has no legs slot, so a legs item has only a standing piece (stand)")
+    elif town is not None:
         p += _check_views(town, TOWN, n, "town")
         sleeve = town.get("sleeve") if isinstance(town, dict) else None
         if sleeve is not None:
@@ -340,6 +365,8 @@ def from_studio(manifest: dict, art: dict, *, catalog_item: dict | None = None) 
 
 def to_studio(item: dict) -> tuple[dict, dict]:
     """The item's town piece as an ER Studio v2 accessory: (manifest.json, {view: RGBA image})."""
+    if item.get("slot") == "legs":
+        raise ValueError("ER Studio v2 has no legs slot: a legs item stays in Caelza")
     if not item.get("town"):
         raise ValueError("this item has no town piece to send to ER Studio")
     palette = palette_rgb(item)
@@ -380,6 +407,7 @@ def listing(item: dict, rc: int) -> dict:
     slot_words = {
         "head_top": "hat", "face": "face piece", "neck": "neck piece", "torso_over": "top",
         "back": "back piece", "hand_l": "held item", "hand_r": "held item", "feet": "pair of shoes",
+        "legs": "pair of trousers",
     }
     what = slot_words.get(item["slot"], "wearable")
     blurb = item.get("blurb", "").strip()
@@ -450,6 +478,8 @@ def digest(item: dict) -> str:
             lines.append(f"{ax},{ay}:" + "/".join(town[view]))
         else:
             lines.append("-")
+    if item.get("stand"):  # only when there is one, so every digest from before stays the same
+        lines.append("stand:" + "/".join(item["stand"]))
     return "%08x" % fnv1a("\n".join(lines))
 
 
@@ -468,6 +498,7 @@ def wear(item: dict) -> dict:
         "maker": item["maker"]["agent"],
         "looks": item.get("bust") is not None,
         "town": item.get("town") is not None,
+        **({"stand": True} if item.get("stand") else {}),
         "v": digest(item),
     }
 

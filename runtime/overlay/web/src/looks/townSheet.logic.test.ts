@@ -93,6 +93,34 @@ test("in town the bust stands: the rest of the figure under it, the bust untouch
   assert.deepEqual(standUp(src, 40, 44, { skin: "#f0c8a0", outfit: "#3050a0" }).data, s.data, "the same bust, the same body: the three frames match");
 });
 
+test("a made legs item and a made feet item are drawn over bare legs and feet", () => {
+  const src = bust();
+  const colors = { skin: "#f0c8a0", outfit: "#3050a0" };
+  const plain = standUp(src, 40, 44, colors);
+  const piece = (rows: Record<number, [number, number, number]>) => {
+    const d = new Uint8ClampedArray(40 * 17 * 4);
+    for (const [r, c] of Object.entries(rows)) {
+      for (let x = 12; x < 28; x++) {
+        const i = (Number(r) * 40 + x) * 4;
+        d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+      }
+    }
+    return d;
+  };
+  const legs = piece({ 3: [200, 40, 40] });
+  const feet = piece({ 15: [40, 200, 40] });
+  const worn = standUp(src, 40, 44, colors, { legs, feet });
+  assert.equal(worn.height, plain.height, "the figure is as tall as before");
+  assert.deepEqual(Array.from(worn.data.subarray(0, 40 * 52 * 4)), Array.from(plain.data.subarray(0, 40 * 52 * 4)), "the bust and the torso are untouched");
+  assert.deepEqual(px(worn.data, 40, 19, 44 + 8 + 3), [200, 40, 40, 255], "the trousers' pixel is where the legs are");
+  assert.deepEqual(px(worn.data, 40, 19, 44 + 8 + 15), [40, 200, 40, 255], "the shoe's pixel is where the shoes are");
+  const bare = px(worn.data, 40, 15, 44 + 8 + 5);
+  assert.ok(bare[0]! > 200 && bare[1]! > 150, "skin, not the plain trousers");
+  assert.notDeepEqual(px(plain.data, 40, 15, 44 + 8 + 5), bare, "the plain trousers gave way");
+  const onlyShoes = standUp(src, 40, 44, colors, { feet });
+  assert.deepEqual(px(onlyShoes.data, 40, 15, 44 + 8 + 5), px(plain.data, 40, 15, 44 + 8 + 5), "shoes alone leave the plain trousers");
+});
+
 test("a bust with nothing to stand on comes back as it is", () => {
   const empty = new Uint8ClampedArray(40 * 44 * 4);
   const s = standUp(empty, 40, 44);

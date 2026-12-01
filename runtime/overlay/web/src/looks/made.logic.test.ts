@@ -8,8 +8,10 @@ import {
   INKS,
   KEY_COLORS,
   SLOT_LAYER,
+  STAND,
   TOWN,
   blank,
+  blankStand,
   dropColor,
   fill,
   forSaving,
@@ -23,6 +25,7 @@ import {
   saleState,
   shift,
   slug,
+  standable,
   validateItem,
   wearMade,
   wearable,
@@ -68,6 +71,45 @@ test("every slot is worn on a Looks layer except the feet", () => {
   assert.equal(shoes.layer, null);
   assert.equal(wearable(shoes), false);
   assert.equal(wearable(fixture()), true);
+});
+
+/** Trousers: a band across the legs' rows, in ink 1. */
+function trousers(): MadeItem {
+  const stand = blankStand();
+  stand[3] = ".".repeat(14) + "1".repeat(12) + ".".repeat(14);
+  return { ...fixture(), id: "red-trousers", name: "Red Trousers", slot: "legs", layer: null, bust: null, town: null, stand };
+}
+
+test("trousers and shoes are drawn on a standing piece, 40 x 17, legs above shoes", () => {
+  assert.equal(SLOT_LAYER.legs, null);
+  assert.deepEqual(validateItem(trousers()), []);
+  const shoes = { ...trousers(), slot: "feet" as const, stand: blankStand() };
+  shoes.stand![15] = ".".repeat(12) + "1".repeat(16) + ".".repeat(12);
+  assert.deepEqual(validateItem(shoes), []);
+  assert.ok(validateItem({ ...shoes, stand: trousers().stand }).some((e) => e.startsWith("stand: a legs item draws rows 0-13")), "shoes keep to rows 14-16");
+  assert.ok(validateItem({ ...trousers(), stand: shoes.stand }).some((e) => e.startsWith("stand: a legs item draws rows 0-13")), "trousers keep to rows 0-13");
+  assert.ok(validateItem({ ...trousers(), stand: blankStand() }).some((e) => e.includes("nothing is drawn")));
+  assert.ok(validateItem({ ...trousers(), bust: fixture().bust }).some((e) => e.startsWith("bust: feet")));
+  assert.ok(validateItem({ ...trousers(), town: fixture().town }).some((e) => e.startsWith("town: ER Studio v2 has no legs")));
+  assert.ok(validateItem({ ...fixture(), stand: trousers().stand }).some((e) => e.startsWith("stand: only a legs or feet")));
+  assert.equal(STAND.height, 17);
+});
+
+test("a legs or feet item is worn on the town's sheet, not on a Looks layer", () => {
+  const legs = trousers();
+  assert.equal(wearable(legs), false);
+  assert.equal(standable(legs), true);
+  assert.deepEqual(wearMade(undefined, legs), { legs: "red-trousers" });
+  assert.deepEqual(wearMade({ hat: "neon-visor", legs: "red-trousers" }, null, "legs"), { hat: "neon-visor" });
+  const swapped = withSlot(legs, "head_top");
+  assert.equal(swapped.stand, null, "a hat has no standing piece");
+  assert.ok(swapped.bust !== null);
+  const back = withSlot(fixture(), "legs");
+  assert.equal(back.bust, null);
+  assert.equal(back.town, null);
+  assert.ok(back.stand && inked(back.stand) === 0, "a fresh legs item gets an empty standing piece");
+  assert.equal("stand" in forSaving(back), false, "nothing drawn is not saved");
+  assert.deepEqual(cleanMade({ legs: "red-trousers", feet: "boots", body: "x" }), { legs: "red-trousers", feet: "boots" });
 });
 
 test("painting, filling, mirroring and shifting stay on the grid", () => {

@@ -116,12 +116,46 @@ def test_the_rows_and_anchors_are_checked():
     assert made.validate({**shoes, "bust": None}) == []
 
 
+def _stand(row: int, ink: str = "1") -> list[str]:
+    rows = [made.CLEAR * made.STAND[0] for _ in range(made.STAND[1])]
+    rows[row] = made.CLEAR * 14 + ink * 12 + made.CLEAR * 14
+    return rows
+
+
+def test_trousers_and_shoes_are_drawn_on_a_standing_piece():
+    legs = {**fixture(), "id": "red-trousers", "name": "Red Trousers", "slot": "legs", "layer": None,
+            "bust": None, "town": None, "stand": _stand(3)}
+    assert made.validate(legs) == []
+    assert made.SLOT_LAYER["legs"] is None and made.STAND == (40, 17) and made.STAND_LEGS_ROWS == 14
+    shoes = {**legs, "slot": "feet", "stand": _stand(15)}
+    assert made.validate(shoes) == []
+    assert any(p.startswith("stand: a legs item draws rows 0-13") for p in made.validate({**shoes, "stand": _stand(3)}))
+    assert any(p.startswith("stand: a legs item draws rows 0-13") for p in made.validate({**legs, "stand": _stand(15)}))
+    assert any("nothing is drawn" in p for p in made.validate({**legs, "stand": [made.CLEAR * 40] * 17}))
+    assert any(p.startswith("bust: feet") for p in made.validate({**legs, "bust": fixture()["bust"]}))
+    assert any(p.startswith("town: ER Studio v2 has no legs") for p in made.validate({**legs, "town": fixture()["town"]}))
+    assert any(p.startswith("stand: only a legs or feet") for p in made.validate({**fixture(), "stand": _stand(3)}))
+    assert any(p.startswith("stand") for p in made.validate({**legs, "stand": ["x" * 40] * 17}))
+    with pytest.raises(ValueError, match="no legs slot"):
+        made.to_studio(legs)
+    assert "A wearable pair of trousers made by" in made.listing(legs, 120)["description"]
+
+
+def test_a_stand_piece_changes_the_digest_and_old_digests_stay():
+    legs = {**fixture(), "slot": "legs", "layer": None, "bust": None, "town": None, "stand": _stand(3)}
+    assert made.digest(fixture()) == "d5b57065", "an item with no standing piece keeps the digest it had"
+    assert made.digest(legs) != made.digest({**legs, "stand": _stand(4)})
+    assert made.wear(legs)["stand"] is True and "stand" not in made.wear(fixture())
+
+
 def test_the_three_copies_of_the_rules_share_the_problem_words():
     # Every problem prefix the reference can say, the Runtime and the dashboard say too.
     for words in (
         "format must be", "lowercase letters, digits and '-', up to 48", "one line, 1-", "slot: one of",
-        "key colours; nudge them by one", "draw it: a Looks piece (bust), a town piece (town), or both",
-        "feet are below the portrait", "only a torso_over item has sleeves", "nothing is drawn",
+        "key colours; nudge them by one", "draw it: a Looks piece (bust), a town piece (town), a standing piece (stand), or more than one",
+        "feet are below the portrait", "only a legs or feet item has a standing piece",
+        "a legs item draws rows 0-13 (the legs), a feet item rows 14-16 (the shoes)",
+        "ER Studio v2 has no legs slot, so a legs item has only a standing piece (stand)", "only a torso_over item has sleeves", "nothing is drawn",
         "the drawing's pixel on the slot's anchor", "a whole price 1-", "maker: {agent, name}",
     ):
         assert words in RUST, f"look_made.rs lacks {words!r}"
@@ -261,7 +295,7 @@ def test_the_look_tool_makes_and_wears_behind_let_it_be_itself():
 
 def test_a_look_keeps_its_made_items_everywhere_it_is_read():
     assert "clean_look_made" in API_LOOKS and "MADE_DIR" in API_LOOKS
-    assert "made?: Partial<Record<Layer, string>>" in LOOKS_LOGIC and "cleanMade" in LOOKS_LOGIC
+    assert "made?: Partial<Record<Layer | \"legs\" | \"feet\", string>>" in LOOKS_LOGIC and "cleanMade" in LOOKS_LOGIC
     assert "madeImage(made)" in LOOK_TSX and "MADE_EVENT" in LOOK_TSX
 
 
@@ -296,7 +330,7 @@ def test_every_make_string_the_page_uses_is_added():
     strings = dict(re.findall(r"^\+    '((?:make|nav)\.[a-z_]+)': (.*),$", PATCH, flags=re.M))
     used = set(re.findall(r"t\(\"(make\.[a-z_]+)\"\)", PAGE))
     used |= {f"make.slot_{s}" for s in made.SLOTS}
-    used |= {f"make.surface_{s}" for s in ("bust", *made.VIEWS)}
+    used |= {f"make.surface_{s}" for s in ("bust", "stand", *made.VIEWS)}
     used |= {f"make.tool_{s}" for s in ("pen", "eraser", "fill")}
     missing = sorted(k for k in used if k not in strings)
     assert not missing, missing

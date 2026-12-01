@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -35,6 +36,7 @@ import tech.enlightenedrepublic.caelza.shizuku.ShizukuStatus
 import tech.enlightenedrepublic.caelza.update.AppUpdate
 import tech.enlightenedrepublic.caelza.update.AppUpdater
 import tech.enlightenedrepublic.caelza.voice.VoiceBridge
+import tech.enlightenedrepublic.caelza.web.DashboardChrome
 import java.io.File
 
 /**
@@ -49,6 +51,11 @@ class MainActivity : AppCompatActivity() {
     private var installing = false
     /** The dashboard's way to the phone's text-to-speech voices (`window.caelzaVoice`). */
     private var voiceBridge: VoiceBridge? = null
+    /** The dashboard's JS dialogs and file inputs (DashboardChrome); its picker answers come back through [pickFiles]. */
+    private var chrome: DashboardChrome? = null
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        chrome?.deliverFiles(r.resultCode, r.data)
+    }
 
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, _ -> renderShizuku() }
     private val binderListener = Shizuku.OnBinderReceivedListener { renderShizuku() }
@@ -65,6 +72,10 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = TokenHandoff()
+            // Without a chrome client confirm() answers false, alert() / prompt() do nothing and
+            // <input type="file"> never opens; the dashboard asks in its own dialog, this is the net.
+            webChromeClient = DashboardChrome(this@MainActivity) { intent -> pickFiles.launch(intent); true }
+                .also { chrome = it }
             WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             // The WebView has no speechSynthesis; the dashboard speaks through the phone's engine instead.
             voiceBridge = VoiceBridge(this@MainActivity, this).also { addJavascriptInterface(it, VoiceBridge.JS_NAME) }
