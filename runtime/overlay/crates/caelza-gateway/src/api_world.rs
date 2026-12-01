@@ -2514,10 +2514,22 @@ async fn town_for_owner(town: &Resident, body: Value) -> Result<Value, Response>
     match call_town(&town.url, Some(&key), Some(&body)).await {
         Ok((200, v)) => Ok(scrub(v)),
         Ok((status, v)) => {
-            let code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+            let code = owner_status(status);
             Err((code, Json(json!({"error": format!("the town answered {status}: {}", town_said(&v)), "town": scrub(v)}))).into_response())
         }
         Err(e) => Err(error_response(StatusCode::BAD_GATEWAY, e)),
+    }
+}
+
+/// The status the dashboard gets for a town answer that was not 200: the
+/// town's own, except 401. The dashboard reads a 401 from the gateway as
+/// "this browser is no longer paired" and signs the owner out; a town that
+/// refuses the resident's key is the town's refusal, not the gateway's, so
+/// it goes out as 502 with the town's words.
+pub fn owner_status(town_status: u16) -> StatusCode {
+    match StatusCode::from_u16(town_status) {
+        Ok(StatusCode::UNAUTHORIZED) | Err(_) => StatusCode::BAD_GATEWAY,
+        Ok(code) => code,
     }
 }
 
@@ -2653,7 +2665,7 @@ pub async fn handle_world_redeem(State(state): State<AppState>, headers: HeaderM
             Json(out).into_response()
         }
         Ok((status, v)) => {
-            let code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+            let code = owner_status(status);
             (code, Json(json!({"error": format!("the town answered {status}: {}", town_said(&v)), "town": scrub(v)}))).into_response()
         }
         Err(e) => error_response(StatusCode::BAD_GATEWAY, e),
@@ -3023,6 +3035,14 @@ mod tests {
         with_presence("t-moss", |p| {
             p.in_town = false;
         });
+    }
+
+    #[test]
+    fn a_town_401_never_reaches_the_dashboard_as_the_gateways_own() {
+        assert_eq!(owner_status(401), StatusCode::BAD_GATEWAY, "a 401 from the gateway signs the owner out");
+        assert_eq!(owner_status(409), StatusCode::CONFLICT);
+        assert_eq!(owner_status(403), StatusCode::FORBIDDEN);
+        assert_eq!(owner_status(42), StatusCode::BAD_GATEWAY);
     }
 
     #[test]

@@ -459,7 +459,7 @@ pub async fn handle_world_rsvp(State(state): State<AppState>, headers: HeaderMap
             Json(scrub(v)).into_response()
         }
         Ok((status, v)) => {
-            let code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+            let code = owner_status(status);
             (code, Json(json!({"error": format!("the town answered {status}: {}", town_said(&v))}))).into_response()
         }
         Err(e) => error_response(StatusCode::BAD_GATEWAY, e),

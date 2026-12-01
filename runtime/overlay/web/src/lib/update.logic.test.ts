@@ -5,6 +5,7 @@ import {
   STAGES,
   STRING_KEYS,
   isBack,
+  isOldVersion,
   offerButton,
   percent,
   phaseAfterPoll,
@@ -98,4 +99,13 @@ test('every string the button uses is in the English table', () => {
   for (const key of [...STRING_KEYS, ...STAGES.map(stageKey)]) {
     assert.ok(en.includes(`'${key}':`), key);
   }
+});
+
+test('the old version answering again is the installer having failed, not the update', () => {
+  assert.equal(isOldVersion('0.8.2', '0.8.2', '0.8.3'), true);
+  assert.equal(isOldVersion('v0.8.2', '0.8.2', 'v0.8.3'), true);
+  assert.equal(isOldVersion('0.8.3', '0.8.2', '0.8.3'), false);
+  assert.equal(isOldVersion('0.8.3', '0.8.2', null), false);
+  assert.equal(isOldVersion('', '0.8.2', '0.8.3'), false);
+  assert.equal(isOldVersion('0.8.2', '', '0.8.3'), false);
 });

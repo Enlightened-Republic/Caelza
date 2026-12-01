@@ -7,8 +7,11 @@ import {
   POLL_MS,
   RELOAD_AFTER_MS,
   RESTART_POLL_MS,
+  OLD_BACK_POLLS,
+  OLD_VERSION_BACK,
   RESTART_TIMEOUT_MS,
   isBack,
+  isOldVersion,
   offerButton,
   phaseAfterPoll,
   plainError,
@@ -107,6 +110,9 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
     if (phase !== 'restarting') return;
     let alive = true;
     const deadline = Date.now() + RESTART_TIMEOUT_MS;
+    // Caelza was seen closed, and how many answers in a row the old version has given since.
+    let closed = false;
+    let old = 0;
     const tick = async () => {
       try {
         const s = await getStatus();
@@ -117,8 +123,18 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
           window.setTimeout(() => window.location.reload(), RELOAD_AFTER_MS);
           return;
         }
+        // The installer failed and the helper started the old Caelza again: say so now, not after the long wait.
+        old = closed && isOldVersion(s.version, baseline.current, target.current) ? old + 1 : 0;
+        if (old >= OLD_BACK_POLLS) {
+          alive = false;
+          setError(plainError(OLD_VERSION_BACK));
+          setPhase('failed');
+          return;
+        }
       } catch {
         /* Caelza is down while the installer runs: keep waiting */
+        closed = true;
+        old = 0;
       }
       if (alive && Date.now() > deadline) {
         alive = false;
