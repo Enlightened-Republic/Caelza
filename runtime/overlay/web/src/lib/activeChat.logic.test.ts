@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { chatAgentFor, chatDocumentTitle, emptyChatLine, withAgentName } from "./activeChat.logic.ts";
+import "./waiting.logic.test.ts";
 
 test("a chat route is about the tab in front, falling back to the alias in the address", () => {
   assert.equal(chatAgentFor("/agent/nova", null), "nova");

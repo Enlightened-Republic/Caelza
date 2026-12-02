@@ -15,22 +15,16 @@ import {
   stagedLocalProvider,
 } from "./doors.logic.ts";
 
-test("the ladder on a phone: the 7B from 6 GB, the 1.5B below, Cael always the 1.5B", () => {
-  const small = localPick("llamacpp", 3_500);
-  assert.equal(small.model, "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M");
-  assert.equal(small.guide, "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M");
-  assert.deepEqual(small.notes, [
-    "<= 5 GB RAM: the 1.5B is for chat and explanation; not reliable for multi-step tool calls. Bring a provider key for the agent loop",
-  ]);
-  const big = localPick("llamacpp", 7_600);
-  assert.equal(big.model, "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M");
-  assert.equal(big.guide, small.guide);
-  assert.deepEqual(big.notes, [
-    "7B Q4 on a phone is tight: keep context short (the server runs with -c 4096)",
-    "one llama-server at a time: the agent model is served on :8080; Cael shares it unless you run a second server for the guide",
-  ]);
-  assert.equal(localPick("llamacpp", 6 * 1024).tier, "7b");
-  assert.equal(localPick("llamacpp", 6 * 1024 - 1).tier, GUIDE_TIER);
+test("the ladder on a phone: the quick chat model for the agent and Cael, whatever the RAM", () => {
+  for (const ram of [3_500, 6 * 1024, 7_600, 12 * 1024]) {
+    const p = localPick("llamacpp", ram);
+    assert.equal(p.tier, "chat");
+    assert.equal(p.model, "Qwen3-1.7B-Q4_0");
+    assert.equal(p.guide, "Qwen3-1.7B-Q4_0");
+    assert.deepEqual(p.notes, [
+      "Qwen3 1.7B with its thinking off: quick answers on a phone's CPU once its prompt is cached; good at chat, so-so at long tool-using jobs. Bring a provider key for those",
+    ]);
+  }
 });
 
 test("the ladder on a hub: 14b from 16 GB, 8b from 8, 7b from 6, else the 1.5B", () => {
@@ -50,8 +44,9 @@ test("the bands are the ladder's thresholds", () => {
   assert.deepEqual(RAM_BANDS.map((b) => b.id), ["small", "phone", "medium", "large"]);
   assert.equal(bandMb("phone"), 6 * 1024);
   assert.equal(bandMb("large"), 16 * 1024);
-  assert.equal(localPick("llamacpp", bandMb("small")).tier, GUIDE_TIER);
-  assert.equal(localPick("llamacpp", bandMb("phone")).tier, "7b");
+  assert.equal(localPick("llamacpp", bandMb("small")).tier, "chat");
+  assert.equal(localPick("ollama", bandMb("small")).tier, GUIDE_TIER);
+  assert.equal(localPick("llamacpp", bandMb("phone")).tier, "chat");
   assert.equal(localPick("ollama", bandMb("medium")).tier, "8b");
   assert.equal(localPick("ollama", bandMb("large")).tier, "14b");
   for (const runner of ["llamacpp", "ollama"] as const) {

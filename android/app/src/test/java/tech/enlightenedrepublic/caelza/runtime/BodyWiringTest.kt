@@ -64,7 +64,9 @@ class BodyWiringTest {
         File(store.configDir, "config.toml").writeText(own)
         assertTrue(store.ensureBodyWiring("abc"))
         val text = File(store.configDir, "config.toml").readText()
-        assertTrue(text, text.contains("[agents.main]\nrisk_profile = \"phone\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\n"))
+        // On the local door it lands on the small prompt's profiles in the same write (localDoorProfiles).
+        assertTrue(text, text.contains("[agents.main]\nrisk_profile = \"phone_chat\"\nruntime_profile = \"phone_chat\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\n"))
+        assertTrue("[risk_profiles.phone_chat]" in text && "[runtime_profiles.phone_chat]" in text)
         assertEquals(1, Regex("\\[agents\\.main]").findAll(text).count())
         assertTrue("[risk_profiles.phone]" in text && "[mcp_bundles.body]" in text && "name = \"body\"" in text)
         // Cael's section and the guide profile are untouched.
@@ -107,5 +109,56 @@ class BodyWiringTest {
         val last = "[gateway]\nport = 1\n\n[agents.main]\nmodel_provider = \"x\""
         assertEquals("[gateway]\nport = 1\n\n[agents.main]\nrisk_profile = \"phone\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"x\"", RuntimeStore.repairMainAgent(last))
         assertEquals("no main", RuntimeStore.repairMainAgent("no main"))
+    }
+
+    @Test
+    fun the_local_door_has_a_small_prompts_profiles_and_the_key_door_its_way_back() {
+        val store = RuntimeStore(tmp.root)
+        // The first run calls this before it points the agent at them, Body wired or not.
+        assertTrue(store.ensureLocalProfiles())
+        assertFalse("nothing to add the second time", store.ensureLocalProfiles())
+        var text = File(store.configDir, "config.toml").readText()
+        val risk = text.substringAfter("[risk_profiles.phone_chat]\n").substringBefore("\n[")
+        assertTrue(risk, risk.startsWith("level = \"supervised\"\nrequire_approval_for_medium_risk = true\nblock_high_risk_commands = true\n"))
+        assertTrue(risk, "allowed_tools = [\"memory_recall\", \"memory_store\", \"memory_forget\", \"look\", \"identity\"]" in risk)
+        // Every Body tool is left out by name: an allow-list lets MCP tools through, the denylist wins.
+        val excluded = text.substringAfter("excluded_tools = [").substringBefore("]")
+        for (safety in BodyTools.Safety.values()) {
+            for (name in BodyTools.names(safety)) assertTrue(name, "\"body__$name\"," in excluded)
+        }
+        assertTrue(text.contains("[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\n"))
+        assertTrue(text.contains("[runtime_profiles.phone]\n"))
+        // The Body's wiring keeps them and adds only what it lacks.
+        assertTrue(store.ensureBodyWiring("abc"))
+        text = File(store.configDir, "config.toml").readText()
+        assertEquals(1, Regex("\\[risk_profiles\\.phone_chat]").findAll(text).count())
+        assertEquals(1, Regex("\\[runtime_profiles\\.phone]").findAll(text).count())
+        assertTrue("[risk_profiles.phone]\nlevel" in text)
+        // A config that already has one of them gets only the others.
+        assertEquals(
+            RuntimeStore.LOCAL_RUNTIME_BLOCK + RuntimeStore.KEY_RUNTIME_BLOCK,
+            RuntimeStore.missingLocalProfiles("[risk_profiles.phone_chat]\nlevel = \"supervised\"\n"),
+        )
+        assertEquals("", RuntimeStore.missingLocalProfiles(text))
+    }
+
+    @Test
+    fun a_phone_on_the_local_door_from_before_moves_to_the_small_prompt_on_the_next_start() {
+        val old = "[agents.main]\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\nrisk_profile = \"phone\"\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
+        val moved = RuntimeStore.localDoorProfiles(old)
+        assertTrue(moved, moved.startsWith("[agents.main]\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\nrisk_profile = \"phone_chat\"\nruntime_profile = \"phone_chat\"\n\n[risk_profiles.phone]"))
+        assertEquals(moved, RuntimeStore.localDoorProfiles(moved))
+        // On a key, or with a runtime profile someone chose, nothing moves.
+        val key = old.replace("llamacpp.local", "anthropic.default")
+        assertEquals(key, RuntimeStore.localDoorProfiles(key))
+        val chosen = old.replace("risk_profile = \"phone\"\n", "risk_profile = \"phone\"\nruntime_profile = \"mine\"\n")
+        assertEquals(chosen, RuntimeStore.localDoorProfiles(chosen))
+        // Through the Body's wiring the sections it now names come with it.
+        val store = RuntimeStore(tmp.root)
+        store.ensureConfig()
+        File(store.configDir, "config.toml").appendText("\n" + old)
+        assertTrue(store.ensureBodyWiring("abc"))
+        val text = File(store.configDir, "config.toml").readText()
+        assertTrue("runtime_profile = \"phone_chat\"" in text && "[risk_profiles.phone_chat]" in text && "[runtime_profiles.phone_chat]" in text)
     }
 }

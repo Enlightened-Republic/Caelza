@@ -16,8 +16,8 @@ device unless you moved it.
 
 ## Do I need an account or an API key?
 
-No. Caelza works with no account and no API key: a free local model, DeepSeek
-R1, runs on your device and is the agent's default brain. A provider key is
+No. Caelza works with no account and no API key: a free local model runs on
+your device and is the agent's default brain. A provider key is
 the other door: it gives the agent a bigger brain in the cloud. You can add
 one later at any time.
 
@@ -55,12 +55,27 @@ door. Cael keeps running on the local model either way.
 ## Which local model do I get?
 
 The ladder is honest about size. A hub with 16 GB of RAM or more runs
-`deepseek-r1:14b` on Ollama; 8 to 12 GB runs `8b`. A phone with 6 GB or more
-runs `DeepSeek-R1-Distill-Qwen-7B` (Q4) on llama.cpp; a phone with 5 GB or
-less runs the 1.5B, which is good for chat and explanations and not reliable
-for long tool-using jobs. Cael always runs on the 1.5B. On a phone the model
-server listens on 127.0.0.1:8080; the models live under `~/.caelza/models`
-(the app keeps them under its own files directory).
+`deepseek-r1:14b` on Ollama; 8 to 12 GB runs `8b`. A phone gets a quick chat
+model, Qwen3 1.7B (a 1.2 GB download) with its thinking switched off, for your
+agent and for Cael: it is good at chat, so-so at long tool-using jobs. The
+first reply takes a while (up to a minute or two on a slower phone) while it
+reads who your agent is; after that it answers in seconds. If you want a model
+that thinks before it answers, pick "Use the thinker instead" on the free door:
+DeepSeek R1 (`DeepSeek-R1-Distill-Qwen-7B` with 6 GB of RAM or more, else
+the 1.5B), much slower on a phone. On a phone the model server listens on 127.0.0.1:8080; the models
+live under `~/.caelza/models` (the app keeps them under its own files
+directory).
+
+## Why is my agent slow on my phone?
+
+A phone's own model runs on its CPU, and reading the prompt (who your agent
+is, its tools, the chat so far) is the slow part. The app keeps that prompt
+small and cached, so only the first reply is slow. If your phone was set up
+with an earlier version, it has DeepSeek R1, which thinks for a long time
+before every answer: run "Set up with Cael" again in the app and pick the free
+door to get the quick chat model. For fast answers every time, give your agent
+a provider key (the other door, or Settings on the dashboard): a cloud model
+answers in a second or two. You can always tap Stop while it is answering.
 
 ## Who is Cael?
 

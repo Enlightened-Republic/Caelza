@@ -37,6 +37,7 @@ import { askConfirm } from "@/lib/ask";
 import { createCael } from "@/lib/cael";
 import { GUIDE } from "@/lib/cael.logic";
 import { getIdentity, getPersonality, putPersonality, setAgentName, setUserFile } from "@/lib/identity";
+import { upgradeStarterFiles } from "@/lib/starter";
 import { syncMindTraits } from "@/lib/mind";
 import { IDENTITY_FILE, NAME_MAX, nameOk, parseName, suggestName, userTemplate } from "@/lib/identity.logic";
 import {
@@ -476,6 +477,9 @@ export default function Setup() {
       const label = agentLabel.trim();
       await setAgentName(target, label);
       rememberAgentName(target, label);
+      // Its other starter files become Caelza's own where they are still word for word a starter
+      // (upstream's USER.md calling the owner "User" included); nobody's words are touched.
+      await upgradeStarterFiles(target).catch(() => undefined);
       // A fresh USER.md only over none: an agent that already knows its owner keeps what it knows.
       const user = await getPersonality(target, "USER.md").catch(() => null);
       if (!user?.exists || isStarterFile(user.content)) await setUserFile(target, userTemplate()).catch(() => undefined);

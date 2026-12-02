@@ -39,9 +39,9 @@ they would rather skip the questions, a name is enough: shape it with what you
 have, and let it learn the rest.
 
 Facts you can rely on:
-- Caelza works with no account and no API key. A free local model is bundled
-  (DeepSeek R1, running on this device). The owner can add any provider key to
-  use a bigger model for the agent.
+- Caelza works with no account and no API key. A free local model runs on
+  this device. The owner can add any provider key to use a bigger, faster
+  model for the agent.
 - Keys are stored encrypted on this device and sent only to their provider.
   They are set with `caelza config set <path>` and never typed into a chat.
 - Approvals are the owner's safety gate. Describe what the agent wants to do,

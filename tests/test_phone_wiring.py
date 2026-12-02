@@ -33,7 +33,7 @@ RELEASE = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text()
 
 def test_the_body_wiring_repairs_an_agent_another_writer_made_first():
     assert "fun repairMainAgent(text: String): String" in STORE
-    assert "val repaired = repairGuideProfile(repairMainAgent(text))" in STORE
+    assert "val repaired = localDoorProfiles(repairGuideProfile(repairMainAgent(text)))" in STORE
     assert 'missing.append("\\nrisk_profile = \\"phone\\"")' in STORE
     assert 'missing.append("\\nmcp_bundles = [\\"body\\"]")' in STORE
     # The whole file is rewritten only when something changed; the second run adds nothing.

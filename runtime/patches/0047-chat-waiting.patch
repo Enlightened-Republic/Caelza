@@ -1,0 +1,50 @@
+Never a chat that looks frozen (Hailey's phone, 2026-12-01: "one word at a time",
+and a reply still coming ten minutes after "welcome aboard").
+
+A model on the phone reads the whole prompt on its CPU before its first word,
+which can take a minute the first time. Until then the chat showed three
+bouncing dots and nothing else. Now, before the first word, it shows the
+overlay's Waiting bubble (components/Waiting.tsx, words in
+lib/waiting.logic.ts): the dots, then "<name> is thinking... 0:07" counting up,
+then, for a model on this device, why it is slow (the first reply reads who
+the agent is; a thinker thinks first) and, after half a minute, the way to
+faster answers (a provider key: Set up with Cael in the app, or Advanced
+setup). A cloud model only gets the counter. Stop stays where it is in the
+input bar; the thinking a reasoning model streams still shows as "Thinking".
+The web suite runs starter.logic.test.ts and waiting.logic.test.ts.
+
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -26,6 +26,7 @@ import { AgentLook } from '@/looks/Look';
+ import { useAgentName } from '@/lib/agentName';
+ import { emptyChatLine, withAgentName } from '@/lib/activeChat.logic';
+ import { SpeakToggle, useSpeech } from '@/lib/speech';
++import Waiting from '@/components/Waiting';
+ 
+ const DRAFT_KEY_PREFIX = 'agent-chat';
+ 
+@@ -728,11 +729,8 @@ export function AgentChatInner({
+                 {streamingContent && <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{streamingContent}</p>}
+               </div>
+             ) : (
+-              <div className="rounded-[var(--radius-lg)] px-4 py-3 border border-pc-border bg-pc-elevated flex items-center gap-1.5">
+-                <span className="bounce-dot w-1.5 h-1.5 rounded-full bg-pc-accent" />
+-                <span className="bounce-dot w-1.5 h-1.5 rounded-full bg-pc-accent" />
+-                <span className="bounce-dot w-1.5 h-1.5 rounded-full bg-pc-accent" />
+-              </div>
++              // Before the first word: the dots, then the seconds, and for a model on this device why it is slow.
++              <Waiting model={currentModel} name={agentLabel} />
+             )}
+           </div>
+         )}
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",

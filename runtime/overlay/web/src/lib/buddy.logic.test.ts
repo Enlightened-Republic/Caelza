@@ -19,6 +19,7 @@ import {
   withLookSection,
 } from "./buddy.logic.ts";
 import { identityTemplate, nameOk, parseName, withName } from "./identity.logic.ts";
+import "./starter.logic.test.ts";
 
 // The catalog the staged tree copies beside the looks (runtime/build.sh); from the overlay directory, the repo's own.
 const candidates = [new URL("../looks/catalog.json", import.meta.url), new URL("../../../../../looks/catalog.json", import.meta.url)];
