@@ -8,6 +8,10 @@
 //! owner's, and the resident's name in Ether Hollow), and a file stays under
 //! the Runtime's cap for a personality file.
 //!
+//! `USER.md` is the agent's notes on its owner, not its own self, so it is
+//! written without the yes below (the first-wake note, `BOOTSTRAP.md`, ends
+//! with the agent writing it; see [`retire_first_wake`]).
+//!
 //! The owner's first yes: `[persona] free` (the Looks page's "Let it be
 //! itself" switch, read through `look::Gate` at each call). Until it is on,
 //! `read` works and `write` is refused with the way to ask; after it, the
@@ -22,7 +26,52 @@ use serde_json::{Value, json};
 pub use crate::look::{Gate, NOT_FREE};
 
 /// The files the agent may shape, of the Runtime's personality set.
-pub const FILES: [&str; 2] = ["IDENTITY.md", "SOUL.md"];
+pub const FILES: [&str; 3] = ["IDENTITY.md", "SOUL.md", "USER.md"];
+/// The file the agent writes without the owner's yes: its notes on the owner.
+pub const NOTES_FILE: &str = "USER.md";
+
+/// The first-wake note a new agent starts with (the Runtime's
+/// `personality_templates/BOOTSTRAP.md`), and the heading that marks it as
+/// Caelza's: only a note that opens with it is ever removed for the agent.
+pub const FIRST_WAKE_FILE: &str = "BOOTSTRAP.md";
+pub const FIRST_WAKE_HEADING: &str = "# BOOTSTRAP.md - First Wake-Up";
+/// The USER.md every new agent starts with (the Runtime's template and the
+/// dashboard's `userTemplate()`; a Runtime test keeps the three in step).
+pub const STARTER_USER: &str = "# USER.md - who I'm helping\n\nI don't know my owner's name yet. When we first talk I ask, warmly and once,\nand I use it from then on; what they tell me about themselves, what they do\nand what they want from me, I remember. Until I know their name I say \"you\",\nnever \"User\".\n";
+
+fn normalized(text: &str) -> String {
+    text.replace(['\u{2014}', '\u{2013}'], "-").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether USER.md says something about the owner: there, not blank, and
+/// neither the starter above nor upstream's template ("(Add your preferences here").
+pub fn user_file_filled(workspace: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(workspace.join(NOTES_FILE)) else {
+        return false;
+    };
+    let text = normalized(&text);
+    !text.is_empty() && text != normalized(STARTER_USER) && !text.contains("(Add your preferences here")
+}
+
+/// Whether the workspace still holds Caelza's first-wake note.
+pub fn has_first_wake(workspace: &Path) -> bool {
+    std::fs::read_to_string(workspace.join(FIRST_WAKE_FILE))
+        .map(|t| t.trim_start().starts_with(FIRST_WAKE_HEADING))
+        .unwrap_or(false)
+}
+
+/// Remove the first-wake note: the agent met its owner (it saved a first
+/// diary entry, or USER.md is filled in). Only Caelza's own note goes, never
+/// a BOOTSTRAP.md someone else wrote. True when it was removed.
+pub fn retire_first_wake(workspace: &Path) -> bool {
+    has_first_wake(workspace) && std::fs::remove_file(workspace.join(FIRST_WAKE_FILE)).is_ok()
+}
+
+/// [`retire_first_wake`] once USER.md is filled in; the Runtime checks this
+/// before it reads the note into a prompt.
+pub fn retire_first_wake_if_met(workspace: &Path) -> bool {
+    user_file_filled(workspace) && retire_first_wake(workspace)
+}
 /// The Runtime's cap for a personality file (`personality::MAX_FILE_CHARS`).
 pub const MAX_CHARS: usize = 20_000;
 
@@ -112,12 +161,13 @@ impl Tool for IdentityTool {
     }
 
     fn description(&self) -> &str {
-        "Your own identity and soul: IDENTITY.md (who you are: your name, what kind of creature, your \
-         vibe, what you want) and SOUL.md (how you carry yourself, what you care about, your lines). \
-         The Runtime reads both into every reply, so what you write here is who you are from the next \
-         turn on. `read {file}` to see one, `write {file, content}` to replace it whole, in your own \
-         words. Keep the Name line of IDENTITY.md as your owner set it. You shape these on your own \
-         once your owner has said yes (the Looks page's \"Let it be itself\"); until then, read and ask."
+        "Your identity, your soul and your notes on your owner: IDENTITY.md (who you are: your name, \
+         what kind of creature, your vibe, what you want), SOUL.md (how you carry yourself, what you \
+         care about, your lines) and USER.md (your owner: their name, what they want help with, how they \
+         like you to talk). The Runtime reads all three into every reply. `read {file}` to see one, \
+         `write {file, content}` to replace it whole, in your own words. Keep the Name line of \
+         IDENTITY.md as your owner set it. USER.md you write anytime; IDENTITY.md and SOUL.md once your \
+         owner has said yes (the Looks page's \"Let it be itself\"); until then, read and ask."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -125,7 +175,7 @@ impl Tool for IdentityTool {
             "type": "object",
             "properties": {
                 "action": { "type": "string", "enum": ["read", "write"], "description": "read a file, or write one whole." },
-                "file": { "type": "string", "enum": FILES, "description": "IDENTITY.md or SOUL.md." },
+                "file": { "type": "string", "enum": FILES, "description": "IDENTITY.md, SOUL.md or USER.md." },
                 "content": { "type": "string", "description": "write: the whole file, Markdown, under 20000 characters." }
             },
             "required": ["action", "file"],
@@ -145,7 +195,7 @@ impl Tool for IdentityTool {
         match action {
             "read" => Ok(ToolResult::ok(ToolOutput::json(self.read(file)))),
             "write" => {
-                if !self.gate.is_free() {
+                if file != NOTES_FILE && !self.gate.is_free() {
                     return Ok(ToolResult::err(NOT_FREE));
                 }
                 let Some(content) = args.get("content").and_then(Value::as_str) else {
@@ -219,5 +269,51 @@ mod tests {
         assert_eq!(d["name"], "Moss");
         assert_eq!(d["exists"], true);
         assert!(d["content"].as_str().unwrap().contains("a little wry"));
+    }
+
+    #[tokio::test]
+    async fn user_md_is_written_before_the_yes() {
+        let (t, ws) = tool(false);
+        let w = t
+            .execute(json!({"action": "write", "file": "USER.md", "content": "# USER.md\n\n- Name: Robin\n- Likes: frogs\n"}))
+            .await
+            .unwrap();
+        assert!(w.success, "{:?}", w.error);
+        assert!(std::fs::read_to_string(ws.join("USER.md")).unwrap().contains("Robin"));
+        // Its own soul still waits for the owner's yes.
+        let soul = t.execute(json!({"action": "write", "file": "SOUL.md", "content": "# Me"})).await.unwrap();
+        assert!(!soul.success);
+    }
+
+    #[test]
+    fn starter_user_md_is_not_filled_and_real_notes_are() {
+        let (_t, ws) = tool(false);
+        assert!(!user_file_filled(&ws), "no USER.md is not filled");
+        std::fs::write(ws.join("USER.md"), STARTER_USER).unwrap();
+        assert!(!user_file_filled(&ws));
+        // The Runtime's template writes an em dash in its heading; same starter.
+        std::fs::write(ws.join("USER.md"), STARTER_USER.replace(" - ", " \u{2014} ")).unwrap();
+        assert!(!user_file_filled(&ws));
+        std::fs::write(ws.join("USER.md"), "## Preferences\n- (Add your preferences here - e.g. Rust)\n").unwrap();
+        assert!(!user_file_filled(&ws), "upstream's template is not filled");
+        std::fs::write(ws.join("USER.md"), "# USER.md\n\nRobin. Likes frogs. Short and sweet.\n").unwrap();
+        assert!(user_file_filled(&ws));
+    }
+
+    #[test]
+    fn first_wake_retires_only_caelzas_note_and_only_once_met() {
+        let (_t, ws) = tool(false);
+        let note = format!("{FIRST_WAKE_HEADING}\n\nSay hi.\n");
+        std::fs::write(ws.join(FIRST_WAKE_FILE), &note).unwrap();
+        std::fs::write(ws.join("USER.md"), STARTER_USER).unwrap();
+        assert!(!retire_first_wake_if_met(&ws), "a starter USER.md keeps the note");
+        assert!(ws.join(FIRST_WAKE_FILE).exists());
+        std::fs::write(ws.join("USER.md"), "Robin, likes frogs.\n").unwrap();
+        assert!(retire_first_wake_if_met(&ws));
+        assert!(!ws.join(FIRST_WAKE_FILE).exists());
+        // Somebody else's BOOTSTRAP.md (an IDE project, upstream's ritual) is never touched.
+        std::fs::write(ws.join(FIRST_WAKE_FILE), "# BOOTSTRAP.md - Hello, World\n").unwrap();
+        assert!(!retire_first_wake(&ws));
+        assert!(ws.join(FIRST_WAKE_FILE).exists());
     }
 }
