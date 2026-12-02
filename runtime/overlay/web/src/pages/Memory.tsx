@@ -40,12 +40,19 @@ import {
   preferredCandidate,
   restartNote,
 } from './mind.share.logic';
+import { useSimple } from '@/lib/simple';
+import Diary from './Diary';
 
 function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+/** Simple: the Diary (lived memories only, no "not active" notice); Advanced: the Mind's page. */
 export default function Memory() {
+  return useSimple() ? <Diary /> : <MindMemory />;
+}
+
+function MindMemory() {
   const [agent, setAgent] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<MindStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);

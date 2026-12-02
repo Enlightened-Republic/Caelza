@@ -37,6 +37,8 @@ import tech.enlightenedrepublic.caelza.update.AppUpdate
 import tech.enlightenedrepublic.caelza.update.AppUpdater
 import tech.enlightenedrepublic.caelza.voice.VoiceBridge
 import tech.enlightenedrepublic.caelza.web.DashboardChrome
+import tech.enlightenedrepublic.caelza.web.ShellBridge
+import tech.enlightenedrepublic.caelza.web.SimpleStrip
 import java.io.File
 
 /**
@@ -53,6 +55,10 @@ class MainActivity : AppCompatActivity() {
     private var voiceBridge: VoiceBridge? = null
     /** The dashboard's JS dialogs and file inputs (DashboardChrome); its picker answers come back through [pickFiles]. */
     private var chrome: DashboardChrome? = null
+    /** The dashboard's layout and the owner's agent's name (`window.caelzaShell`): Simple speaks one plain line. */
+    private var shell: ShellBridge? = null
+    /** What Simple's one button asks for right now. */
+    private var simpleAsk: SimpleStrip.Ask? = null
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         chrome?.deliverFiles(r.resultCode, r.data)
     }
@@ -79,6 +85,7 @@ class MainActivity : AppCompatActivity() {
             WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             // The WebView has no speechSynthesis; the dashboard speaks through the phone's engine instead.
             voiceBridge = VoiceBridge(this@MainActivity, this).also { addJavascriptInterface(it, VoiceBridge.JS_NAME) }
+            shell = ShellBridge(this@MainActivity) { renderStrip() }.also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
         }
         onBackPressedDispatcher.addCallback(this) {
             if (binding.dashboard.visibility == View.VISIBLE && binding.dashboard.canGoBack()) binding.dashboard.goBack() else finish()
@@ -98,7 +105,12 @@ class MainActivity : AppCompatActivity() {
             if (!ShizukuStatus.request()) renderShizuku()
         }
         binding.sensorsAction.setOnClickListener {
-            if (!SensorPermissions.request(this)) renderSensors()
+            // Simple's "Let them" asks for the phone (Shizuku) first, then the sensors.
+            if (shell?.simple == true && simpleAsk == SimpleStrip.Ask.PHONE) {
+                if (!ShizukuStatus.request()) renderShizuku()
+            } else if (!SensorPermissions.request(this)) {
+                renderSensors()
+            }
         }
         binding.setupAction.setOnClickListener { startActivity(Intent(this, FirstRunActivity::class.java)) }
         binding.logsButton.setOnClickListener { startActivity(LogsActivity.intent(this)) }
@@ -226,6 +238,48 @@ class MainActivity : AppCompatActivity() {
         }
         binding.logsAction.visibility = if (state.phase == RuntimeService.Phase.HALTED) View.VISIBLE else View.GONE
         if (!running && dashboardShown) showDashboard(false)
+        renderSimple()
+    }
+
+    /** Everything in the strip again: the layout or the agent's name changed. */
+    private fun renderStrip() {
+        render(RuntimeService.state.value)
+        renderShizuku()
+        renderSensors()
+    }
+
+    /**
+     * Simple (the dashboard's default layout): one plain line about the owner's agent and one
+     * "Let them" button; the Body / Shizuku / Sensors detail, Logs and Update are Advanced.
+     */
+    private fun renderSimple() {
+        val bridge = shell ?: return
+        val simple = bridge.simple
+        binding.bodyRow.visibility = if (simple) View.GONE else View.VISIBLE
+        binding.sensorsStatus.visibility = if (simple) View.GONE else View.VISIBLE
+        if (!simple) {
+            simpleAsk = null
+            binding.sensorsAction.text = getString(R.string.action_grant)
+            binding.sensorsAction.visibility = if (SensorPermissions.missing(this).isEmpty()) View.GONE else View.VISIBLE
+            return
+        }
+        val awake = when (RuntimeService.state.value.phase) {
+            RuntimeService.Phase.RUNNING -> SimpleStrip.Awake.AWAKE
+            RuntimeService.Phase.STARTING -> SimpleStrip.Awake.WAKING
+            RuntimeService.Phase.STOPPED -> SimpleStrip.Awake.ASLEEP
+            RuntimeService.Phase.HALTED -> SimpleStrip.Awake.NEEDS_A_HAND
+        }
+        val line = SimpleStrip.line(
+            bridge.name,
+            awake,
+            phoneReady = ShizukuStatus.state() == ShizukuStatus.State.READY,
+            missing = SensorPermissions.missing(this),
+            pronoun = bridge.pronoun,
+        )
+        simpleAsk = line.ask
+        binding.runtimeStatus.text = line.text
+        binding.sensorsAction.text = line.button ?: ""
+        binding.sensorsAction.visibility = if (line.button == null) View.GONE else View.VISIBLE
     }
 
     /** The Body line: whether it serves (tools, port) and where Shizuku, its privilege, stands. */
@@ -240,6 +294,7 @@ class MainActivity : AppCompatActivity() {
         binding.shizukuStatus.text =
             "${getString(R.string.status_body_prefix)} · $serving · ${getString(R.string.status_shizuku_prefix)} ${ShizukuStatus.label(state)}"
         binding.shizukuAction.visibility = if (state == ShizukuStatus.State.READY) View.GONE else View.VISIBLE
+        renderSimple()
     }
 
     /** The sensors line: which of camera, microphone, location and notification access the owner has granted. */
@@ -248,6 +303,7 @@ class MainActivity : AppCompatActivity() {
         val state = if (missing.isEmpty()) getString(R.string.status_sensors_ready) else getString(R.string.status_sensors_missing, missing.joinToString(", "))
         binding.sensorsStatus.text = "${getString(R.string.status_sensors_prefix)} · $state"
         binding.sensorsAction.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
+        renderSimple()
     }
 
     /** Show the dashboard as soon as the gateway answers; drop back to the shell when it stops. */
