@@ -403,6 +403,9 @@ class MainActivity : AppCompatActivity() {
             }
             if (target != null && Gateway.own(url, dashboardPort)) {
                 handoffTarget = null
+                // The handoff's /health page is behind the dashboard now; without this, Back on
+                // Home showed the gateway's raw JSON instead of leaving the app.
+                view.clearHistory()
                 showDashboard(true)
             }
         }

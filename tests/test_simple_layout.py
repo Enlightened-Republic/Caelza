@@ -101,6 +101,15 @@ def test_switched_off_features_say_nothing_in_simple():
     for notice in ("Not active", "memory.backend", "not the active"):
         assert notice not in DIARY, notice
     assert "simple ? 'Nothing has run here yet.' : t('runs.disabled')" in _added("web/src/pages/Runs.tsx")
+    dash = _added("web/src/pages/Dashboard.tsx")
+    assert "const showSpend = !simple || trackedSpend.length > 0;" in dash
+    assert "{showSpend && <StatCard" in dash, "Simple hides the Spend tile that only says tracking is off"
+
+
+def test_back_on_home_leaves_the_app_not_the_pairing_page():
+    # The token handoff opens /health first; once the dashboard is up, that page leaves the history.
+    finished = MAIN[MAIN.index("override fun onPageFinished"):]
+    assert finished.index("view.clearHistory()") < finished.index("showDashboard(true)")
 
 
 def test_home_opens_on_the_agents_face():

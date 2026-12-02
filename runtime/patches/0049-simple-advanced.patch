@@ -7,7 +7,8 @@ Skills, Where I live, Style, Dashboard). /where and /style are the combined
 places (overlay pages/Place.tsx: Bodies + Pairing + Connect, Looks + Shop +
 Make, each the existing page under a row of tabs). The Dashboard shows the
 agent's brain in plain words and the plain stats, with uptime, port and RAM
-left to Advanced. Runs says "Nothing has run here yet" instead of "The SOP
+left to Advanced, and its Spend tile, which only says per-agent tracking
+is off until something is tracked, is Advanced's too. Runs says "Nothing has run here yet" instead of "The SOP
 subsystem is disabled". Advanced is every page, as it always was.
 
 The switch is in the gear's Appearance tab and on the Dashboard (overlay
@@ -227,6 +228,35 @@ layout and the agent's name and pronoun (window.caelzaShell).
        )}
 +      {/* Simple or Advanced, from the Dashboard too (lib/simple.logic.ts). */}
 +      <LayoutSwitch compact />
+     </div>
+   );
+ }
+@@ -2840,6 +2857,10 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+     (sum, a) => sum + (a.monthCostUsd ?? 0),
+     0,
+   );
++  // Simple never shows a tile that only says a feature is off (lib/simple.logic.ts):
++  // with no spend tracked, the Spend tile is Advanced's.
++  const simple = useSimple();
++  const showSpend = !simple || trackedSpend.length > 0;
+ 
+   return (
+     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+@@ -2875,7 +2896,7 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+         icon={<Brain className="h-5 w-5" />}
+         tone="neutral"
+       />
+-      <StatCard
++      {showSpend && <StatCard
+         label={t("dash.metric.spend")}
+         value={trackedSpend.length === 0 ? "—" : formatMetricUsd(totalSpend)}
+         sublabel={
+@@ -2885,7 +2906,7 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+         }
+         icon={<DollarSign className="h-5 w-5" />}
+         tone="neutral"
+-      />
++      />}
      </div>
    );
  }
