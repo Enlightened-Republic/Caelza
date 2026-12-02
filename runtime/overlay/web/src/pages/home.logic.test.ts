@@ -186,6 +186,10 @@ test('sessions, due dates and sleep read tidily', () => {
   assert.equal(sessionLabel(sessions[1]!), 'main on telegram.home');
   assert.equal(sessionLabel(sessions[2]!), 'Grandma');
   assert.equal(sessionLabel({ ...sessions[0]!, agent_alias: null }), 'agent');
+  // One name everywhere: the agent's own name beats its alias.
+  assert.equal(sessionLabel(sessions[1]!, 'Lio'), 'Lio on telegram.home');
+  assert.equal(sessionLabel(sessions[2]!, 'Lio'), 'Grandma');
+  assert.equal(sessionLabel(sessions[1]!, ''), 'main on telegram.home');
   assert.equal(dueLabel(null, NOW), null);
   assert.equal(dueLabel(NOW - 2 * 3600 * 1000, NOW), 'overdue by 2 h');
   assert.equal(dueLabel(NOW + 30 * 1000, NOW), 'due now');

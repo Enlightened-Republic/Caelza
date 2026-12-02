@@ -69,6 +69,24 @@ export function useAgentName(alias: string): string {
   return names.get(alias) ?? displayName(null, alias);
 }
 
+/** Every alias's name at once, for a <select> whose options must be plain text. */
+export function useAgentNames(aliases: ReadonlyArray<string>): Record<string, string> {
+  const [, tick] = useState(0);
+  const key = aliases.join("\n");
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    for (const a of aliases) if (a && !names.has(a)) void loadAgentName(a);
+    return () => {
+      listeners.delete(l);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const out: Record<string, string> = {};
+  for (const a of aliases) out[a] = names.get(a) ?? displayName(null, a);
+  return out;
+}
+
 /** For lists, where a hook cannot go in the map. */
 export function AgentNameText({ alias }: { alias: string }) {
   return <>{useAgentName(alias)}</>;

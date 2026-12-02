@@ -1,0 +1,190 @@
+One name everywhere, and only lived memories in the counts.
+
+The help pages Cael reads (scripts/cael_corpus.py: category core, keys
+docs/<page>#<n>, loaded into the guide's memory at first run) showed up as
+465 "memories" on the Dashboard and in its Memories list, each with a Delete
+button. getMemory drops them as it reads (overlay lib/guideDocs.logic.ts), so
+the counts, the list and Delete only ever see what the agents lived; Cael
+still recalls the pages in the Runtime, and installs seeded before this are
+fixed with no migration.
+
+The owner's agent is called by the name it was given (IDENTITY.md, overlay
+lib/agentName.tsx), never its alias: the agent rows and the drawer, the
+Dashboard's session and memory rows, the Skills picker. The provider id stays
+as the small grey line under the name. The Skills page opens on the owner's
+agent (setup/meet.logic.ts existingAgent), not on Cael.
+
+--- a/web/src/lib/api.ts
++++ b/web/src/lib/api.ts
+@@ -18,6 +18,7 @@ import type { components } from "./api-generated";
+ import type { Look, Wardrobe } from "@/looks/looks.logic";
+ import { clearToken, getToken, setToken } from "./auth";
+ import { apiOrigin, basePath } from "./basePath";
++import { livedMemories } from "./guideDocs.logic";
+ 
+ // ---------------------------------------------------------------------------
+ // Base fetch wrapper
+@@ -2080,7 +2081,9 @@ export function getMemory(
+     `/api/memory${qs ? `?${qs}` : ""}`,
+   ).then((data) => {
+     const result = unwrapField(data, "entries");
+-    return Array.isArray(result) ? result : [];
++    // The help pages Cael reads (docs/<page>#<n>, category core) are not memories:
++    // no row, no count, no Delete for them (lib/guideDocs.logic.ts).
++    return Array.isArray(result) ? livedMemories(result) : [];
+   });
+ }
+ 
+--- a/web/src/pages/Skills.tsx
++++ b/web/src/pages/Skills.tsx
+@@ -1,6 +1,8 @@
+ import { SkillCard } from '@/components/SkillCard';
+ import { getAgentOptions, listAgentSkills, readSkill } from '@/lib/api';
+ import { t } from '@/lib/i18n';
++import { useAgentNames } from '@/lib/agentName';
++import { existingAgent } from '@/pages/setup/meet.logic';
+ import type { AgentSkillEntry, DroppedSkillEntry, SkillDocument } from '@/lib/api';
+ import {
+   BookOpen,
+@@ -20,15 +22,17 @@ export default function Skills() {
+   const [error, setError] = useState<string | null>(null);
+   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+   const [detailMap, setDetailMap] = useState<Record<string, SkillDocument>>({});
++  const agentNames = useAgentNames(agents);
+ 
+-  // Load the agent list once; default to the first agent.
++  // Load the agent list once; default to the owner's agent.
+   useEffect(() => {
+     let cancelled = false;
+     getAgentOptions()
+       .then(({ agents: as }) => {
+         if (cancelled) return;
+         setAgents(as);
+-        setSelectedAlias((prev) => prev || as[0] || '');
++        // The owner's own agent first, never Cael the guide unless he is all there is.
++        setSelectedAlias((prev) => prev || existingAgent(as) || as[0] || '');
+         if (as.length === 0) setLoading(false);
+       })
+       .catch((err: unknown) => {
+@@ -141,7 +145,7 @@ export default function Skills() {
+           >
+             {agents.map((a) => (
+               <option key={a} value={a}>
+-                {a}
++                {agentNames[a] ?? a}
+               </option>
+             ))}
+           </select>
+--- a/web/src/components/AgentCard.tsx
++++ b/web/src/components/AgentCard.tsx
+@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui';
+ import { formatUsd } from '@/lib/format';
+ import { t } from '@/lib/i18n';
+ import { AgentLook } from '@/looks/Look';
++import { useAgentName } from '@/lib/agentName';
+ 
+ export interface AgentCardProps {
+   agent: AgentSummary;
+@@ -54,6 +55,8 @@ function RowFact({
+  */
+ export default function AgentCard({ agent, onSelect, selected = false }: AgentCardProps) {
+   const navigate = useNavigate();
++  // The name the owner gave it (IDENTITY.md), never the config alias.
++  const name = useAgentName(agent.alias);
+   const channelCount = agent.channels.length;
+   const chatHref = `/agent/${encodeURIComponent(agent.alias)}`;
+   const openChat = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+@@ -67,7 +70,7 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+       type="button"
+       onClick={onSelect}
+       aria-haspopup="dialog"
+-      aria-label={`${t('agentcard.open_detail_prefix')} ${agent.alias} ${t('agentcard.open_detail_suffix')}`}
++      aria-label={`${t('agentcard.open_detail_prefix')} ${name} ${t('agentcard.open_detail_suffix')}`}
+       className={[
+         'group w-full flex items-center gap-3 px-4 py-3 text-left',
+         'border-b border-pc-border last:border-b-0',
+@@ -87,7 +90,7 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+       <div className="min-w-0 flex-1">
+         <div className="flex items-center gap-2 min-w-0">
+           <span className="text-sm font-semibold truncate text-pc-text">
+-            {agent.alias}
++            {name}
+           </span>
+           <Badge tone={agent.enabled ? 'ok' : 'neutral'} className="flex-shrink-0">
+             <Power className="h-3 w-3" />
+@@ -140,7 +143,7 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+       <span
+         role="button"
+         tabIndex={0}
+-        aria-label={`${t('agent.open_chat')} · ${agent.alias}`}
++        aria-label={`${t('agent.open_chat')} · ${name}`}
+         title={t('agent.open_chat')}
+         onClick={openChat}
+         onKeyDown={(e) => {
+--- a/web/src/components/AgentDrawer.tsx
++++ b/web/src/components/AgentDrawer.tsx
+@@ -28,6 +28,7 @@ import type { AgentSummary } from '@/lib/agents';
+ import { Badge } from '@/components/ui';
+ import { t } from '@/lib/i18n';
+ import { formatRelative, formatUsd } from '@/lib/format';
++import { AgentNameText } from '@/lib/agentName';
+ import EntityLink from './EntityLink';
+ 
+ export interface AgentDrawerProps {
+@@ -146,7 +147,7 @@ export default function AgentDrawer({
+                 className="block text-base font-semibold truncate text-pc-text hover:underline"
+                 title={`${t('agent.open_config_prefix')}agents.${agent.alias}${t('agent.open_config_suffix')}`}
+               >
+-                {agent.alias}
++                <AgentNameText alias={agent.alias} />
+               </EntityLink>
+               {agent.modelProvider ? (
+                 <EntityLink
+--- a/web/src/pages/Dashboard.tsx
++++ b/web/src/pages/Dashboard.tsx
+@@ -53,6 +53,7 @@ import {
+ } from "@/lib/api";
+ import { resolveModelToProviderType } from "@/lib/configuredModels";
+ import DoctorFixModal from "@/components/DoctorFixModal";
++import { AgentNameText } from "@/lib/agentName";
+ 
+ type CostWindow = "today" | "7d" | "30d" | "month" | "all";
+ 
+@@ -1267,7 +1268,7 @@ function SessionsTab() {
+                       }}
+                       title={`${t("dashboard.open_config_prefix")}agents.${session.agent_alias}${t("dashboard.open_config_suffix")}`}
+                     >
+-                      {session.agent_alias}
++                      <AgentNameText alias={session.agent_alias} />
+                     </EntityLink>
+                   )}
+                   {session.channel_id && (
+@@ -1357,7 +1358,7 @@ function SessionsTab() {
+                         color: "var(--pc-accent-light)",
+                       }}
+                     >
+-                      {inspect.session.agent_alias}
++                      <AgentNameText alias={inspect.session.agent_alias} />
+                     </EntityLink>
+                   )}
+                   {inspect.session.channel_id && (
+@@ -2552,7 +2553,7 @@ function MemoriesTab() {
+                       }}
+                       title={`${t("dashboard.open_config_prefix")}agents.${entry.agent_alias}${t("dashboard.open_config_suffix")}`}
+                     >
+-                      {entry.agent_alias}
++                      <AgentNameText alias={entry.agent_alias} />
+                     </EntityLink>
+                   )}
+                   {entry.category && (
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",
