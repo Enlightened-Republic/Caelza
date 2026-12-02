@@ -183,7 +183,17 @@ class ModelStoreTest {
         assertEquals("Tiny-Test-Q4.gguf", serve.model)
         assertEquals(ModelLadder.SERVER_PORT, serve.port)
         assertEquals(ModelLadder.CONTEXT, serve.ctx)
-        assertEquals(ModelServe("a.gguf", 8081, 2048), ModelServe.fromJson("""{"model":"a.gguf","port":8081,"ctx":2048}"""))
+        assertFalse(serve.thinker)
+        assertEquals(ModelServe("a.gguf", 8081, false, 2048), ModelServe.fromJson("""{"model":"a.gguf","port":8081,"ctx":2048,"thinker":false}"""))
+        assertEquals(serve, ModelServe.fromJson(s.serveFile.readText()))
+        // v0.8.5's file (R1 at -c 4096, no kind): R1 is the thinker and gets the thinker's room.
+        val old = ModelServe.fromJson("""{"model":"DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf","port":8080,"ctx":4096}""")!!
+        assertTrue(old.thinker)
+        assertEquals(ModelLadder.CONTEXT_THINKER, old.ctx)
+        val chat = ModelServe.of(ModelLadder.pick(8 * 1024))
+        assertEquals(ModelServe("Qwen_Qwen3-1.7B-Q4_0.gguf", 8080, false, ModelLadder.CONTEXT), chat)
+        assertEquals(chat, ModelServe.fromJson(chat.toJson().toString()))
+        assertTrue(ModelServe.of(ModelLadder.pick(8 * 1024, thinker = true)).thinker)
         assertNull(ModelServe.fromJson("not json"))
         s.clearServe()
         assertNull(s.serve())

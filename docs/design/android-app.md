@@ -260,9 +260,12 @@ write on Termux, through the installed Runtime's own `caelza config set
 files dir), so the Runtime validates every value and encrypts a key itself:
 
 - **Free and local.** `model/ModelLadder.kt` is `scripts/model_ladder.py`'s
-  phone branch (6 GB and up gets the 7B for the agent, less gets the 1.5B;
-  Cael always the 1.5B; the same notes, word for word; the GGUF pins exported
-  to `model-ladder.json` and compared in both suites). The runner is
+  phone branch (every phone gets Qwen3 1.7B with its thinking off, one file
+  for the agent and Cael; "Use the thinker" gets DeepSeek R1, the 7B from 6 GB
+  and the 1.5B below, its thinking capped; the same notes and server flags,
+  word for word; the GGUF pins exported to `model-ladder.json` and compared in
+  both suites). Why: on a phone's CPU reading the prompt is the slow part, and
+  R1 7B over a 3,500-token prompt took about ten minutes to answer a hello. The runner is
   **llama.cpp's own prebuilt Android arm64 release**, `llama-<tag>-bin-android-arm64.tar.gz`
   (`llama-server` with its shared libraries beside it, RPATH `$ORIGIN`, the
   CPU variant picked at run time), pinned by tag and sha256
@@ -273,8 +276,10 @@ files dir), so the Runtime validates every value and encrypts a key itself:
   resumably through a `.part` file, hashed as they stream and refused on a
   mismatch (`model/ModelStore.kt`, `VerifiedDownload`), verified once (a
   marker beside the file). `serve.json` names the model; `RuntimeService`
-  runs `llama-server -m <gguf> --host 127.0.0.1 --port 8080 -c 4096 --threads N`
-  before the daemon, restarts it when it exits and gives up after three exits
+  runs `llama-server -m <gguf> --host 127.0.0.1 --port 8080 --threads N
+  --threads-batch N -c 6144 --jinja --reasoning off -np 1 --cache-ram 512`
+  (N the performance cores; the thinker `-c 8192 --reasoning-format deepseek
+  --reasoning-budget 512` instead) before the daemon, restarts it when it exits and gives up after three exits
   in ten minutes; the strip's Runtime line shows the model loading or serving.
   The config gets `providers.models.llamacpp.{local,guide}.model`,
   `agents.main.model_provider = "llamacpp.local"`, and Cael as `agents.cael`

@@ -31,7 +31,8 @@ data class LlamaPin(val tag: String, val sha256: String, val bytes: Long) {
  * ```
  *
  * `command()` is `serve.sh`'s line on Termux: `llama-server -m <gguf> --host
- * 127.0.0.1 --port 8080 -c 4096 --threads N`.
+ * 127.0.0.1 --port 8080 --threads N --threads-batch N` and the ladder's
+ * flags for the model's kind ([ModelLadder.serveArgs]).
  */
 class LlamaRuntime(val home: File) {
     val root: File get() = File(home, "runtime/llama")
@@ -94,11 +95,39 @@ class LlamaRuntime(val home: File) {
     companion object {
         const val BINARY = "llama-server"
 
-        /** `serve.sh`'s command line. */
-        fun command(server: File, model: File, port: Int = ModelLadder.SERVER_PORT, ctx: Int = ModelLadder.CONTEXT, threads: Int = cpuThreads()): List<String> =
-            listOf(server.path, "-m", model.path, "--host", "127.0.0.1", "--port", port.toString(), "-c", ctx.toString(), "--threads", threads.toString())
+        /** `serve.sh`'s command line for what `serve.json` says. */
+        fun command(server: File, model: File, serve: ModelServe, threads: Int = cpuThreads()): List<String> =
+            listOf(
+                server.path, "-m", model.path, "--host", "127.0.0.1", "--port", serve.port.toString(),
+                "--threads", threads.toString(), "--threads-batch", threads.toString(),
+            ) + ModelLadder.serveArgs(serve.ctx, serve.thinker)
 
-        /** `nproc`, as serve.sh uses it. */
-        fun cpuThreads(): Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        /** The phone's performance cores (see [performanceCores]), read from the kernel's cpufreq table. */
+        fun cpuThreads(): Int {
+            val n = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+            val freqs = (0 until n).map { cpu ->
+                try {
+                    File("/sys/devices/system/cpu/cpu$cpu/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
+                } catch (_: Exception) {
+                    0L
+                }
+            }
+            return performanceCores(freqs, n)
+        }
+
+        /**
+         * How many threads llama.cpp should use: the cores outside the slowest cluster. A phone's
+         * CPU is big.LITTLE (say 1 prime, 3 or 4 performance and 3 or 4 efficiency cores); every
+         * thread waits for the slowest one at each step, so running on all of them, as `nproc`
+         * did, is slower than leaving the little cores out. One kind of core: all of them, at most 8.
+         * Unreadable frequencies (zeros): half the cores, at least 2, at most 4.
+         */
+        fun performanceCores(maxFreqs: List<Long>, available: Int = maxFreqs.size): Int {
+            val known = maxFreqs.filter { it > 0 }
+            if (known.size != maxFreqs.size || known.isEmpty()) return (available / 2).coerceIn(minOf(2, available.coerceAtLeast(1)), 4)
+            val slowest = known.min()
+            val fast = known.count { it > slowest }
+            return (if (fast == 0) known.size else fast).coerceIn(1, 8)
+        }
     }
 }

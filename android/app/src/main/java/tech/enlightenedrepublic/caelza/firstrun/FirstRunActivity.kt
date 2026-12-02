@@ -50,7 +50,10 @@ class FirstRunActivity : AppCompatActivity() {
     private var busy = false
     private val lines = mutableListOf<String>()
     private var lastProgressAt = 0L
-    private val pick: ModelLadder.Pick by lazy { ModelLadder.pick(ModelLadder.ramMb(totalRam())) }
+    /** The local door's model: the quick chat model, or DeepSeek R1 once the owner asks for the thinker. */
+    private var thinker = false
+    private val ramMb: Int by lazy { ModelLadder.ramMb(totalRam()) }
+    private val pick: ModelLadder.Pick get() = ModelLadder.pick(ramMb, thinker)
     /** The key door's wheels: the curated providers and their picks (bundle/models.json, bundled). */
     private val providers: List<ModelCatalog.Provider> by lazy { ModelCatalog.load { assets.open(it) } }
     /** Shizuku's own prompt answers here (it does not always pause this screen): the wizard moves on once it is granted. */
@@ -183,6 +186,7 @@ class FirstRunActivity : AppCompatActivity() {
                 FirstRun.Door.LOCAL -> {
                     val mib = (pick.downloadBytes + LlamaPin.CURRENT.bytes) / 1024 / 1024
                     show(R.string.fr_local_title, FirstRun.pickLine(pick) + "\n\n" + getString(R.string.fr_local_more), getString(R.string.fr_download, mib))
+                    secondary(if (thinker) R.string.fr_local_quick else R.string.fr_local_thinker)
                     tertiary(R.string.fr_back)
                 }
                 FirstRun.Door.KEY -> {
@@ -294,7 +298,8 @@ class FirstRunActivity : AppCompatActivity() {
         if (busy) return
         when (step) {
             FirstRun.Step.BRAIN -> {
-                door = FirstRun.Door.KEY
+                // On the local door's screen the second button swaps the chat model and the thinker.
+                if (door == FirstRun.Door.LOCAL) thinker = !thinker else door = FirstRun.Door.KEY
                 render()
             }
             FirstRun.Step.SHIZUKU -> {
@@ -396,6 +401,7 @@ class FirstRunActivity : AppCompatActivity() {
             return
         }
         work {
+            val pick = pick
             BugReport.append(installLog, "== the local door from the first run (${pick.ramMb} MiB RAM: ${pick.agent.name})")
             val downloader = HttpDownloader()
             val llama = LlamaRuntime(filesDir)
@@ -407,7 +413,9 @@ class FirstRunActivity : AppCompatActivity() {
                 models.download(g, downloader, ::progress)
                 say(getString(R.string.fr_verified, g.file))
             }
-            models.writeServe(ModelServe(pick.agent.file))
+            models.writeServe(ModelServe.of(pick))
+            // The profiles the agent is pointed at must exist first: the Runtime refuses a name with no section.
+            store.ensureLocalProfiles()
             CaelzaCli(binary, filesDir, log = ::say).configure(FirstRun.localConfig(pick))
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             say(getString(R.string.fr_that_worked_local, pick.agent.name))
@@ -434,6 +442,7 @@ class FirstRunActivity : AppCompatActivity() {
             return
         }
         work {
+            store.ensureLocalProfiles()
             CaelzaCli(binary, filesDir, log = ::line).configure(FirstRun.keyConfig(p, model, key))
             ModelStore(File(store.configDir, ModelStore.DIR)).clearServe()
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())

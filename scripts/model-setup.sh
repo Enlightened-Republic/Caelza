@@ -1,5 +1,5 @@
 #!/bin/sh
-# Caelza — the free local model: DeepSeek R1 on this device, and Cael the guide.
+# Caelza — the free local model on this device, and Cael the guide.
 #
 #   sh scripts/model-setup.sh            # detect, fetch the models, configure the Runtime, create Cael
 #   sh scripts/model-setup.sh --dry-run  # only show what it would pick
@@ -9,7 +9,9 @@
 #                         ~/.caelza/models/serve.sh runs llama-server on 127.0.0.1:8080,
 #                         which is where the Runtime's llamacpp provider looks
 #   Linux hub / laptop    Ollama (must be installed; the official installer is printed if not)
-# The agent gets the biggest build the RAM allows; Cael always gets the 1.5B.
+# A hub's agent gets the biggest DeepSeek R1 the RAM allows and Cael the 1.5B. A
+# phone gets one quick chat model (Qwen3 1.7B, thinking off) for both, or with
+# CAELZA_THINKER=1 DeepSeek R1 by RAM, its thinking capped.
 # Everything the Runtime needs is written with `caelza config set` when `caelza`
 # is on PATH, otherwise the TOML to merge is runtime/caelza.local-model.example.toml.
 #
@@ -20,6 +22,7 @@
 #   CAELZA_CONFIG_DIR=...      the Runtime config dir (default ~/.caelza)
 #   CAELZA_BOOT=1              Termux: also write ~/.termux/boot/caelza-llama
 #   CAELZA_SET_AGENT_MODEL=0   never touch agents.main.model_provider (default: set it only if empty)
+#   CAELZA_THINKER=1           Termux: DeepSeek R1 (thinks before it answers; minutes on a phone)
 # Re-running is safe; downloads resume and verified files are kept.
 set -eu
 
@@ -40,6 +43,7 @@ fi
 ladder_args=""
 [ -n "${CAELZA_RAM_MB:-}" ] && ladder_args="$ladder_args --ram-mb $CAELZA_RAM_MB"
 [ -n "${CAELZA_PLATFORM:-}" ] && ladder_args="$ladder_args --platform $CAELZA_PLATFORM"
+[ "${CAELZA_THINKER:-0}" = 1 ] && ladder_args="$ladder_args --thinker"
 # shellcheck disable=SC2086
 eval "$(python3 "$HERE/model_ladder.py" --shell $ladder_args)"
 
@@ -76,16 +80,23 @@ case "$RUNNER" in
     fi
     fetch_gguf "$GUIDE_URL" "$GUIDE_FILE" "$GUIDE_SHA256" "$GUIDE_BYTES"
     [ "$AGENT_FILE" != "$GUIDE_FILE" ] && fetch_gguf "$AGENT_URL" "$AGENT_FILE" "$AGENT_SHA256" "$AGENT_BYTES"
+    # The performance cores: a phone's little cores only slow every step down (LlamaRuntime.performanceCores).
     threads=$(nproc 2>/dev/null || echo 4)
+    if [ -r /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq ]; then
+      slowest=$(cat /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq | sort -n | head -n1)
+      fast=$(cat /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq | awk -v s="$slowest" '$1 > s' | wc -l)
+      [ "$fast" -gt 0 ] && threads=$fast
+    fi
     cat > "$MODELS/serve.sh" <<EOF
 #!/bin/sh
 # llama-server for Caelza: the Runtime's llamacpp provider talks to http://localhost:8080/v1.
-# Serves the agent model by default; \`serve.sh guide\` serves Cael's 1.5B instead.
-# One server at a time on :8080. -c 4096 keeps a phone's memory in check.
+# One server on :8080 serves the agent and Cael. The flags are the ladder's
+# (scripts/model_ladder.py serve_args): context, thinking off or capped, one slot,
+# the prompt cache kept in RAM between turns.
 set -eu
 model="$MODELS/$AGENT_FILE"
 if [ "\${1:-}" = guide ]; then model="$MODELS/$GUIDE_FILE"; shift; fi
-exec llama-server -m "\$model" --host 127.0.0.1 --port 8080 -c 4096 --threads $threads "\$@"
+exec llama-server -m "\$model" --host 127.0.0.1 --port 8080 --threads $threads --threads-batch $threads $SERVE_ARGS "\$@"
 EOF
     chmod +x "$MODELS/serve.sh"
     say "server script -> $MODELS/serve.sh"
@@ -114,6 +125,14 @@ if command -v caelza >/dev/null 2>&1; then
   say "writing provider aliases $PROVIDER_AGENT and $PROVIDER_GUIDE"
   cset "providers.models.$RUNNER.local.model" "$AGENT_NAME"
   cset "providers.models.$RUNNER.guide.model" "$GUIDE_NAME"
+  if [ "$RUNNER" = llamacpp ]; then
+    # The server's context, so the Runtime trims history before it overflows; a cap on the answer; room for a slow first prompt.
+    for alias in local guide; do
+      cset "providers.models.llamacpp.$alias.context_window" "$CTX"
+      cset "providers.models.llamacpp.$alias.max_tokens" 1024
+      cset "providers.models.llamacpp.$alias.timeout_secs" 900
+    done
+  fi
   if [ "${CAELZA_SET_AGENT_MODEL:-1}" = 1 ]; then
     current=$(caelza --config-dir "$CFG" config get agents.main.model_provider 2>/dev/null | tail -n1 || true)
     case "$current" in

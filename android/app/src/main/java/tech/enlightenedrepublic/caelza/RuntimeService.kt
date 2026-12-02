@@ -218,7 +218,7 @@ class RuntimeService : Service() {
         store.logsDir.mkdirs()
         val log = File(store.logsDir, "llama-server.log")
         if (log.length() > LOG_ROTATE_BYTES) log.renameTo(File(store.logsDir, "llama-server.log.prev"))
-        val pb = ProcessBuilder(LlamaRuntime.command(server, model, serve.port, serve.ctx))
+        val pb = ProcessBuilder(LlamaRuntime.command(server, model, serve))
             .directory(server.parentFile)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(log))

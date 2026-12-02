@@ -13,6 +13,7 @@ export type RamBand = "small" | "phone" | "medium" | "large";
 /** The DeepSeek R1 builds the ladder hands out, named as the Runtime's `model = …` takes them. */
 export const LADDER: Record<Runner, Record<string, string>> = {
   llamacpp: {
+    "chat": "Qwen3-1.7B-Q4_0",
     "1.5b": "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M",
     "7b": "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M",
   },
@@ -24,8 +25,11 @@ export const LADDER: Record<Runner, Record<string, string>> = {
   },
 };
 
-/** Cael's tier: always the 1.5B, on every device. */
+/** Cael's tier on a hub: the 1.5B. On a phone he shares the one server's model. */
 export const GUIDE_TIER = "1.5b";
+
+/** A phone's default, for the agent and Cael: the quick chat model (R1 is the opt-in thinker, set up in the app). */
+export const PHONE_TIER = "chat";
 
 /** The alias the ladder writes for the agent's model (`<runner>.local`); Cael's is `<runner>.guide`. */
 export const LOCAL_ALIAS = "local";
@@ -58,20 +62,12 @@ export function localPick(runner: Runner, ramMb: number): LocalPick {
   const notes: string[] = [];
   let tier: string;
   if (runner === "llamacpp") {
-    if (ramMb >= 6 * 1024) {
-      tier = "7b";
-      notes.push("7B Q4 on a phone is tight: keep context short (the server runs with -c 4096)");
-    } else {
-      tier = GUIDE_TIER;
-      notes.push(
-        "<= 5 GB RAM: the 1.5B is for chat and explanation; not reliable for multi-step tool calls. Bring a provider key for the agent loop",
-      );
-    }
-    if (tier !== GUIDE_TIER) {
-      notes.push(
-        "one llama-server at a time: the agent model is served on :8080; Cael shares it unless you run a second server for the guide",
-      );
-    }
+    // Every phone: one model for the agent and Cael, whatever the RAM.
+    tier = PHONE_TIER;
+    notes.push(
+      "Qwen3 1.7B with its thinking off: quick answers on a phone's CPU once its prompt is cached; good at chat, so-so at long tool-using jobs. Bring a provider key for those",
+    );
+    return { runner, tier, model: named(runner, tier), guide: named(runner, tier), notes };
   } else if (ramMb >= 16 * 1024) {
     tier = "14b";
   } else if (ramMb >= 8 * 1024) {

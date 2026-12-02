@@ -1,6 +1,7 @@
 package tech.enlightenedrepublic.caelza.firstrun
 
 import tech.enlightenedrepublic.caelza.model.ModelLadder
+import tech.enlightenedrepublic.caelza.runtime.RuntimeStore
 
 /**
  * The first run's shape, with nothing Android in it so the tests can walk
@@ -54,11 +55,30 @@ object FirstRun {
         "risk_profiles.guide.auto_approve" to "[\"$GUIDE_TOOL\"]",
     )
 
-    /** The free, local door: the pick's models behind the llamacpp aliases, the agent on the big one, Cael on the 1.5B. */
+    /** Longest answer on the phone's model, thinking included: a runaway reply stops instead of running for minutes. */
+    const val LOCAL_MAX_TOKENS = 1024
+
+    /** Seconds the Runtime waits on the phone's model: a first, uncached prompt can take a few minutes on a slow phone. */
+    const val LOCAL_TIMEOUT_S = 900
+
+    /**
+     * The free, local door: the pick's model behind both llamacpp aliases (one server serves the
+     * agent and Cael), its context so the Runtime trims history before the server overflows, a
+     * cap on the answer, room for a slow first prompt, and the agent on the local profiles (a
+     * few tools, a short history: RuntimeStore.localRiskBlock).
+     */
     fun localConfig(pick: ModelLadder.Pick): List<Pair<String, String>> = listOf(
         "providers.models.llamacpp.local.model" to pick.agent.name,
+        "providers.models.llamacpp.local.context_window" to pick.ctx.toString(),
+        "providers.models.llamacpp.local.max_tokens" to LOCAL_MAX_TOKENS.toString(),
+        "providers.models.llamacpp.local.timeout_secs" to LOCAL_TIMEOUT_S.toString(),
         "providers.models.llamacpp.guide.model" to pick.guide.name,
+        "providers.models.llamacpp.guide.context_window" to pick.ctx.toString(),
+        "providers.models.llamacpp.guide.max_tokens" to LOCAL_MAX_TOKENS.toString(),
+        "providers.models.llamacpp.guide.timeout_secs" to LOCAL_TIMEOUT_S.toString(),
         "agents.main.model_provider" to pick.providerAgent,
+        "agents.main.risk_profile" to RuntimeStore.LOCAL_PROFILE,
+        "agents.main.runtime_profile" to RuntimeStore.LOCAL_PROFILE,
     ) + caelConfig(pick.providerGuide)
 
     /**
@@ -70,6 +90,9 @@ object FirstRun {
         "providers.models.${provider.id}.default.api_key" to key.trim(),
         "providers.models.${provider.id}.default.model" to model.trim().ifEmpty { provider.best.id },
         "agents.main.model_provider" to provider.alias,
+        // A provider's model reads a full prompt in a moment: every tool and the Runtime's defaults again.
+        "agents.main.risk_profile" to RuntimeStore.KEY_PROFILE,
+        "agents.main.runtime_profile" to RuntimeStore.KEY_PROFILE,
     ) + caelConfig(provider.alias)
 
     /** A key is one word of some length; the provider says the rest when it is wrong. */
@@ -81,18 +104,13 @@ object FirstRun {
     /** Cael's line about the pick, in his voice. */
     fun pickLine(pick: ModelLadder.Pick): String {
         val gb = "%.1f".format(pick.ramMb / 1024.0)
-        val what = if (pick.agent.tier == pick.guide.tier) {
-            "one model, ${pick.agent.name} (${pick.agent.mib} MiB), for the agent and for me"
+        val what = "one model, ${pick.agent.name} (${pick.agent.mib} MiB), for the agent and for me"
+        val honest = if (!pick.thinker) {
+            "It answers in seconds once it has warmed up; the very first reply takes a minute while it reads who your agent is. " +
+                "It is good at chat, less so at long tool-using jobs; for those, bring a key later."
         } else {
-            "${pick.agent.name} (${pick.agent.mib} MiB) for the agent and the 1.5B (${pick.guide.mib} MiB) for me"
-        }
-        val honest = if (pick.agent.tier == GUIDE_TIER_SHORT) {
-            "It is good at chat and explanations, less so at long tool-using jobs; for those, bring a key later and keep me local."
-        } else {
-            "It is tight on a phone, so the agent keeps its context short."
+            "It thinks before it answers, so every reply takes minutes on a phone. Untick the thinker for quick answers."
         }
         return "This phone has about $gb GB of RAM, so you'd get $what. $honest"
     }
-
-    private const val GUIDE_TIER_SHORT = ModelLadder.GUIDE_TIER
 }
