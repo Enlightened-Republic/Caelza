@@ -123,6 +123,9 @@ def test_the_app_strip_follows_the_layout_with_the_agents_name():
     assert "<ShellSync />" in app
     sync = (WEB / "components" / "ShellSync.tsx").read_text(encoding="utf-8")
     assert "tellShell(mode, name, pronoun)" in sync and "objectPronoun(" in sync
+    # An unnamed agent is "Your agent" in the strip, never its alias ("main is awake").
+    assert 'const name = named && named !== mine ? named : "";' in sync
+    assert '?: "Your agent"' in STRIP
     assert 'const val JS_NAME = "caelzaShell"' in BRIDGE
     assert "fun setLayout(mode: String?, name: String?, pronoun: String?)" in BRIDGE
     assert "caelzaShell" in (WEB / "lib" / "simple.ts").read_text(encoding="utf-8")

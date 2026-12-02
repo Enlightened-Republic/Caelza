@@ -30,7 +30,10 @@ export function ShellSync() {
     };
   }, [hasShell]);
 
-  const name = useAgentName(mine ?? "");
+  // Until the agent has a name, useAgentName answers with its alias ("main"); the
+  // strip then says "Your agent" (SimpleStrip.line on an empty name), never the alias.
+  const named = useAgentName(mine ?? "");
+  const name = named && named !== mine ? named : "";
 
   useEffect(() => {
     if (!mine) return;
