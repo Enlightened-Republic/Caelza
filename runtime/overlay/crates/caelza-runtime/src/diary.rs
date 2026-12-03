@@ -183,24 +183,25 @@ fn clip(s: &str, max: usize) -> String {
 /// own point of view before the model reads them, so it is not nudged into
 /// writing "the assistant" itself.
 pub fn first_person(note: &str, owner: Option<&str>) -> String {
-    let them = owner.unwrap_or("they");
-    let pairs: [(&str, &str); 8] = [
+    let named = owner.map(|o| (o.to_string(), format!("{o}'s")));
+    let (they, them, their_cap, their) = match &named {
+        Some((o, os)) => (o.as_str(), o.as_str(), os.as_str(), os.as_str()),
+        None => ("They", "them", "Their", "their"),
+    };
+    let pairs: [(&str, &str); 9] = [
         ("The assistant's", "My"),
         ("the assistant's", "my"),
+        ("Assistant's", "My"),
         ("The assistant", "I"),
         ("the assistant", "I"),
-        ("The user's", if owner.is_some() { "" } else { "Their" }),
-        ("the user's", if owner.is_some() { "" } else { "their" }),
-        ("The user", them),
+        ("The user's", their_cap),
+        ("the user's", their),
+        ("The user", they),
         ("the user", them),
     ];
     let mut out = note.to_string();
     for (from, to) in pairs {
-        if to.is_empty() {
-            out = out.replace(from, &format!("{them}'s"));
-        } else {
-            out = out.replace(from, to);
-        }
+        out = out.replace(from, to);
     }
     out
 }
@@ -216,7 +217,9 @@ pub fn gather(entries: &[MemoryEntry], since: DateTime<Utc>, owner: Option<&str>
                 return None;
             }
             let content = e.content.trim();
-            if content.is_empty() || e.key.starts_with("kept_") || e.key.starts_with("docs/") {
+            // A bare label ("assistant_description") is not a note.
+            let label_only = !content.contains(char::is_whitespace);
+            if content.is_empty() || label_only || e.key.starts_with("kept_") || e.key.starts_with("docs/") {
                 return None;
             }
             let line = match &e.category {
@@ -270,12 +273,13 @@ pub fn build_prompts(p: &Persona, notes: &[String], known: &[String]) -> (String
             user.push_str(&format!("- {k}\n"));
         }
     }
+    // The shape as a template: the phone's 1.7B model follows a shape better than a description.
     user.push_str(
-        "\nWrite exactly two parts.\n\
-         DIARY:\n3 to 6 sentences in my own voice: what happened today, how I felt about it, \
-         what I am curious about next. Only things from my notes.\n\
-         KEEP:\nUp to 3 lines, each \"- something new worth remembering for good | why it matters to me\". \
-         Write \"- nothing new\" if nothing is.",
+        "\nAnswer in exactly this shape:\n\
+         DIARY:\n<3 to 6 sentences in my own voice: what happened today, how I felt, \
+         what I am curious about next; only things from my notes>\n\
+         KEEP:\n- <one new thing worth remembering for good> | <why it matters to me>\n\
+         (at most 3 KEEP lines, or - nothing new)",
     );
     (system, user)
 }
@@ -318,6 +322,11 @@ pub fn parse_reflection(raw: &str) -> Reflection {
     let mut keep_lines = Vec::new();
     let mut in_keep = false;
     for line in text.lines() {
+        // A small model sometimes echoes the template's placeholders back.
+        let t = line.trim();
+        if (t.starts_with('<') && t.ends_with('>')) || t.starts_with("(at most") {
+            continue;
+        }
         if let Some(rest) = heading(line, "KEEP") {
             in_keep = true;
             if !rest.is_empty() {
@@ -338,6 +347,9 @@ pub fn parse_reflection(raw: &str) -> Reflection {
             entry.push(line.to_string());
         }
     }
+    let keep_set: Vec<String> = keep_lines.iter().map(|l| l.trim().to_string()).collect();
+    // ...and sometimes writes its KEEP lines into the entry as well.
+    entry.retain(|l| l.trim().is_empty() || !keep_set.contains(&l.trim().to_string()));
     let entry = entry.join("\n").trim().to_string();
     let mut kept = Vec::new();
     for line in keep_lines {
@@ -504,7 +516,9 @@ mod tests {
             first_person("The assistant greeted the user, Hailey.", Some("Hailey")),
             "I greeted Hailey, Hailey."
         );
-        assert_eq!(first_person("The user asked the assistant's name.", None), "they asked my name.");
+        assert_eq!(first_person("The user asked the assistant's name.", None), "They asked my name.");
+        assert_eq!(first_person("The assistant greeted the user.", None), "I greeted them.");
+        assert_eq!(first_person("Assistant's look", None), "My look");
     }
 
     #[test]
@@ -516,6 +530,7 @@ mod tests {
             entry("user_msg_1", "My name is Hailey", MemoryCategory::Conversation, "2026-12-03T09:00:00Z"),
             entry("assistant_resp_1", "Hi!", MemoryCategory::Conversation, "2026-12-03T09:01:00Z"),
             entry("kept_2026-12-02_1", "old", MemoryCategory::Core, "2026-12-03T11:00:00Z"),
+            entry("core_1", "assistant_description", MemoryCategory::Core, "2026-12-03T11:00:00Z"),
         ];
         let notes = gather(&rows, since, None);
         assert_eq!(notes, vec!["They said: \"My name is Hailey\"", "I described its look."]);
@@ -547,6 +562,11 @@ mod tests {
             render_entry(&r),
             "Today Hailey told me her name! I felt shy.\n\nWhat I kept:\n- Hailey is my owner's name (it's who I live with)\n- likes tea"
         );
+        let echoed = parse_reflection(
+            "DIARY:\nI met Hailey.\n- I love pebbles.\n<3 to 6 sentences in my own voice>\nKEEP:\n- I love pebbles.\n(at most 3 KEEP lines, or - nothing new)",
+        );
+        assert_eq!(echoed.entry, "I met Hailey.");
+        assert_eq!(echoed.kept, vec![("I love pebbles.".to_string(), String::new())]);
         let bare = parse_reflection("Just a plain little entry.");
         assert_eq!(bare.entry, "Just a plain little entry.");
         assert!(bare.kept.is_empty());
