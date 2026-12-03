@@ -100,4 +100,4 @@ jobs:
         working-directory: runtime/.build/src
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
-        run: cargo test --locked -p caelza-runtime --lib diary::
+        run: "cargo test --locked -p caelza-runtime --lib diary::"
