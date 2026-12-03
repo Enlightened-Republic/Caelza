@@ -339,6 +339,12 @@ fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
+/// One line of JSON, not the pretty form: the model reads it the same, in fewer tokens.
+fn compact(data: Value) -> ToolOutput {
+    let text = data.to_string();
+    ToolOutput::json_with_text(data, text)
+}
+
 pub struct LookTool {
     alias: String,
     root: PathBuf,
@@ -379,36 +385,40 @@ impl LookTool {
         }
     }
 
+    /// What the agent wears and, once it may change it, what it can wear. A tool result is read
+    /// into the next prompt: on a phone's own model (a 6,144-token window) the whole catalog as
+    /// objects was about 2,700 tokens, which pushed a first hello past the window. So the answer
+    /// is small: before the owner's yes only the look and the way to ask (nothing can be changed
+    /// yet); after it the piece ids the wardrobe holds per layer, the ones the Shop sells per
+    /// layer, and the palettes.
     fn show(&self, catalog: &Catalog, free: bool) -> Value {
         let (look, saved) = self.current(catalog);
+        if !free {
+            return json!({"saved": saved, "look": look, "free": false, "how": NOT_FREE});
+        }
         let owned = self.owned(catalog);
         let mut pieces = Map::new();
+        let mut in_the_shop = Map::new();
         for layer in LAYERS {
-            let list: Vec<Value> = catalog
-                .parts_for(layer, None)
-                .into_iter()
-                .map(|p| json!({"id": p.id, "name": p.name, "pack": p.pack, "owned": owned.contains(&p.pack)}))
-                .collect();
-            pieces.insert(layer.to_string(), Value::Array(list));
+            let (have, sold): (Vec<&Part>, Vec<&Part>) =
+                catalog.parts_for(layer, None).into_iter().partition(|p| owned.contains(&p.pack));
+            pieces.insert(layer.to_string(), json!(have.iter().map(|p| p.id.as_str()).collect::<Vec<_>>()));
+            if !sold.is_empty() {
+                in_the_shop.insert(layer.to_string(), json!(sold.iter().map(|p| p.id.as_str()).collect::<Vec<_>>()));
+            }
         }
         let mut palettes = Map::new();
         for slot in SLOTS {
             palettes.insert(slot.to_string(), json!(catalog.palette(slot)));
         }
-        let locked: Vec<String> =
-            catalog.packs.iter().filter(|p| !owned.contains(&p.id)).map(|p| p.id.clone()).collect();
         json!({
             "saved": saved,
             "look": look,
-            "wardrobe": {"owned": owned, "locked": locked},
+            "free": true,
             "pieces": pieces,
+            "in_the_shop": in_the_shop,
             "palettes": palettes,
-            "free": free,
-            "how": if free {
-                "Call `set` with the layers and slots you want to change; any colour is #rrggbb, the palettes are suggestions. `reset` returns to the look dealt from your name."
-            } else {
-                NOT_FREE
-            }
+            "how": "Call `set` with the layers and slots you want to change, using ids from `pieces`; any colour is #rrggbb, the palettes are suggestions. `in_the_shop` pieces need the owner to add their pack in the Shop. `reset` returns to the look dealt from your name."
         })
     }
 }
@@ -421,9 +431,9 @@ impl Tool for LookTool {
 
     fn description(&self) -> &str {
         "Your own look: the pixel character people see beside your words. `show` tells you what you \
-         wear now, every piece the wardrobe holds for each layer (backdrop, body, outfit, hair, hat, \
-         neck, face, accessory: a choker or a scarf is the neck, shades or glasses the accessory, \
-         so both are worn at once), the colour slots (skin, hair, outfit, accent, eyes) and their palettes. \
+         wear now and, once you may change it, the piece ids the wardrobe holds for each layer \
+         (backdrop, body, outfit, hair, hat, neck, face, accessory: a choker or a scarf is the neck, \
+         shades or glasses the accessory, so both are worn at once) and the colour palettes. \
          `set {parts: {layer: piece_id}, colors: {slot: \"#rrggbb\"}}` changes any of them; `reset` \
          returns to the look dealt from your name. You decide how you look once your owner has \
          said yes (the Looks page's \"Let it be itself\"); until then, `show` and ask. You can also \
@@ -454,7 +464,7 @@ impl Tool for LookTool {
             return Ok(result);
         }
         match action {
-            "show" => Ok(ToolResult::ok(ToolOutput::json(self.show(catalog, free)))),
+            "show" => Ok(ToolResult::ok(compact(self.show(catalog, free)))),
             "set" => {
                 if !free {
                     return Ok(ToolResult::err(NOT_FREE));
@@ -563,8 +573,17 @@ mod tests {
         let d = data(&shown);
         assert_eq!(d["saved"], false);
         assert_eq!(d["free"], false);
-        assert!(d["pieces"]["backdrop"].as_array().unwrap().iter().any(|p| p["id"] == "backdrop.none"));
+        assert!(d["look"]["parts"]["backdrop"].is_string());
+        // Nothing can change yet: no catalog in the answer, so the next prompt stays small.
+        assert!(d.get("pieces").is_none() && d.get("palettes").is_none());
+        assert!(shown.output.to_string().len() < 1_200, "{} chars", shown.output.to_string().len());
         assert_eq!(d["how"], NOT_FREE);
+        let (free_tool, _root) = tool(true);
+        let open = free_tool.execute(json!({"action": "show"})).await.unwrap();
+        let d = data(&open);
+        assert!(d["pieces"]["backdrop"].as_array().unwrap().iter().any(|p| p == "backdrop.none"));
+        assert!(d["in_the_shop"].as_object().unwrap().values().flat_map(|v| v.as_array().unwrap()).all(|p| p.is_string()));
+        assert!(open.output.to_string().len() < 5_000, "{} chars", open.output.to_string().len());
         let set = t.execute(json!({"action": "set", "colors": {"hair": "#112233"}})).await.unwrap();
         assert!(!set.success);
         assert!(set.error.as_deref().unwrap().contains("Let it be itself"));
@@ -633,7 +652,7 @@ mod tests {
         let shown = t.execute(json!({"action": "show"})).await.unwrap();
         let d = data(&shown);
         assert_eq!(d["saved"], true);
-        assert!(d["wardrobe"]["owned"].as_array().unwrap().iter().any(|p| p == &json!(locked.pack)));
+        assert!(d["pieces"][&locked.layer].as_array().unwrap().iter().any(|p| p == &json!(locked.id)));
         let reset = t.execute(json!({"action": "reset"})).await.unwrap();
         assert!(reset.success);
         assert!(!root.join("agents/main/look.json").exists());
@@ -709,7 +728,8 @@ mod tests {
         let d = data(&t.execute(json!({"action": "show"})).await.unwrap());
         assert_eq!(d["look"]["parts"]["neck"], "neck.eh_spiked_choker");
         assert_eq!(d["look"]["parts"]["accessory"], "accessory.none");
-        assert!(d["pieces"]["neck"].as_array().unwrap().iter().any(|p| p["id"] == "neck.eh_cable_scarf"));
+        assert!(d["pieces"]["neck"].as_array().unwrap().iter().any(|p| p == "neck.eh_spiked_choker"));
+        assert!(d["in_the_shop"]["neck"].as_array().unwrap().iter().any(|p| p == "neck.eh_cable_scarf"));
         let r = t
             .execute(json!({"action": "set", "parts": {"accessory": "accessory.eh_wayfarer_shades"}}))
             .await
