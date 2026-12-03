@@ -58,7 +58,9 @@ def test_both_tools_wait_for_the_owners_one_yes_read_live_from_the_config():
     assert '.get("persona")\n                .and_then(|p| p.get("free"))' in LOOK
     assert "Let it be itself" in LOOK, "the refusal says where the yes is"
     assert "pub use crate::look::{Gate, NOT_FREE};" in IDENTITY
-    assert "if !self.gate.is_free() {" in IDENTITY
+    # Its own soul waits for the yes; USER.md, its notes on the owner, does not (0051, first wake).
+    assert "if file != NOTES_FILE && !self.gate.is_free() {" in IDENTITY
+    assert 'pub const NOTES_FILE: &str = "USER.md";' in IDENTITY
     for guarded in ('"set" => {\n                if !free {', '"reset" => {\n                if !free {'):
         assert guarded in LOOK, guarded
     # Showing and reading never need the yes.
@@ -66,7 +68,7 @@ def test_both_tools_wait_for_the_owners_one_yes_read_live_from_the_config():
 
 
 def test_the_identity_tool_keeps_the_owners_name_line_and_the_runtimes_cap():
-    assert 'pub const FILES: [&str; 2] = ["IDENTITY.md", "SOUL.md"];' in IDENTITY
+    assert 'pub const FILES: [&str; 3] = ["IDENTITY.md", "SOUL.md", "USER.md"];' in IDENTITY
     assert "pub const MAX_CHARS: usize = 20_000;" in IDENTITY
     assert 'if file == "IDENTITY.md" {' in IDENTITY and "Name line" in IDENTITY
 
