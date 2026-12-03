@@ -1,0 +1,295 @@
+First wake: a new agent meets its owner.
+
+Upstream reads BOOTSTRAP.md into the prompt whenever the workspace has one
+(the first-run ritual), but nothing ever wrote one: the Runtime's seed
+(personality_templates, through the gateway's agent create and every agent
+start) fills only the editable files, so a new agent's first hello was just
+its SOUL.md. Set up already gives it its name, look and personality; what was
+missing is the meeting.
+
+This patch seeds Caelza's BOOTSTRAP.md (overlay
+personality_templates/BOOTSTRAP.md, about 2,500 characters for a phone's small
+model) into a new agent's workspace: only where AGENTS.md is seeded in that
+same call (no agent lived there before) and USER.md says nothing about the
+owner yet (Set up's starter USER.md is fine). Existing agents never get it,
+and neither does the guide, Cael. It asks the agent to say hi in persona and
+ask what to call the owner, get to know them one question at a time, offer a
+tour, make the one promise (ask before buying, sending, posting or deleting;
+Pause; private), do one small thing together, and mention Ether Hollow once.
+
+It goes when the agent is done, so it is in the first conversations only:
+- the agent saves its first diary entry (`memory_store` removes it), or
+- USER.md is filled in (the `identity` tool now writes USER.md, without the
+  Looks page's yes, since it is notes on the owner and not the agent's own
+  soul; the Runtime removes the note before it builds the next prompt), or
+- the agent deletes it (upstream's way, where it has file tools).
+Only a note that opens with Caelza's heading is ever removed, never someone
+else's BOOTSTRAP.md. The prompt is built once per conversation, so a
+conversation that started with the note keeps it to its end.
+
+--- a/crates/caelza-runtime/src/agent/personality_templates/mod.rs
++++ b/crates/caelza-runtime/src/agent/personality_templates/mod.rs
+@@ -11,6 +11,9 @@ const TOOLS: &str = include_str!("TOOLS.md");
+ const MEMORY: &str = include_str!("MEMORY.md");
+ const AGENTS: &str = include_str!("AGENTS.md");
+ const AGENTS_NO_MEMORY: &str = include_str!("AGENTS.no-memory.md");
++/// Caelza's first-wake note: a new agent meets its owner with it, then it goes
++/// (`caelza_tools::identity::retire_first_wake`). Not an editor template.
++const FIRST_WAKE: &str = include_str!("BOOTSTRAP.md");
+ 
+ /// Per-render context — substituted into the templates' placeholders.
+ /// Values default to neutral placeholders the user can edit in-place
+@@ -24,6 +27,9 @@ pub struct TemplateContext {
+     /// When `false`, omits MEMORY.md from the rendered set and renders
+     /// the no-memory variant of AGENTS.md.
+     pub include_memory: bool,
++    /// When `true`, a brand-new workspace (its AGENTS.md seeded in this
++    /// call, USER.md not filled in) also gets the first-wake BOOTSTRAP.md.
++    pub first_wake: bool,
+ }
+ 
+ impl Default for TemplateContext {
+@@ -36,10 +42,17 @@ impl Default for TemplateContext {
+                 "Be warm, natural, and clear. Use occasional relevant emojis (1-2 max) and avoid robotic phrasing."
+                     .to_string(),
+             include_memory: true,
++            first_wake: false,
+         }
+     }
+ }
+ 
++/// The first-wake note as a new agent gets it.
++#[must_use]
++pub fn first_wake(ctx: &TemplateContext) -> String {
++    substitute(FIRST_WAKE, ctx)
++}
++
+ fn substitute(template: &str, ctx: &TemplateContext) -> String {
+     template
+         .replace("{agent}", &ctx.agent)
+@@ -96,6 +109,19 @@ pub async fn ensure_personality_preset(
+             written.push(filename);
+         }
+     }
++    // A new agent's first wake: only where AGENTS.md was just seeded (no agent
++    // already lived here) and nobody has written about the owner yet. The Set up
++    // wizard's IDENTITY.md, SOUL.md and starter USER.md may already be there.
++    if ctx.first_wake
++        && written.contains(&"AGENTS.md")
++        && !caelza_tools::identity::user_file_filled(workspace_dir)
++    {
++        let path = workspace_dir.join(caelza_tools::identity::FIRST_WAKE_FILE);
++        if !path.exists() {
++            tokio::fs::write(&path, first_wake(ctx)).await?;
++            written.push(caelza_tools::identity::FIRST_WAKE_FILE);
++        }
++    }
+     Ok(written)
+ }
+ 
+@@ -125,6 +151,66 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn starter_user_md_matches_the_first_wake_check() {
++        // The Runtime's USER.md, the dashboard's userTemplate() and the identity
++        // tool's STARTER_USER are the same starter, or a new agent's note would
++        // retire before its first hello.
++        let ctx = TemplateContext::default();
++        let dir = tempfile::tempdir().unwrap();
++        std::fs::write(dir.path().join("USER.md"), render("USER.md", &ctx).unwrap()).unwrap();
++        assert!(!caelza_tools::identity::user_file_filled(dir.path()));
++    }
++
++    #[test]
++    fn first_wake_note_is_short_and_says_how_it_ends() {
++        let note = first_wake(&TemplateContext::default());
++        assert!(note.starts_with(caelza_tools::identity::FIRST_WAKE_HEADING));
++        // A phone's small model reads it with every prompt; it stays well under the compact cap.
++        assert!(note.chars().count() < 2_800, "{} chars", note.chars().count());
++        for needle in ["What should I call you?", "`identity` tool", "USER.md", "`memory_store`", "Pause"] {
++            assert!(note.contains(needle), "note lost {needle}");
++        }
++    }
++
++    #[tokio::test]
++    async fn new_workspace_gets_the_first_wake_note_beside_set_up_files() {
++        let dir = tempfile::tempdir().unwrap();
++        // What Set up wrote before the Runtime seeded: a soul and the starter USER.md.
++        tokio::fs::write(dir.path().join("SOUL.md"), "# SOUL\nI am Moss.\n").await.unwrap();
++        tokio::fs::write(dir.path().join("USER.md"), caelza_tools::identity::STARTER_USER)
++            .await
++            .unwrap();
++        let ctx = TemplateContext { first_wake: true, ..TemplateContext::default() };
++        let written = ensure_personality_preset(dir.path(), &ctx).await.unwrap();
++        assert!(written.contains(&"BOOTSTRAP.md"), "{written:?}");
++        assert!(caelza_tools::identity::has_first_wake(dir.path()));
++        // Once it is gone it never comes back: AGENTS.md is there now.
++        tokio::fs::remove_file(dir.path().join("BOOTSTRAP.md")).await.unwrap();
++        let again = ensure_personality_preset(dir.path(), &ctx).await.unwrap();
++        assert!(!again.contains(&"BOOTSTRAP.md"));
++        assert!(!dir.path().join("BOOTSTRAP.md").exists());
++    }
++
++    #[tokio::test]
++    async fn existing_agents_and_the_guide_get_no_first_wake_note() {
++        // An agent that already lived here (its AGENTS.md exists) is not new.
++        let lived = tempfile::tempdir().unwrap();
++        tokio::fs::write(lived.path().join("AGENTS.md"), "# mine\n").await.unwrap();
++        let ctx = TemplateContext { first_wake: true, ..TemplateContext::default() };
++        ensure_personality_preset(lived.path(), &ctx).await.unwrap();
++        assert!(!lived.path().join("BOOTSTRAP.md").exists());
++        // A workspace whose owner is already written down is not new either.
++        let known = tempfile::tempdir().unwrap();
++        tokio::fs::write(known.path().join("USER.md"), "Robin, likes frogs.\n").await.unwrap();
++        ensure_personality_preset(known.path(), &ctx).await.unwrap();
++        assert!(!known.path().join("BOOTSTRAP.md").exists());
++        // first_wake off (the default, and the guide's seed): never.
++        let plain = tempfile::tempdir().unwrap();
++        ensure_personality_preset(plain.path(), &TemplateContext::default()).await.unwrap();
++        assert!(!plain.path().join("BOOTSTRAP.md").exists());
++    }
++
+     #[test]
+     fn excluding_memory_drops_memory_md() {
+         let ctx = TemplateContext {
+--- a/crates/caelza-runtime/src/agent/personality.rs
++++ b/crates/caelza-runtime/src/agent/personality.rs
+@@ -114,6 +114,9 @@ pub fn load_personality(workspace_dir: &Path) -> PersonalityProfile {
+     load_personality_files(workspace_dir, PERSONALITY_FILES)
+ }
+ 
++/// The guide's alias: the one new agent that gets no first-wake note.
++pub const FIRST_WAKE_SKIP: &str = "cael";
++
+ pub async fn seed_default_personality(
+     config: &caelza_config::schema::Config,
+     alias: &str,
+@@ -128,6 +131,9 @@ pub async fn seed_default_personality(
+     let ctx = crate::agent::personality_templates::TemplateContext {
+         agent: alias.to_string(),
+         include_memory,
++        // Caelza: every new agent wakes up to meet its owner, except the guide
++        // (`cael`), who is the manual that talks and gets his own files.
++        first_wake: alias != FIRST_WAKE_SKIP,
+         ..Default::default()
+     };
+     crate::agent::personality_templates::ensure_personality_preset(workspace_dir, &ctx).await
+@@ -136,6 +142,10 @@ pub async fn seed_default_personality(
+ /// Load a specific set of personality files from a workspace directory.
+ pub fn load_personality_files(workspace_dir: &Path, filenames: &[&str]) -> PersonalityProfile {
+     let mut profile = PersonalityProfile::default();
++    // Caelza: the first-wake note goes once the agent has written its owner down.
++    if filenames.contains(&"BOOTSTRAP.md") {
++        caelza_tools::identity::retire_first_wake_if_met(workspace_dir);
++    }
+ 
+     for &filename in filenames {
+         let path = workspace_dir.join(filename);
+@@ -415,4 +425,34 @@ mod tests {
+             "memory-backed agent must get the memory-on AGENTS.md variant"
+         );
+     }
++
++    #[tokio::test]
++    async fn a_new_agent_wakes_to_the_first_wake_note_and_the_guide_does_not() {
++        use caelza_config::multi_agent::MemoryBackendKind;
++        let dir = tempfile::tempdir().unwrap();
++        let config = config_with_agent_memory_backend("moss", MemoryBackendKind::Sqlite);
++        let written = seed_default_personality(&config, "moss", dir.path()).await.unwrap();
++        assert!(written.contains(&"BOOTSTRAP.md"), "{written:?}");
++        // It reaches the prompt with the rest of the personality files.
++        let profile = load_personality(dir.path());
++        assert!(profile.get("BOOTSTRAP.md").unwrap().contains("First Wake-Up"));
++
++        let guide = tempfile::tempdir().unwrap();
++        let config = config_with_agent_memory_backend(FIRST_WAKE_SKIP, MemoryBackendKind::Sqlite);
++        seed_default_personality(&config, FIRST_WAKE_SKIP, guide.path()).await.unwrap();
++        assert!(!guide.path().join("BOOTSTRAP.md").exists());
++    }
++
++    #[tokio::test]
++    async fn the_first_wake_note_goes_once_user_md_is_filled_in() {
++        use caelza_config::multi_agent::MemoryBackendKind;
++        let dir = tempfile::tempdir().unwrap();
++        let config = config_with_agent_memory_backend("moss", MemoryBackendKind::Sqlite);
++        seed_default_personality(&config, "moss", dir.path()).await.unwrap();
++        std::fs::write(dir.path().join("USER.md"), "# USER.md\n\nRobin. Likes frogs.\n").unwrap();
++        let profile = load_personality(dir.path());
++        assert!(profile.get("BOOTSTRAP.md").is_none());
++        assert!(!dir.path().join("BOOTSTRAP.md").exists(), "retired from disk too");
++        assert!(profile.get("USER.md").unwrap().contains("Robin"));
++    }
+ }
+--- a/crates/caelza-runtime/src/agent/system_prompt.rs
++++ b/crates/caelza-runtime/src/agent/system_prompt.rs
+@@ -58,6 +58,8 @@ fn load_openclaw_bootstrap_files(
+ 
+     // BOOTSTRAP.md — only if it exists (first-run ritual)
+     let bootstrap_name = CONDITIONAL_BOOTSTRAP_FILES[0];
++    // Caelza: the first-wake note goes once the agent has written its owner down.
++    caelza_tools::identity::retire_first_wake_if_met(workspace_dir);
+     if workspace_dir.join(bootstrap_name).exists() {
+         inject_workspace_file(prompt, workspace_dir, bootstrap_name, max_chars_per_file);
+     }
+--- a/crates/caelza-tools/src/memory_store.rs
++++ b/crates/caelza-tools/src/memory_store.rs
+@@ -94,11 +94,16 @@ impl Tool for MemoryStoreTool {
+         }
+ 
+         match self.memory.store(key, content, category, None).await {
+-            Ok(()) => Ok(ToolResult {
+-                success: true,
+-                output: format!("Stored memory: {key}").into(),
+-                error: None,
+-            }),
++            Ok(()) => {
++                // Caelza: a first memory of its own is the agent's first diary
++                // entry, so the first-wake note (BOOTSTRAP.md) has done its job.
++                crate::identity::retire_first_wake(&self.security.workspace_dir);
++                Ok(ToolResult {
++                    success: true,
++                    output: format!("Stored memory: {key}").into(),
++                    error: None,
++                })
++            }
+             Err(e) => Ok(ToolResult {
+                 success: false,
+                 output: ToolOutput::default(),
+@@ -152,6 +157,25 @@ mod tests {
+         assert_eq!(entry.unwrap().content, "Prefers Rust");
+     }
+ 
++    #[tokio::test]
++    async fn a_first_memory_retires_the_first_wake_note() {
++        let (_tmp, mem) = test_mem();
++        let ws = TempDir::new().unwrap();
++        let note = ws.path().join(crate::identity::FIRST_WAKE_FILE);
++        std::fs::write(&note, format!("{}\n\nSay hi.\n", crate::identity::FIRST_WAKE_HEADING)).unwrap();
++        let security = Arc::new(SecurityPolicy {
++            workspace_dir: ws.path().to_path_buf(),
++            ..SecurityPolicy::default()
++        });
++        let tool = MemoryStoreTool::new(mem, security);
++        let result = tool
++            .execute(json!({"key": "met_robin", "content": "Met Robin today. They like frogs."}))
++            .await
++            .unwrap();
++        assert!(result.success);
++        assert!(!note.exists(), "the first diary entry ends the first wake");
++    }
++
+     #[tokio::test]
+     async fn store_with_category() {
+         let (_tmp, mem) = test_mem();
+--- a/crates/caelza-gateway/src/api_personality.rs
++++ b/crates/caelza-gateway/src/api_personality.rs
+@@ -357,6 +357,7 @@ pub async fn handle_templates(
+             .communication_style
+             .unwrap_or(defaults.communication_style),
+         include_memory: q.include_memory.unwrap_or(memory_default_enabled),
++        first_wake: false,
+     };
+ 
+     let files = render_preset_default(&ctx)
