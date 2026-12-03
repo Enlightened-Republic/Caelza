@@ -89,6 +89,8 @@ import {
   type Tag,
 } from "./setup.logic";
 import { NOT_NOW_KEY, keptKey, mayCreate, meetTarget, needsMeeting, setupMode } from "./meet.logic";
+import { keepFocusedFieldInView } from "@/lib/keyboard";
+import { keyEcho, keyLabel } from "@/lib/keyboard.logic";
 import {
   OLLAMA_DOWNLOAD_PAGE,
   approxGb,
@@ -373,7 +375,12 @@ export default function Setup() {
   // The daemon names the key's field; when it could not be asked, `api_key`
   // (every curated provider's) so the box still shows and the save decides.
   const secretKey = secret?.key ?? (descriptors.length === 0 ? "api_key" : null);
-  const secretLabel = secret?.label || t("setup.key_label");
+  const secretLabel = keyLabel(secret?.label, t("setup.key_label"));
+  const echo = keyEcho(key);
+
+  // The box being typed in stays in sight when the keyboard comes up, including after the
+  // owner went to the browser for a key and came back (the WebView does not scroll to it then).
+  useEffect(() => keepFocusedFieldInView(), []);
   const extras = extraRequiredFields(descriptors);
   const verdict = judgeKey(key, provider?.key_prefix ?? "");
   const extrasFilled = extras.every((d) => (extra[d.key] ?? "").trim() !== "");
@@ -1037,6 +1044,11 @@ export default function Setup() {
               />
             </label>
           ))}
+          {echo ? (
+            <p className="cz-mono" data-setup-key-echo>
+              {echo}
+            </p>
+          ) : null}
           {key.trim() !== "" && !verdict.ok ? (
             <p className="cz-note">{t(verdict.reason === "spaces" ? "setup.key_spaces" : "setup.key_short")}</p>
           ) : null}
