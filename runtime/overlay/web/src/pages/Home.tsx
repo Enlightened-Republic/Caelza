@@ -16,7 +16,12 @@ import {
   RefreshCw,
   Smartphone,
   TabletSmartphone,
+  BookHeart,
+  Shirt,
+  Sparkles,
 } from 'lucide-react';
+import { useSimple } from '@/lib/simple';
+import { lastTalk, moodFor, upToLine } from '@/lib/simple.logic';
 
 import ApprovalQueue from '@/components/ApprovalQueue';
 import { Badge, Button, Card, PageHeader, StatCard } from '@/components/ui';
@@ -168,6 +173,8 @@ export default function Home() {
   }, [agentKey]);
   const mine = agents.data ? existingAgent(agents.data) : null;
   const mineName = useAgentName(mine ?? '');
+  // Simple (the default layout): the agent's face first, no runtime tiles, no "switched off" notices.
+  const simple = useSimple();
   useEffect(() => {
     if (mine) void loadAgentName(mine);
   }, [mine]);
@@ -196,7 +203,7 @@ export default function Home() {
     <div className="space-y-6 p-6">
       <PageHeader
         title="Home"
-        description="Is it alive, is it remembering, what did it do while you were away."
+        description={simple ? `How ${mineName || 'your agent'} is doing.` : 'Is it alive, is it remembering, what did it do while you were away.'}
         actions={
           <Button variant="ghost" size="sm" onClick={refresh} aria-label="Refresh">
             <RefreshCw size={14} aria-hidden="true" />
@@ -204,13 +211,17 @@ export default function Home() {
         }
       />
 
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles">
-        {tiles.map((tile) => (
-          <Link key={tile.label} to={tile.to} className="block rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-pc-accent">
-            <StatCard label={tile.label} value={tile.value} sublabel={tile.sublabel} tone={tile.tone} icon={tile.icon} className="h-full" />
-          </Link>
-        ))}
-      </div>
+      {simple ? (
+        mine && <Face alias={mine} name={mineName} sessions={sessions.data ?? []} />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles">
+          {tiles.map((tile) => (
+            <Link key={tile.label} to={tile.to} className="block rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-pc-accent">
+              <StatCard label={tile.label} value={tile.value} sublabel={tile.sublabel} tone={tile.tone} icon={tile.icon} className="h-full" />
+            </Link>
+          ))}
+        </div>
+      )}
 
       {/* The agents, each with its look (vision M8): the ones you talked to last come first; a tap opens the chat. */}
       <Card>
@@ -258,6 +269,8 @@ export default function Home() {
         <TownCards town={town.data} reload={reload} />
       )}
 
+      {/* Simple shows this only when something is waiting, and never "Procedures are off". */}
+      {(!simple || waitingCount > 0) && (
       <Card>
         <div className="mb-1 flex items-center justify-between">
           <div className="cz-eyebrow">Waiting on you</div>
@@ -265,7 +278,7 @@ export default function Home() {
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">Procedures held at an approval gate, and memories the Mind would not take without you.</p>
         {runs.error && sopEngineOff(runs.error) ? (
-          <p className="text-sm text-pc-text-muted">{SOP_OFF_TEXT}</p>
+          simple ? null : <p className="text-sm text-pc-text-muted">{SOP_OFF_TEXT}</p>
         ) : (
           <>
             {runs.error && <p className="mb-2 text-xs text-status-error">Runs could not be read: {runs.error}</p>}
@@ -281,15 +294,45 @@ export default function Home() {
           </p>
         )}
       </Card>
+      )}
 
-      <Card>
-        <div className="mb-1 cz-eyebrow">Since you were away</div>
-        <p className="mb-3 text-xs text-pc-text-faint">The Mind's attention, what it dreamt, what it committed to; and what the Runtime ran in the last day.</p>
-        <Digest mind={mind.data} digest={digest} runs={buckets.finished} sessions={recent} />
-      </Card>
+      {simple && !(mind.data?.enabled && mind.data.healthy) ? (
+        // No Mind on this device: no "the Mind is not active" notice, just the recent chats.
+        recent.length > 0 && (
+          <Card>
+            <div className="mb-1 cz-eyebrow">Recent chats</div>
+            <ul className="mt-2 space-y-1.5">
+              {recent.map((s) => (
+                <li key={s.session_key} className="flex flex-wrap items-center gap-2 text-sm">
+                  {s.agent_alias && <AgentLook alias={s.agent_alias} size={18} frame="closed" decorative className="shrink-0" />}
+                  <Link to={s.agent_alias ? `/agent/${encodeURIComponent(s.agent_alias)}` : '/agents'} className="text-pc-text hover:underline">
+                    <SessionLabel session={s} />
+                  </Link>
+                  <span className="text-xs text-pc-text-faint">{formatRelative(s.last_activity)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )
+      ) : (
+        <Card>
+          <div className="mb-1 cz-eyebrow">Since you were away</div>
+          <p className="mb-3 text-xs text-pc-text-faint">The Mind's attention, what it dreamt, what it committed to; and what the Runtime ran in the last day.</p>
+          <Digest mind={mind.data} digest={digest} runs={buckets.finished} sessions={recent} />
+        </Card>
+      )}
 
       <Card>
         <div className="mb-3 cz-eyebrow">Go to</div>
+        {simple ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <GoLink to="/agents" icon={<MessageSquare size={16} />} label="Chat" hint="talk together" />
+            <GoLink to="/memory" icon={<BookHeart size={16} />} label="Diary" hint="what they remember" />
+            <GoLink to="/skills" icon={<Sparkles size={16} />} label="Skills" hint="things they can do" />
+            <GoLink to="/where" icon={<TabletSmartphone size={16} />} label="Where I live" hint="phone, devices, apps" />
+            <GoLink to="/style" icon={<Shirt size={16} />} label="Style" hint="looks, shop, make" />
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <GoLink to="/agents" icon={<MessageSquare size={16} />} label={t('nav.agents')} hint="talk to the agent" />
           <GoLink to="/bodies" icon={<TabletSmartphone size={16} />} label="Bodies" hint="phones and sensors" />
@@ -297,8 +340,37 @@ export default function Home() {
           <GoLink to="/procedures" icon={<ClipboardList size={16} />} label="Procedures" hint="what it follows" />
           <GoLink to="/dashboard" icon={<LayoutDashboard size={16} />} label={t('nav.dashboard')} hint="runtime details" />
         </div>
+        )}
       </Card>
     </div>
+  );
+}
+
+/** Simple Home's first card: the agent's face, its mood, one line of what it has been up to, and Chat. */
+function Face({ alias, name, sessions }: { alias: string; name: string; sessions: Session[] }) {
+  const now = Date.now();
+  const last = lastTalk(alias, sessions);
+  const mood = moodFor(last, now);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-4" data-home-face>
+        <span className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] bg-pc-accent/10">
+          <AgentLook alias={alias} size={92} decorative />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-xl font-semibold text-pc-text">{name}</div>
+          <div className="text-sm text-pc-text-secondary">
+            <span aria-hidden="true">{mood.emoji}</span> {mood.word}
+          </div>
+          <p className="text-sm text-pc-text-faint">{upToLine(name, last, now)}</p>
+        </div>
+        <Link to={`/agent/${encodeURIComponent(alias)}`} className="w-full sm:w-auto">
+          <Button className="w-full">
+            <MessageSquare size={14} aria-hidden="true" /> Chat with {name}
+          </Button>
+        </Link>
+      </div>
+    </Card>
   );
 }
 

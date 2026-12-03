@@ -1,0 +1,37 @@
+package tech.enlightenedrepublic.caelza.web
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+
+/**
+ * The dashboard tells the shell its layout and the owner's agent's name and
+ * pronoun (`window.caelzaShell.setLayout`, web components/ShellSync.tsx), so
+ * the status strip can speak Simple ([SimpleStrip]). Kept in prefs so the
+ * strip is right before the dashboard loads next time. Only the gateway's own
+ * pages load in this WebView (MainActivity.TokenHandoff).
+ */
+class ShellBridge(context: Context, private val onChange: () -> Unit) {
+    private val prefs = context.applicationContext.getSharedPreferences(SimpleStrip.PREFS, Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun setLayout(mode: String?, name: String?, pronoun: String?) {
+        prefs.edit()
+            .putString(SimpleStrip.KEY_MODE, SimpleStrip.mode(mode))
+            .putString(SimpleStrip.KEY_NAME, name?.trim()?.take(MAX_NAME) ?: "")
+            .putString(SimpleStrip.KEY_PRONOUN, SimpleStrip.pronoun(pronoun))
+            .apply()
+        main.post(onChange)
+    }
+
+    val simple: Boolean get() = SimpleStrip.mode(prefs.getString(SimpleStrip.KEY_MODE, null)) == SimpleStrip.SIMPLE
+    val name: String get() = prefs.getString(SimpleStrip.KEY_NAME, "") ?: ""
+    val pronoun: String get() = SimpleStrip.pronoun(prefs.getString(SimpleStrip.KEY_PRONOUN, null))
+
+    companion object {
+        const val JS_NAME = "caelzaShell"
+        private const val MAX_NAME = 40
+    }
+}
