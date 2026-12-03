@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+// The Diary page's logic (lib/diary.logic.ts) runs with this suite.
+import "./diary.logic.test.ts";
 import {
   BRAIN_CHOICES,
   brainKind,
