@@ -1,7 +1,7 @@
-"""First wake: a new agent meets its owner (patch 0050).
+"""First wake: a new agent meets its owner (patch 0051).
 
 The Runtime reads BOOTSTRAP.md into the prompt while the workspace has one;
-0050 seeds Caelza's (overlay personality_templates/BOOTSTRAP.md) into a new
+0051 seeds Caelza's (overlay personality_templates/BOOTSTRAP.md) into a new
 agent's workspace only, and it goes once the agent saves a first diary entry
 (`memory_store`), fills in USER.md (the `identity` tool) or deletes it. The
 behaviour is under `cargo test -p caelza-tools` and `-p caelza-runtime`; these
@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = REPO_ROOT / "runtime" / "overlay"
 PATCHES = REPO_ROOT / "runtime" / "patches"
-PATCH = (PATCHES / "0050-first-wake.patch").read_text(encoding="utf-8")
+PATCH = (PATCHES / "0051-first-wake.patch").read_text(encoding="utf-8")
 NOTE = (OVERLAY / "crates" / "caelza-runtime" / "src" / "agent" / "personality_templates" / "BOOTSTRAP.md").read_text(
     encoding="utf-8"
 )
@@ -26,7 +26,7 @@ STARTER_PATCH = (PATCHES / "0046-starter-set.patch").read_text(encoding="utf-8")
 
 def _added(path: str) -> str:
     m = re.search(rf"^\+\+\+ b/{re.escape(path)}\n(.*?)(?=^--- a/|\Z)", PATCH, flags=re.M | re.S)
-    assert m, f"0050 does not touch {path}"
+    assert m, f"0051 does not touch {path}"
     return "\n".join(l[1:] for l in m.group(1).splitlines() if l.startswith("+"))
 
 
@@ -46,7 +46,7 @@ def test_the_patch_touches_only_what_it_claims_and_its_number_is_its_own():
         "crates/caelza-gateway/src/api_personality.rs",
     ], files
     numbers = sorted(p.name[:4] for p in PATCHES.glob("*.patch"))
-    assert numbers.count("0050") == 1
+    assert numbers.count("0051") == 1
     assert "\r" not in PATCH and "\r" not in NOTE, "LF only"
 
 

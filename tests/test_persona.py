@@ -58,7 +58,7 @@ def test_both_tools_wait_for_the_owners_one_yes_read_live_from_the_config():
     assert '.get("persona")\n                .and_then(|p| p.get("free"))' in LOOK
     assert "Let it be itself" in LOOK, "the refusal says where the yes is"
     assert "pub use crate::look::{Gate, NOT_FREE};" in IDENTITY
-    # Its own soul waits for the yes; USER.md, its notes on the owner, does not (0050, first wake).
+    # Its own soul waits for the yes; USER.md, its notes on the owner, does not (0051, first wake).
     assert "if file != NOTES_FILE && !self.gate.is_free() {" in IDENTITY
     assert 'pub const NOTES_FILE: &str = "USER.md";' in IDENTITY
     for guarded in ('"set" => {\n                if !free {', '"reset" => {\n                if !free {'):
