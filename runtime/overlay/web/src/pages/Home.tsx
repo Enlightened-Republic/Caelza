@@ -317,6 +317,12 @@ function AgentTile({ tile }: { tile: AgentTileData }) {
   );
 }
 
+/** A recent chat's line: the agent's name (Lio), not its alias (main). */
+function SessionLabel({ session }: { session: Session }) {
+  const name = useAgentName(session.agent_alias ?? '');
+  return <>{sessionLabel(session, name)}</>;
+}
+
 function GoLink({ to, icon, label, hint }: { to: string; icon: React.ReactNode; label: string; hint: string }) {
   return (
     <Link to={to} className="flex items-center gap-3 rounded-[var(--radius-md)] border border-pc-border bg-pc-elevated p-3 text-sm hover:border-pc-accent/50">
@@ -447,7 +453,7 @@ function Digest({
               <li key={s.session_key} className="flex flex-wrap items-center gap-2 text-sm">
                 {s.agent_alias && <AgentLook alias={s.agent_alias} size={18} frame="closed" decorative className="shrink-0" />}
                 <Link to="/dashboard?tab=sessions" className="text-pc-text hover:underline">
-                  {sessionLabel(s)}
+                  <SessionLabel session={s} />
                 </Link>
                 <span className="text-xs text-pc-text-faint">
                   {s.message_count} message{s.message_count === 1 ? '' : 's'} · {formatRelative(s.last_activity)}
