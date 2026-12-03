@@ -147,7 +147,7 @@ class RuntimeStore(val home: File) {
         // `caelza config set` before the Body is wired) gets the two lines it lacks; without them the
         // Runtime refuses to start the agent ("risk_profile does not name a configured risk_profiles entry").
         // An agent the local door set up before the local profiles moves to them (appended below, same write).
-        val repaired = localDoorProfiles(repairGuideProfile(repairMainAgent(text)))
+        val repaired = repairLocalRuntimeProfile(localDoorProfiles(repairGuideProfile(repairMainAgent(text))))
         if (repaired != text) {
             text = repaired
             changed = true
@@ -173,10 +173,11 @@ class RuntimeStore(val home: File) {
      */
     fun ensureLocalProfiles(): Boolean {
         val config = ensureConfig()
-        val text = config.readText()
+        val before = config.readText()
+        val text = repairLocalRuntimeProfile(before)
         val add = missingLocalProfiles(text)
-        if (add.isEmpty()) return false
-        config.writeText(text + (if (text.endsWith("\n") || text.isEmpty()) "" else "\n") + add)
+        if (add.isEmpty() && text == before) return false
+        config.writeText(text + (if (add.isEmpty() || text.endsWith("\n") || text.isEmpty()) "" else "\n") + add)
         return true
     }
 
@@ -250,6 +251,21 @@ class RuntimeStore(val home: File) {
         const val LOCAL_HISTORY = 12
         const val LOCAL_RECALL = 2
 
+        /**
+         * The longest tool result the phone's model reads back (characters). A tool's answer goes
+         * into the next prompt whole; one large answer (the look tool's whole wardrobe was about
+         * 12,000 characters) took a first hello past the 6,144-token window.
+         */
+        const val LOCAL_TOOL_RESULT_CHARS = 2000
+
+        /**
+         * The prompt budget the Runtime trims the history to on the phone's model: the window
+         * ([tech.enlightenedrepublic.caelza.model.ModelLadder.CONTEXT]) less the reply's
+         * `max_tokens` (1,024), so a long chat drops its oldest turns before llama.cpp runs out
+         * of room for the answer.
+         */
+        const val LOCAL_CONTEXT_TOKENS = 5120
+
         private val RISK_LOCAL = Regex("""^\s*\[risk_profiles\.$LOCAL_PROFILE]""", RegexOption.MULTILINE)
         private val RUNTIME_LOCAL = Regex("""^\s*\[runtime_profiles\.$LOCAL_PROFILE]""", RegexOption.MULTILINE)
         private val RUNTIME_KEY = Regex("""^\s*\[runtime_profiles\.$KEY_PROFILE]""", RegexOption.MULTILINE)
@@ -268,7 +284,34 @@ class RuntimeStore(val home: File) {
                 "excluded_tools = [\n" + body.joinToString("\n") { "  \"$it\"," } + "\n]\n"
         }
 
-        val LOCAL_RUNTIME_BLOCK = "\n[runtime_profiles.$LOCAL_PROFILE]\nmax_history_messages = $LOCAL_HISTORY\nmemory_recall_limit = $LOCAL_RECALL\n"
+        /** The lines of `[runtime_profiles.phone_chat]`, in the order they are written. */
+        private val LOCAL_RUNTIME_LINES = listOf(
+            "max_history_messages" to "$LOCAL_HISTORY",
+            "memory_recall_limit" to "$LOCAL_RECALL",
+            "max_tool_result_chars" to "$LOCAL_TOOL_RESULT_CHARS",
+            "max_context_tokens" to "$LOCAL_CONTEXT_TOKENS",
+        )
+
+        val LOCAL_RUNTIME_BLOCK = "\n[runtime_profiles.$LOCAL_PROFILE]\n" + LOCAL_RUNTIME_LINES.joinToString("") { (k, v) -> "$k = $v\n" }
+
+        /**
+         * A `[runtime_profiles.phone_chat]` written before a line existed (v0.8.6 and earlier had only
+         * the history and the recall) gets the lines it lacks, right under its header, on the next
+         * start; a value set by hand stays. Without the tool-result cap a first hello could fail
+         * with "This request exceeds the selected model's context window".
+         */
+        fun repairLocalRuntimeProfile(text: String): String {
+            val header = RUNTIME_LOCAL.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
+            val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
+            val section = text.substring(lineEnd, sectionEnd)
+            val missing = LOCAL_RUNTIME_LINES.filter { (k, _) ->
+                !Regex("""^[ \t]*${Regex.escape(k)}[ \t]*=""", RegexOption.MULTILINE).containsMatchIn(section)
+            }
+            if (missing.isEmpty()) return text
+            val add = missing.joinToString("") { (k, v) -> "\n$k = $v" }
+            return text.substring(0, lineEnd) + add + text.substring(lineEnd)
+        }
 
         /** The Runtime's defaults under a name the key door can point at. */
         val KEY_RUNTIME_BLOCK = "\n# A provider's model: the Runtime's defaults.\n[runtime_profiles.$KEY_PROFILE]\nmax_tool_iterations = 0\n"

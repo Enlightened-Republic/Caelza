@@ -126,7 +126,7 @@ class BodyWiringTest {
         for (safety in BodyTools.Safety.values()) {
             for (name in BodyTools.names(safety)) assertTrue(name, "\"body__$name\"," in excluded)
         }
-        assertTrue(text.contains("[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\n"))
+        assertTrue(text.contains("[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\nmax_tool_result_chars = 2000\nmax_context_tokens = 5120\n"))
         assertTrue(text.contains("[runtime_profiles.phone]\n"))
         // The Body's wiring keeps them and adds only what it lacks.
         assertTrue(store.ensureBodyWiring("abc"))
@@ -140,6 +140,33 @@ class BodyWiringTest {
             RuntimeStore.missingLocalProfiles("[risk_profiles.phone_chat]\nlevel = \"supervised\"\n"),
         )
         assertEquals("", RuntimeStore.missingLocalProfiles(text))
+    }
+
+    @Test
+    fun a_small_prompts_profile_from_before_gets_the_tool_result_cap_and_the_budget_on_the_next_start() {
+        // v0.8.6's section: the history and the recall only, then the next table.
+        val old = "[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\n\n[agents.main.precheck]\nenabled = true\n"
+        val repaired = RuntimeStore.repairLocalRuntimeProfile(old)
+        assertEquals(
+            "[runtime_profiles.phone_chat]\nmax_tool_result_chars = 2000\nmax_context_tokens = 5120\nmax_history_messages = 12\nmemory_recall_limit = 2\n\n[agents.main.precheck]\nenabled = true\n",
+            repaired,
+        )
+        assertEquals("once is enough", repaired, RuntimeStore.repairLocalRuntimeProfile(repaired))
+        // A value set by hand stays; only the missing line comes.
+        val mine = old.replace("memory_recall_limit = 2\n", "memory_recall_limit = 2\nmax_tool_result_chars = 900\n")
+        val kept = RuntimeStore.repairLocalRuntimeProfile(mine)
+        assertTrue(kept, "max_tool_result_chars = 900" in kept && "max_tool_result_chars = 2000" !in kept && "max_context_tokens = 5120" in kept)
+        // Another table's line of the same name does not count for this one.
+        val elsewhere = old + "\n[runtime_profiles.phone]\nmax_context_tokens = 1\n"
+        assertTrue("max_context_tokens = 5120" in RuntimeStore.repairLocalRuntimeProfile(elsewhere))
+        assertEquals("no section, nothing to do", "[agents.main]\n", RuntimeStore.repairLocalRuntimeProfile("[agents.main]\n"))
+        // Both writers apply it: the first run's and the Body's at every start.
+        val store = RuntimeStore(tmp.root)
+        store.ensureConfig()
+        File(store.configDir, "config.toml").appendText("\n" + old)
+        assertTrue(store.ensureLocalProfiles())
+        assertTrue("max_context_tokens = 5120" in File(store.configDir, "config.toml").readText())
+        assertEquals(1, Regex("\\[runtime_profiles\\.phone_chat]").findAll(File(store.configDir, "config.toml").readText()).count())
     }
 
     @Test
