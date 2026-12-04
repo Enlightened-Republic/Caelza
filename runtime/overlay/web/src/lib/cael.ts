@@ -1,6 +1,6 @@
 // Cael, the guide, made by the dashboard's Setup on a PC (the app makes him on
-// a phone, scripts/model-setup.sh on a hub): the agent, his profile with the one
-// tool, and his files through the personality API. His soul is
+// a phone, scripts/model-setup.sh on a hub): the agent, his profile with no
+// tools, and his files through the personality API. His soul is
 // guide/cael.system.md, copied beside the guide by runtime/build.sh and read
 // here as text.
 import caelSoul from "@/guide/cael.system.md?raw";

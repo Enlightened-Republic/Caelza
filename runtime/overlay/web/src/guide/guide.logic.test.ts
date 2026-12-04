@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+// Cael's instant answers and the think stripping run with the guide's suite (the web package.json lists this file).
+import "./instant.logic.test.ts";
+import "../lib/think.logic.test.ts";
+
 import {
   EMPTY_REPLY,
   GUIDE_SESSION_STORAGE,

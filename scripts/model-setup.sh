@@ -140,13 +140,13 @@ if command -v caelza >/dev/null 2>&1; then
       *) say "agents.main keeps model_provider = $current (set CAELZA_SET_AGENT_MODEL=1 and clear it to switch, or: caelza config set agents.main.model_provider $PROVIDER_AGENT)" ;;
     esac
   fi
-  say "creating Cael (agents.cael, risk profile guide: one tool, shape_agent, so he can give the owner's agent who it is)"
+  say "creating Cael (agents.cael, risk profile guide: read-only, no tools; he explains and shows where to tap)"
   cset agents.cael.model_provider "$PROVIDER_GUIDE"
   cset agents.cael.risk_profile guide
-  cset risk_profiles.guide.level supervised
-  cset risk_profiles.guide.deny_all_tools false
-  cset risk_profiles.guide.allowed_tools '["shape_agent"]'
-  cset risk_profiles.guide.auto_approve '["shape_agent"]'
+  cset risk_profiles.guide.level readonly
+  cset risk_profiles.guide.deny_all_tools true
+  cset risk_profiles.guide.allowed_tools '[]'
+  cset risk_profiles.guide.auto_approve '[]'
 else
   say "caelza is not on PATH: merge runtime/caelza.local-model.example.toml into $CFG/config.toml by hand"
 fi
@@ -154,17 +154,17 @@ fi
 # --- Cael's persona -----------------------------------------------------------
 ws="$CFG/agents/cael/workspace"
 mkdir -p "$ws"
-# Our own earlier soul (ours by its first line, no shape_agent in it) is refreshed; one the owner rewrote is kept.
-if [ ! -f "$ws/SOUL.md" ] || { head -c 40 "$ws/SOUL.md" | grep -q '^You are Cael, the guide inside Caelza' && ! grep -q shape_agent "$ws/SOUL.md"; }; then
+# Our own earlier soul (ours by its first line, not yet "You have no tools") is refreshed; one the owner rewrote is kept.
+if [ ! -f "$ws/SOUL.md" ] || { head -c 40 "$ws/SOUL.md" | grep -q '^You are Cael, the guide inside Caelza' && ! grep -q 'You have no tools' "$ws/SOUL.md"; }; then
   cp "$ROOT/guide/cael.system.md" "$ws/SOUL.md"
   say "Cael's SOUL.md -> $ws/SOUL.md (from guide/cael.system.md)"
 else
   say "Cael's SOUL.md exists; left as is (guide/cael.system.md is the source if you want to refresh it)"
 fi
-if [ ! -f "$ws/IDENTITY.md" ] || grep -q 'never acts' "$ws/IDENTITY.md"; then cat > "$ws/IDENTITY.md" <<'EOF'
+if [ ! -f "$ws/IDENTITY.md" ] || grep -q -e 'never acts' -e "gives the owner's agent who it is" "$ws/IDENTITY.md"; then cat > "$ws/IDENTITY.md" <<'EOF'
 - **Name:** Cael
 - **Pronouns:** he/him
-- **Role:** the guide inside Caelza; explains and encourages, and gives the owner's agent who it is when they first meet
+- **Role:** the guide inside Caelza; explains, and shows the owner where to tap; does nothing for them
 - **Vibe:** warm, cute, personable; short sentences, plain words; glad when things work, honest and kind when they don't; never sarcastic, never scolding
 - **Made by:** Enlightened Republic
 EOF
@@ -179,11 +179,11 @@ I don't know my owner's name yet. When we talk I ask, warmly and once, and I use
 what they tell me about themselves I remember. Until I know it I say "you", never "User".
 EOF
 fi
-if [ ! -f "$ws/AGENTS.md" ] || grep -q 'I run no tools' "$ws/AGENTS.md"; then cat > "$ws/AGENTS.md" <<'EOF'
+if [ ! -f "$ws/AGENTS.md" ] || grep -q -e 'I run no tools' -e 'I run one tool' "$ws/AGENTS.md"; then cat > "$ws/AGENTS.md" <<'EOF'
 # AGENTS.md — how Cael works
 
 Read SOUL.md (who I am) and USER.md (who I'm helping) first. I explain, encourage and point at the next step.
-I run one tool, `shape_agent`, to give the owner's agent who it is when we first meet, and no other; I change no settings.
+I use no tools and change nothing myself: I give the steps, with the exact buttons, and the owner taps them.
 If I'm asked for something only the owner's agent can do, I say so and point at it.
 EOF
 fi

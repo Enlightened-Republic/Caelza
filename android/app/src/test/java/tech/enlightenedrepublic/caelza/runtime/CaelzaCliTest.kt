@@ -82,17 +82,17 @@ class CaelzaCliTest {
         assertEquals("the owner's own edit\n", File(ws, "SOUL.md").readText())
     }
 
-    /** An install from before v0.7.0 has our old Cael (no tool, no meeting): his files are refreshed, the owner's own are kept. */
+    /** Our earlier Cael (v0.7.0 to v0.8.7: a shaping tool and a meeting to lead): his files are refreshed, the owner's own are kept. */
     @Test
     fun caels_old_files_are_refreshed_and_the_owners_own_are_kept() {
         val config = File(tmp.root, ".caelza")
         val ws = File(config, "agents/cael/workspace").apply { mkdirs() }
-        val oldSoul = "You are Cael, the guide inside Caelza, an agent runtime by Enlightened Republic.\nYou do not run tools.\n"
-        val newSoul = "You are Cael, the guide inside Caelza, an agent runtime by Enlightened Republic.\nYou have one tool, `shape_agent`.\n"
+        val oldSoul = "You are Cael, the guide inside Caelza, an agent runtime by Enlightened Republic.\nYou have one tool,\n`shape_agent`.\n"
+        val newSoul = "You are Cael, the guide inside Caelza, an app by Enlightened Republic.\nYou only explain. You have no tools: you never act.\n"
         File(ws, "SOUL.md").writeText(oldSoul)
-        File(ws, "IDENTITY.md").writeText("- **Name:** Cael\n- **Role:** the guide inside Caelza; explains and encourages, never acts\n")
+        File(ws, "IDENTITY.md").writeText("- **Name:** Cael\n- **Role:** the guide inside Caelza; explains and encourages, and gives the owner's agent who it is when they first meet\n")
         File(ws, "USER.md").writeText("# USER.md — Who You're Helping\n\n- **Name:** User\n")
-        File(ws, "AGENTS.md").writeText("# AGENTS.md — how Cael works\n\nI run no tools and change no settings.\n")
+        File(ws, "AGENTS.md").writeText("# AGENTS.md — how Cael works\n\nI run one tool, `shape_agent`, to give the owner's agent who it is when we first meet.\n")
         CaelzaCli.writeCaelPersona(config, newSoul)
         assertEquals(newSoul, File(ws, "SOUL.md").readText())
         assertEquals(CaelzaCli.IDENTITY, File(ws, "IDENTITY.md").readText())
@@ -106,5 +106,9 @@ class CaelzaCliTest {
         assertEquals("- **Name:** Sam\n", File(ws, "USER.md").readText())
         assertTrue(CaelzaCli.staleSoul(oldSoul))
         assertTrue(!CaelzaCli.staleSoul(newSoul) && !CaelzaCli.staleSoul("the owner's own edit\n"))
+        // The current texts are never stale, so a start leaves them as they are.
+        assertTrue(CaelzaCli.STALE_IDENTITY.none { CaelzaCli.IDENTITY.contains(it) })
+        assertTrue(CaelzaCli.STALE_AGENTS.none { CaelzaCli.AGENTS.contains(it) })
+        assertTrue(!CaelzaCli.AGENTS.contains("shape_agent") && !CaelzaCli.IDENTITY.contains("shape_agent"))
     }
 }
