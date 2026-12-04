@@ -27,7 +27,7 @@ used/limit, two numbers), `GET /health`.
 | `OPENROUTER_API_KEY` | ER's OpenRouter key (secret) | none: OpenRouter models are not offered |
 | `NVIDIA_NIM_API_KEY` | ER's NVIDIA NIM key (secret) | none: `nim/` models are not offered |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The shared counter (secret token) | none: each server instance counts on its own, fine for a first try only |
-| `FREE_MODELS` | Comma list of model ids; `nim/…` go to NIM, the rest must end in `:free` | a few OpenRouter free models + two NIM ones |
+| `FREE_MODELS` | Comma list of model ids; `nim/…` go to NIM, the rest must end in `:free` | a few OpenRouter free models + two NIM ones (`nim/nvidia/nemotron-3.5-super-vl-120b-a12b`, `nim/nvidia/nemotron-3-ultra-550b-a55b`) |
 | `FREE_DAILY_REQUESTS` | The shared pool per UTC day | 2000 |
 | `FREE_IP_PER_MINUTE` | Flood guard per address | 20 |
 | `FREE_MAX_TOKENS` | Cap on each answer's length | 1024 |
@@ -51,6 +51,14 @@ used/limit, two numbers), `GET /health`.
 6. To ship it: set `FREE_RELAY_DEFAULT` in
    `runtime/overlay/web/src/lib/freeTier.logic.ts` to that address (a custom
    domain is nicer, e.g. `https://free.<your domain>/v1`) and release.
+
+It is live at `https://caelza-free-relay.vercel.app` (OpenRouter + NVIDIA NIM),
+and that is the app's built-in `FREE_RELAY_DEFAULT`. Caelza Free is still off
+until the owner turns it on.
+
+NIM retires models now and then (an old id answers HTTP 410). If `/health`
+shows fewer models or a NIM model fails, check build.nvidia.com and update
+`DEFAULT_MODELS` in `lib/relay.mjs` (or the `FREE_MODELS` variable).
 
 Cloudflare instead: `npx wrangler deploy` from `relay/`, and
 `npx wrangler secret put OPENROUTER_API_KEY` (and the others) for each secret.

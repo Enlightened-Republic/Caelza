@@ -24,8 +24,8 @@ export const DEFAULT_MODELS = [
   "deepseek/deepseek-chat-v3-0324:free",
   "qwen/qwen3-235b-a22b:free",
   "mistralai/mistral-small-3.2-24b-instruct:free",
-  "nim/meta/llama-3.3-70b-instruct",
-  "nim/nvidia/llama-3.3-nemotron-super-49b-v1",
+  "nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nim/nvidia/nemotron-3-ultra-550b-a55b",
 ];
 
 export const POOL_EMPTY =

@@ -48,10 +48,10 @@ test("the caller's Authorization never reaches the upstream; ours does", async (
 
 test("nim/ models go to NVIDIA with the NIM key and the prefix dropped", async () => {
   const seen = [];
-  await handle(chatReq({ ...hello, model: "nim/meta/llama-3.3-70b-instruct" }), ENV, { store: memoryStore(), fetch: fakeUpstream(200, seen), now: NOW });
+  await handle(chatReq({ ...hello, model: "nim/nvidia/nemotron-3.5-super-vl-120b-a12b" }), ENV, { store: memoryStore(), fetch: fakeUpstream(200, seen), now: NOW });
   assert.match(seen[0].url, /integrate\.api\.nvidia\.com/);
   assert.equal(seen[0].init.headers.Authorization, "Bearer test-nim");
-  assert.equal(JSON.parse(seen[0].init.body).model, "meta/llama-3.3-70b-instruct");
+  assert.equal(JSON.parse(seen[0].init.body).model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
   assert.deepEqual(route("x/y:free"), { upstream: "openrouter", model: "x/y:free" });
 });
 
