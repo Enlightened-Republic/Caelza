@@ -105,10 +105,10 @@ test("every scan status has plain words", () => {
 test("what a skill can do is said in plain sentences", () => {
   const lines = needsLines({ keys: ["TODOIST_API_KEY"], programs: ["curl"], installs: ["brew jq"], files: ["~/.todoist.json"], websites: ["api.todoist.com"], os: [] });
   assert.equal(lines.length, 5);
-  assert.match(lines[0], /keys or passwords: TODOIST_API_KEY/);
-  assert.match(lines[1], /Runs programs on your device: curl/);
-  assert.match(lines[4], /websites: api\.todoist\.com/);
-  assert.match(needsLines({ keys: [], programs: [], installs: [], files: [], websites: [], os: [] })[0], /doesn't say it needs anything/);
+  assert.match(lines[0]!, /keys or passwords: TODOIST_API_KEY/);
+  assert.match(lines[1]!, /Runs programs on your device: curl/);
+  assert.match(lines[4]!, /websites: api\.todoist\.com/);
+  assert.match(needsLines({ keys: [], programs: [], installs: [], files: [], websites: [], os: [] })[0]!, /doesn't say it needs anything/);
 });
 
 test("no install without the owner's yes", () => {
