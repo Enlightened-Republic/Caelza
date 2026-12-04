@@ -90,6 +90,8 @@ import {
 } from "./setup.logic";
 import { NOT_NOW_KEY, keptKey, mayCreate, meetTarget, needsMeeting, setupMode } from "./meet.logic";
 import { keepFocusedFieldInView } from "@/lib/keyboard";
+import { giveBrain, shellCanOpenSetup, shellOpenSetup } from "@/lib/brain";
+import { brainDoor, type BrainDoor } from "@/lib/brain.logic";
 import { keyEcho, keyLabel } from "@/lib/keyboard.logic";
 import {
   OLLAMA_DOWNLOAD_PAGE,
@@ -162,6 +164,8 @@ interface Done {
   noBrain?: boolean;
   /** Cael, the guide, is here to meet the owner. */
   cael?: boolean;
+  /** The agent that was there got a new brain (lib/brain.ts); false when a restart still has to pick it up. */
+  rebrained?: { reloaded: boolean };
 }
 
 export default function Setup() {
@@ -227,6 +231,19 @@ export default function Setup() {
   }, [editing, target]);
   /** The alias the name, the personality and the look go to. */
   const meetAlias = editing && !adding ? target : AGENT_NAME;
+
+  // Change the brain of the agent that is there (`/setup?brain=key|local`, the Simple
+  // Dashboard's cards, "Change its brain"): the doors write onto it (lib/brain.ts), never
+  // through the wizard, which can only make a second agent.
+  const askedDoor = brainDoor(params.get("brain"));
+  const [brainAsked, setBrainAsked] = useState(false);
+  const rebrain = editing && !adding && (askedDoor !== null || brainAsked);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !editing || askedDoor === null) return;
+    opened.current = true;
+    setScreen(askedDoor === "key" ? "provider" : "local");
+  }, [editing, askedDoor]);
 
   // The key door.
   const [more, setMore] = useState(false);
@@ -422,7 +439,34 @@ export default function Setup() {
     await syncMindTraits(alias).catch(() => undefined);
   };
 
-  const apply = async (staged: StagedProvider, guide?: string) => {
+  /** The agent that is there gets this brain; nothing else about it changes. */
+  const rebrainTo = async (door: BrainDoor, staged: StagedProvider, guide?: string) => {
+    if (!target) return;
+    setBusy(true);
+    setErrors([]);
+    try {
+      const r = await giveBrain(target, door, staged);
+      const label = targetName && !needsMeeting(target, targetName, false) ? targetName : agentLabel.trim() || target;
+      setDone({ agent: target, label, provider: staged, guide, cael: (state?.agents ?? []).includes(GUIDE), rebrained: { reloaded: r.reloaded } });
+      setScreen("done");
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : String(e)]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** "Change its brain": the doors, for the agent that is there. On the phone app, the app's own setup has the local door (it fetches the model). */
+  const changeBrain = () => {
+    setBrainAsked(true);
+    go("doors");
+  };
+
+  const apply = async (staged: StagedProvider, guide?: string, door: BrainDoor = "key") => {
+    if (rebrain) {
+      await rebrainTo(door, staged, guide);
+      return;
+    }
     // Never a second agent by itself: with one there, only after "Add another agent" and a yes.
     if (!mayCreate(mode, addAnother) && !(mode === "unknown" && stateFailed)) {
       setErrors(["You already have an agent, so I did not make another one. Press Back to name the one you have."]);
@@ -552,7 +596,7 @@ export default function Setup() {
 
   const useLocal = () => {
     if (busy) return;
-    void apply(stagedLocal(), pick.guide);
+    void apply(stagedLocal(), pick.guide, "local");
   };
 
   // One press on a PC: pull what Ollama lacks (the agent's model, then Cael's),
@@ -571,7 +615,7 @@ export default function Setup() {
         setPulled((prev) => (prev.includes(name) ? prev : [...prev, name]));
       }
       setPull(null);
-      await apply(stagedLocal(), pick.guide);
+      await apply(stagedLocal(), pick.guide, "local");
     } catch (e) {
       setPull(null);
       if (!ctl.signal.aborted) setErrors([e instanceof Error ? e.message : String(e)]);
@@ -696,6 +740,12 @@ export default function Setup() {
             {t("name.another")}
           </button>
           {meeting ? (
+            <button type="button" className="cz-btn-text" onClick={changeBrain} disabled={busy} data-setup-change-brain>
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+              Change its brain (free, or your own key)
+            </button>
+          ) : null}
+          {meeting ? (
             <button type="button" className="cz-btn-text" onClick={() => void askAddAnother()} disabled={busy} data-setup-add-another>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add another agent
@@ -737,15 +787,22 @@ export default function Setup() {
     }
 
     case "doors":
-      title = t("setup.title_doors");
-      body = t("setup.body_doors");
+      title = rebrain ? "Change its brain" : t("setup.title_doors");
+      body = rebrain
+        ? "Pick how your agent thinks. It keeps its name, its look, its memory and your chats."
+        : t("setup.body_doors");
       actions = (
         <>
-          <button type="button" className="cz-btn cz-btn-primary" onClick={() => go("local")}>
+          <button
+            type="button"
+            className="cz-btn cz-btn-primary"
+            onClick={() => (rebrain && shellCanOpenSetup() ? shellOpenSetup("local") : go("local"))}
+            data-setup-door-local
+          >
             <Sparkles className="h-5 w-5" aria-hidden="true" />
             {t("setup.door_local")}
           </button>
-          <button type="button" className="cz-btn cz-btn-secondary" onClick={() => go("provider")}>
+          <button type="button" className="cz-btn cz-btn-secondary" onClick={() => go("provider")} data-setup-door-key>
             <KeyRound className="h-5 w-5" aria-hidden="true" />
             {t("setup.door_key")}
           </button>
@@ -1074,8 +1131,12 @@ export default function Setup() {
       title = t("setup.title_done");
       body = done ? (
         <>
-          {done.noBrain
-            ? `${done.label} is yours, but it has no brain yet. On a phone, open Set up with Cael in the Caelza app and pick Free and local or Bring your own key; on a computer, use Advanced setup below. ${done.label} keeps its name and look.`
+          {done.rebrained
+            ? `${done.label} now thinks with ${done.provider?.model ?? ""} (${done.provider?.provider_type ?? ""}). Everything it remembers and every chat stays.${
+                done.rebrained.reloaded ? "" : " Stop and start Caelza once so it starts using it."
+              }`
+            : done.noBrain
+            ? `${done.label} is yours, but it has no brain yet. Give it one now: free on this device, or your own key. ${done.label} keeps its name and look.`
             : done.adopted
             ? `${done.label} is yours. It runs on the model this device set up (${done.adopted}), and it does not know you yet.`
             : done.provider && done.guide
@@ -1091,14 +1152,20 @@ export default function Setup() {
       ) : null;
       actions = (
         <>
-          {done?.cael ? (
+          {done?.noBrain && !done.rebrained ? (
+            <button type="button" className="cz-btn cz-btn-primary" onClick={changeBrain} data-setup-give-brain>
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
+              Give it a brain
+            </button>
+          ) : null}
+          {done?.cael && !done.rebrained && !done.noBrain ? (
             <button type="button" className="cz-btn cz-btn-primary" onClick={() => navigate(`/agent/${GUIDE}`)} data-setup-meet-cael>
               Meet Cael
             </button>
           ) : null}
           <button
             type="button"
-            className={done?.cael ? "cz-btn-text" : "cz-btn cz-btn-primary"}
+            className={(done?.cael && !done.rebrained) || (done?.noBrain && !done.rebrained) ? "cz-btn-text" : "cz-btn cz-btn-primary"}
             onClick={() => navigate(`/agent/${encodeURIComponent(done?.agent ?? "main")}`)}
           >
             {t("setup.open_chat")}
@@ -1108,8 +1175,9 @@ export default function Setup() {
       break;
   }
 
-  const [n, total] = steps[screen];
-  const prev = back[screen];
+  // Changing a brain is its own short errand: no step count, and the doors are where it starts.
+  const [n, total] = rebrain ? [0, 0] : steps[screen];
+  const prev = rebrain && askedDoor !== null && (screen === "doors" || (screen === "provider" && askedDoor === "key") || (screen === "local" && askedDoor === "local")) ? undefined : back[screen];
 
   return (
     <div className="cz-setup">
@@ -1157,7 +1225,16 @@ export default function Setup() {
         <div className="cz-setup-actions">{actions}</div>
 
         <footer className="cz-setup-foot">
-          <Link to="/quickstart">{t("setup.advanced")}</Link>
+          {mode === "edit" ? (
+            // The full wizard only ever makes a new agent; with one here it says so, so a key typed there is not lost on a second one.
+            <Link to="/quickstart" data-setup-advanced>
+              {t("setup.advanced")} (makes a separate, new agent)
+            </Link>
+          ) : (
+            <Link to="/quickstart" data-setup-advanced>
+              {t("setup.advanced")}
+            </Link>
+          )}
           <Link to="/" onClick={notNow}>
             {t("setup.skip")}
           </Link>
