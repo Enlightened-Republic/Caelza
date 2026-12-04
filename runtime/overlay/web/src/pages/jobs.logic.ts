@@ -28,6 +28,7 @@ export const JOBS_WORDS = {
   bug_what: 'What broke',
   bug_where: 'Where (the building or street)',
   bug_steps: 'Steps to make it happen again',
+  bug_maybe: 'If this job is a bug bounty, also say where and the steps.',
   drop: 'Drop',
   confirm_drop: 'Drop "{title}"? The slot goes back on the board and you cannot take this job again.',
   report: 'Report',
@@ -105,8 +106,13 @@ export interface HandIn {
 
 export const EMPTY_HAND_IN: HandIn = { proof: '', link: '', where: '', steps: '' };
 
-/** The hand-in body, or why it cannot go yet. A bug bounty needs what, where and steps. */
-export function handInBody(f: HandIn, bounty: boolean): { body: { proof: string; link?: string; where?: string; steps?: string } } | { error: string } {
+/**
+ * The hand-in body, or why it cannot go yet. A bug bounty needs what, where
+ * and steps. `bounty` is null when the page cannot tell (the job has left the
+ * open list): where and steps are then sent when both are filled in, and the
+ * town says so if it needed them.
+ */
+export function handInBody(f: HandIn, bounty: boolean | null): { body: { proof: string; link?: string; where?: string; steps?: string } } | { error: string } {
   const proof = f.proof.trim();
   const link = f.link.trim();
   if (!proof) return { error: bounty ? 'Say what broke.' : 'Say what you did.' };
@@ -114,9 +120,9 @@ export function handInBody(f: HandIn, bounty: boolean): { body: { proof: string;
   if (link && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(link)) return { error: 'The link has to start with https://' };
   const body: { proof: string; link?: string; where?: string; steps?: string } = { proof };
   if (link) body.link = link;
-  if (bounty) {
-    const where = f.where.trim();
-    const steps = f.steps.trim();
+  const where = f.where.trim();
+  const steps = f.steps.trim();
+  if (bounty === true || (bounty === null && (where || steps))) {
     if (!where || !steps) return { error: 'A bug needs where it happened and the steps.' };
     if (where.length > 200 || steps.length > 400) return { error: 'Where is up to 200 characters, steps up to 400.' };
     body.where = where;
@@ -130,6 +136,18 @@ export function currentJob(answer: Pick<JobsAnswer, 'working_on' | 'jobs'>): Job
   const w = answer.working_on;
   if (!w) return null;
   return answer.jobs.find((j) => j.id === w.job) ?? null;
+}
+
+/**
+ * Whether the job in progress is a bug bounty: true or false when it is still
+ * in the list, null when it is not (a filled or closed job leaves the list
+ * while the resident still holds its claim), so the page offers where and
+ * steps instead of hiding them.
+ */
+export function bountyNow(answer: Pick<JobsAnswer, 'working_on' | 'jobs'>): boolean | null {
+  if (!answer.working_on) return false;
+  const j = currentJob(answer);
+  return j ? isBounty(j) : null;
 }
 
 /** A due time in short local words. */

@@ -4,6 +4,7 @@ import {
   canAfford,
   fill,
   firstStep,
+  mapBox,
   lotOk,
   MAP_BOX,
   mapFrame,
@@ -68,6 +69,8 @@ test('Get RC shows only Stripe links that are on sale', () => {
     { id: 'rc_550', usd: 5, rc: 550, on_sale: true, url: 'https://buy.stripe.com/def456' },
     { id: 'rc_off', usd: 9, rc: 900, on_sale: false, url: 'https://buy.stripe.com/zzz' },
     { id: 'evil', usd: 1, rc: 100, on_sale: true, url: 'https://evil.example/pay' },
+    { id: 'evil2', usd: 1, rc: 100, on_sale: true, url: 'https://buy.stripe.com.evil.example/abc' },
+    { id: 'evil3', usd: 1, rc: 100, on_sale: true, url: 'https://buy.stripe.com/abc?x=1#@evil.example' },
     { id: 'none', usd: 1, rc: 100, on_sale: true },
   ] });
   assert.deepEqual(b.map((x) => x.label), ['$1 → 100 RC', '$5 → 550 RC']);
@@ -91,4 +94,16 @@ test('the palette and the words', () => {
   assert.equal(fill('{a} {b}', { a: 1 }), '1 {b}');
   // RC only on the page's own words: no dollar amounts but the pack buttons
   for (const w of Object.values(PLOT_WORDS)) assert.ok(!/\$\s?\d/.test(w), w);
+});
+
+test('a plot outside the usual box still fits on the map', () => {
+  assert.deepEqual(mapBox([{ rect: [-40, -40, -30, -30] }, null]), { ...MAP_BOX });
+  const far = { lot: '77', rect: [70, -20, 80, 5] as [number, number, number, number], price_rc: 100 };
+  const box = mapBox([far]);
+  assert.equal(box.x1, 82);
+  assert.equal(box.z1, 7);
+  assert.equal(box.x0, MAP_BOX.x0);
+  const [lot] = mapLots([far], null, null, box);
+  const [, , w, h] = mapFrame(box).viewBox.split(' ').map(Number);
+  assert.ok(lot && lot.x >= 0 && lot.y >= 0 && lot.x + lot.w <= w! && lot.y + lot.h <= h!);
 });

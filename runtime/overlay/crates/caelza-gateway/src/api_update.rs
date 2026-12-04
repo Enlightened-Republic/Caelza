@@ -231,14 +231,30 @@ pub fn supported() -> (bool, String) {
     supported_here(std::env::consts::OS, uninstaller)
 }
 
+/// The helper's log, beside the installer.
+pub const SETUP_LOG: &str = "install.log";
+/// The folder Caelza runs from, handed to the helper in its environment.
+pub const APP_ENV: &str = "CAELZA_APP";
+
 /// The helper that waits for Caelza (`pid`) to exit, forces it after
 /// [`EXIT_WAIT_SECS`], then runs the installer. `ping` is the sleep: the
 /// helper runs without a console input, where `timeout` refuses to wait.
-pub fn helper_script(pid: u32, setup: &Path, log: &Path) -> String {
+///
+/// The script holds no path. `cmd.exe` reads a batch file in the console's
+/// code page, so a folder like `C:\Users\José\AppData\Local\Temp` written
+/// into it would not be found; the helper changes to its own folder (`%~dp0`,
+/// which `cmd` takes from the command line) and names the installer and its
+/// log beside it. The install folder comes in [`APP_ENV`] for the same reason.
+///
+/// When the installer does not finish (it ends with an error code), nothing
+/// was going to start Caelza again: the helper starts the Caelza that is still
+/// installed, so a failed update leaves the old version running, not none.
+pub fn helper_script(pid: u32) -> String {
     let flags = SETUP_FLAGS.join(" ");
     [
         "@echo off".to_string(),
         "rem Caelza Update now: wait for Caelza to close, then run the new installer silently.".to_string(),
+        "cd /d \"%~dp0\"".to_string(),
         "set /a n=0".to_string(),
         ":wait".to_string(),
         format!("tasklist /FI \"PID eq {pid}\" /NH 2>nul | find \" {pid} \" >nul || goto run"),
@@ -247,7 +263,11 @@ pub fn helper_script(pid: u32, setup: &Path, log: &Path) -> String {
         "ping -n 2 127.0.0.1 >nul".to_string(),
         "goto wait".to_string(),
         ":run".to_string(),
-        format!("\"{}\" {flags} /LOG=\"{}\"", setup.display(), log.display()),
+        format!("\"{SETUP_ASSET}\" {flags} /LOG=\"{SETUP_LOG}\""),
+        "if not errorlevel 1 goto :eof".to_string(),
+        "rem The installer did not finish: start the Caelza that is still installed.".to_string(),
+        format!("if not defined {APP_ENV} goto :eof"),
+        format!("if exist \"%{APP_ENV}%\\caelza-launch.cmd\" start \"Caelza\" /min cmd /c \"\"%{APP_ENV}%\\caelza-launch.cmd\" /updated\""),
     ]
     .join("\r\n")
         + "\r\n"
@@ -354,11 +374,14 @@ fn launch_helper(setup: &Path) -> Result<(), String> {
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
     let dir = setup.parent().ok_or("the installer has no folder")?;
     let script = dir.join("run-update.cmd");
-    let log = dir.join("install.log");
-    std::fs::write(&script, helper_script(std::process::id(), setup, &log)).map_err(|e| format!("writing {}: {e}", script.display()))?;
+    std::fs::write(&script, helper_script(std::process::id())).map_err(|e| format!("writing {}: {e}", script.display()))?;
+    let app = exe_dir();
     let spawn = |flags: u32| {
-        std::process::Command::new("cmd.exe")
-            .arg("/d")
+        let mut cmd = std::process::Command::new("cmd.exe");
+        if let Some(app) = &app {
+            cmd.env(APP_ENV, app);
+        }
+        cmd.arg("/d")
             .arg("/c")
             .arg(&script)
             .current_dir(dir)
@@ -626,16 +649,28 @@ mod tests {
 
     #[test]
     fn the_helper_waits_for_caelza_then_runs_the_installer_silently() {
-        let s = helper_script(4242, Path::new(r"C:\Temp\caelza-update\0.9.0\Caelza-Setup.exe"), Path::new(r"C:\Temp\caelza-update\0.9.0\install.log"));
+        let s = helper_script(4242);
         assert!(s.contains("tasklist /FI \"PID eq 4242\""));
         assert!(s.contains("taskkill /PID 4242 /F"));
         assert!(s.contains(&format!("geq {EXIT_WAIT_SECS}")));
         assert!(!s.contains("timeout "), "timeout refuses to run without console input");
-        let run = s.lines().last().unwrap();
-        assert!(run.starts_with("\"C:\\Temp\\caelza-update\\0.9.0\\Caelza-Setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"), "{run}");
-        assert!(run.contains("/RELAUNCH=1") && run.contains("/LOG=\"C:\\Temp\\caelza-update\\0.9.0\\install.log\""));
+        let run = s.lines().find(|l| l.starts_with("\"Caelza-Setup.exe\"")).expect("the installer's line");
+        assert!(run.starts_with("\"Caelza-Setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"), "{run}");
+        assert!(run.contains("/RELAUNCH=1") && run.contains("/LOG=\"install.log\""));
         // The wait comes before the run: the installer never starts while Caelza holds its files.
         assert!(s.find(":wait").unwrap() < s.find(":run").unwrap());
         assert!(s.contains("\r\n"));
+    }
+
+    #[test]
+    fn the_helper_holds_no_path_and_brings_the_old_caelza_back_when_the_installer_fails() {
+        let s = helper_script(4242);
+        // cmd.exe reads the script in the console's code page: a path written into it breaks on a name like José.
+        assert!(s.is_ascii());
+        assert!(!s.contains(":\\"), "no drive path in the script: {s}");
+        assert!(s.find("cd /d \"%~dp0\"").unwrap() < s.find(":wait").unwrap());
+        let after = &s[s.find("\"Caelza-Setup.exe\"").unwrap()..];
+        assert!(after.contains("if not errorlevel 1 goto :eof"));
+        assert!(after.contains("%CAELZA_APP%\\caelza-launch.cmd\" /updated"));
     }
 }

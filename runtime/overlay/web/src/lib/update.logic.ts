@@ -91,6 +91,19 @@ export function isBack(statusVersion: string | null | undefined, baseline: strin
   return v !== baseline.trim().replace(/^v/, '');
 }
 
+/** What the wait says when the installer did not finish and the helper started the old Caelza again. */
+export const OLD_VERSION_BACK = 'The installer did not finish, so Caelza started again as it was. Its log is in your Temp folder, under caelza-update.';
+/** How many answers in a row from the old version, after Caelza was seen closed, mean the update did not happen. */
+export const OLD_BACK_POLLS = 2;
+
+/** Whether the Caelza that answers is the one from before the update (and not the one asked for). */
+export function isOldVersion(statusVersion: string | null | undefined, baseline: string, target: string | null | undefined): boolean {
+  const v = (statusVersion ?? '').trim().replace(/^v/, '');
+  const was = baseline.trim().replace(/^v/, '');
+  if (!v || !was || isBack(statusVersion, baseline, target)) return false;
+  return v === was;
+}
+
 /** The message out of an error: the gateway's `{"error": "..."}` body when that is what it is. */
 export function rawError(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e ?? '');

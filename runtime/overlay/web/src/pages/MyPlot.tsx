@@ -6,18 +6,20 @@
 // gateway's (api_world_plot.rs, with the resident's key); the words and the
 // map are plot.logic.ts. Anything that costs RC needs the Spending RC switch
 // and a price the owner saw.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Coins, Eye, Home as HomeIcon, MapPin, Trees, X } from 'lucide-react';
 
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { getWorldHome, type WorldHome } from '@/lib/world';
+import { errorText, taken } from '@/lib/gatewayError';
 import { addPlotItem, buyPlot, getPlot, removePlotItem, stylePlot, type PlotState } from '@/lib/plot';
 import { askConfirm } from '@/lib/ask';
 import {
   canAfford,
   fill,
   firstStep,
+  mapBox,
   mapFrame,
   mapLots,
   packButtons,
@@ -31,10 +33,6 @@ import {
   visitPath,
   type Step,
 } from './plot.logic';
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 export default function MyPlot() {
   const navigate = useNavigate();
@@ -57,21 +55,28 @@ export default function MyPlot() {
   const residents = useMemo(() => (home?.residents ?? []).filter((r) => r.registered), [home]);
   const current = agent ?? home?.agent ?? residents[0]?.agent ?? null;
 
+  // Only the newest read is shown: a slow answer for the resident the owner
+  // just left must not put its plot, prices and balance under the one they picked.
+  const reads = useRef(0);
   const load = useCallback(async () => {
     if (!current) return;
+    const mine = ++reads.current;
     try {
       const s = await getPlot(current);
+      if (mine !== reads.current) return;
       setSt(s);
       setError(null);
       setStep((now) => now ?? firstStep(!!s.plot.mine));
     } catch (e) {
-      setError(errorText(e));
+      if (mine === reads.current) setError(errorText(e));
     }
   }, [current]);
 
   useEffect(() => {
     setSt(null);
     setStep(null);
+    setPicked(null);
+    setNotice(null);
     void load();
   }, [load]);
 
@@ -83,16 +88,21 @@ export default function MyPlot() {
   const packs = packButtons(st?.packs ?? null);
   const name = st?.name || current || '';
 
-  async function tap(label: string, run: () => Promise<{ error?: string; balance?: number }>, done?: string) {
+  /** One tap: true when the town took it. A refusal is shown and answers false. */
+  async function tap(label: string, run: () => Promise<{ error?: string; balance?: number }>, done?: string): Promise<boolean> {
     setBusy(label);
     setNotice(null);
     setError(null);
     try {
-      await run();
+      taken(await run());
       if (done) setNotice(done);
       await load();
+      return true;
     } catch (e) {
       setError(errorText(e));
+      // what the town refused may have changed (a price, the balance, who owns the plot)
+      void load();
+      return false;
     } finally {
       setBusy(null);
     }
@@ -191,7 +201,7 @@ export default function MyPlot() {
                   disabled={busy !== null || !ok || spendOff}
                   onClick={async () => {
                     if (!(await askConfirm({ title: fill(W.confirm_buy, { lot: p.lot, rc: rc(p.price_rc) }), confirmLabel: fill(W.buy, { lot: p.lot, rc: rc(p.price_rc) }) }))) return;
-                    void tap('buy', () => buyPlot(p.lot, p.price_rc, current ?? undefined), fill(W.owned, { lot: p.lot })).then(() => setStep(2));
+                    void tap('buy', () => buyPlot(p.lot, p.price_rc, current ?? undefined), fill(W.owned, { lot: p.lot })).then((ok) => ok && setStep(2));
                   }}
                   data-plot-buy={p.lot}
                 >
@@ -275,7 +285,10 @@ export default function MyPlot() {
                 key={i.id}
                 variant="ghost"
                 disabled={busy !== null || mine.room_left <= 0 || spendOff || !canAfford(balance, i.rc)}
-                onClick={() => void tap('item', () => addPlotItem(i.id, i.rc, current ?? undefined))}
+                onClick={async () => {
+                  if (!(await askConfirm({ title: fill(W.confirm_item, { name: i.name, rc: rc(i.rc) }), confirmLabel: rc(i.rc) }))) return;
+                  void tap('item', () => addPlotItem(i.id, i.rc, current ?? undefined));
+                }}
                 data-plot-item={i.id}
               >
                 {i.name} · {rc(i.rc)}
@@ -312,8 +325,9 @@ function PlotMap({
   picked: string | null;
   onPick?: (lot: string) => void;
 }) {
-  const lots = mapLots(open, mine, picked);
-  const f = mapFrame();
+  const box = mapBox([...open, mine]);
+  const lots = mapLots(open, mine, picked, box);
+  const f = mapFrame(box);
   return (
     <svg viewBox={f.viewBox} className="w-full rounded-[var(--radius-md)]" style={{ background: 'var(--pc-bg-elevated, #1b1d24)', maxHeight: 280 }} role="img" aria-label="Plots for sale">
       <rect x={0} y={f.streetY - 2.5} width={f.width} height={5} fill="#6f6a7a" />

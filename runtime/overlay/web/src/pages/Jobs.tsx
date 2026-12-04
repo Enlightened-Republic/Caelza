@@ -4,15 +4,17 @@
 // then the resident's own claims and how each one went. The data and every tap
 // are the gateway's (api_world_jobs.rs, with the resident's key); the words and
 // the rules the page checks first are jobs.logic.ts. Nothing here spends RC.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Briefcase, Coins, Flag } from 'lucide-react';
 
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { getWorldHome, type WorldHome } from '@/lib/world';
+import { errorText, taken } from '@/lib/gatewayError';
 import { claimJob, dropJob, getJobs, reportJob, submitJob, type JobsState } from '@/lib/jobs';
 import { askConfirm, askText } from '@/lib/ask';
 import {
+  bountyNow,
   claimBlock,
   claimStatus,
   currentJob,
@@ -26,10 +28,6 @@ import {
   reward,
   type HandIn,
 } from './jobs.logic';
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 export default function Jobs() {
   const [home, setHome] = useState<WorldHome | null>(null);
@@ -50,18 +48,28 @@ export default function Jobs() {
   const residents = useMemo(() => (home?.residents ?? []).filter((r) => r.registered), [home]);
   const current = agent ?? home?.agent ?? residents[0]?.agent ?? null;
 
+  // Only the newest read is shown: a slow answer for the resident the owner
+  // just left must not land under the one they picked.
+  const reads = useRef(0);
   const load = useCallback(async () => {
     if (!current) return;
+    const mine = ++reads.current;
     try {
-      setSt(await getJobs(current));
+      const s = await getJobs(current);
+      if (mine !== reads.current) return;
+      setSt(s);
       setError(null);
     } catch (e) {
-      setError(errorText(e));
+      if (mine === reads.current) setError(errorText(e));
     }
   }, [current]);
 
   useEffect(() => {
     setSt(null);
+    // another resident's job: what was typed for the last one does not follow
+    setForm(EMPTY_HAND_IN);
+    setOpen(null);
+    setNotice(null);
     void load();
   }, [load]);
 
@@ -70,7 +78,7 @@ export default function Jobs() {
     setNotice(null);
     setError(null);
     try {
-      await run();
+      taken(await run());
       setNotice(done);
       await load();
       return true;
@@ -98,7 +106,8 @@ export default function Jobs() {
   const answer = st?.jobs ?? null;
   const on = answer?.working_on ?? null;
   const onJob = answer ? currentJob(answer) : null;
-  const bounty = onJob ? isBounty(onJob) : false;
+  // true / false while the job is on the board; null once it has left it (then where and steps are offered).
+  const bounty = answer ? bountyNow(answer) : false;
   const name = st?.name || current || '';
   const who = current ?? undefined;
 
@@ -140,10 +149,11 @@ export default function Jobs() {
           {onJob && <p className="text-xs text-pc-text-faint">Hand in: {onJob.proof}</p>}
           <p className="text-xs text-pc-text-faint">{fill(W.due, { due: dueText(on.due) })}</p>
           <label className="block text-sm text-pc-text-secondary">
-            {bounty ? W.bug_what : W.proof}
+            {bounty === true ? W.bug_what : W.proof}
             <textarea className="cz-input mt-1 w-full" rows={3} maxLength={600} value={form.proof} onChange={(e) => setForm({ ...form, proof: e.target.value })} placeholder={W.proof_hint} data-jobs-proof />
           </label>
-          {bounty && (
+          {bounty === null && <p className="text-xs text-pc-text-faint">{W.bug_maybe}</p>}
+          {bounty !== false && (
             <>
               <label className="block text-sm text-pc-text-secondary">
                 {W.bug_where}
