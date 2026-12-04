@@ -1,7 +1,7 @@
 {
   "_": "The pack catalog behind the Looks and the Shop (vision M8). A look is one part per layer (looks/parts.py draws them; scripts/looks.py export writes the PNGs the dashboard composes) and one colour per slot. Packs are what the Shop sells: `free` packs join the wardrobe with one tap, a priced pack takes an unlock code (`unlock: \"code\"`) signed by the owner's key and checked by the gateway against `unlock.public_key` (scripts/unlock_codes.py mints them); `soon` packs are announced and empty. Add a pack by drawing its parts in parts.py, listing them here, running `python3 scripts/looks.py export`, and `check` keeps everything in step.",
   "version": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-12-03",
   "canvas": {
     "width": 40,
     "height": 44
@@ -115,6 +115,48 @@
       },
       "status": "available",
       "unlock": "code"
+    },
+    {
+      "id": "moods",
+      "name": "Moods",
+      "blurb": "Twelve new faces: winks, sleepy eyes, hearts, tears, sparkles and more, each with its own talking and blinking frames.",
+      "price": "free",
+      "status": "available"
+    },
+    {
+      "id": "salon",
+      "name": "Salon",
+      "blurb": "New hairstyles and new body shapes: ears, horns, jaws and shoulders to mix and match.",
+      "price": "free",
+      "status": "available"
+    },
+    {
+      "id": "closet",
+      "name": "Closet",
+      "blurb": "New outfits and neckwear: lab coat, dress, suit, overalls, ties, pendants and more.",
+      "price": "free",
+      "status": "available"
+    },
+    {
+      "id": "extras",
+      "name": "Hats & Extras",
+      "blurb": "New hats and face accessories: witch hat, bucket hat, hoods, monocles, freckles, floating sparkles and more.",
+      "price": "free",
+      "status": "available"
+    },
+    {
+      "id": "scenes",
+      "name": "Scenes",
+      "blurb": "New backdrops: forests, cities, beaches, cafes and more places for your agent to be.",
+      "price": "free",
+      "status": "available"
+    },
+    {
+      "id": "holiday",
+      "name": "Winter Holiday",
+      "blurb": "Santa hat, antlers, elf hat, candy-cane scarf, ugly sweater, parka and two snowy backdrops.",
+      "price": "free",
+      "status": "available"
     },
     {
       "id": "eh_backwards_snapback",
@@ -772,6 +814,738 @@
       "layer": "accessory",
       "name": "Coin",
       "pack": "arcade",
+      "slots": []
+    },
+    {
+      "id": "face.wink",
+      "layer": "face",
+      "name": "Wink",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.sleepy",
+      "layer": "face",
+      "name": "Sleepy",
+      "pack": "moods",
+      "slots": [
+        "eyes",
+        "skin"
+      ]
+    },
+    {
+      "id": "face.angry",
+      "layer": "face",
+      "name": "Angry",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.surprised",
+      "layer": "face",
+      "name": "Surprised",
+      "pack": "moods",
+      "slots": []
+    },
+    {
+      "id": "face.sad",
+      "layer": "face",
+      "name": "Teary",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.love",
+      "layer": "face",
+      "name": "Smitten",
+      "pack": "moods",
+      "slots": []
+    },
+    {
+      "id": "face.cat",
+      "layer": "face",
+      "name": "Catty",
+      "pack": "moods",
+      "slots": [
+        "eyes",
+        "skin"
+      ]
+    },
+    {
+      "id": "face.sparkle",
+      "layer": "face",
+      "name": "Sparkle",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.dizzy",
+      "layer": "face",
+      "name": "Dizzy",
+      "pack": "moods",
+      "slots": []
+    },
+    {
+      "id": "face.smug",
+      "layer": "face",
+      "name": "Smug",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.shy",
+      "layer": "face",
+      "name": "Shy",
+      "pack": "moods",
+      "slots": [
+        "eyes"
+      ]
+    },
+    {
+      "id": "face.grin",
+      "layer": "face",
+      "name": "Nervous Grin",
+      "pack": "moods",
+      "slots": []
+    },
+    {
+      "id": "body.square",
+      "layer": "body",
+      "name": "Square jaw",
+      "pack": "salon",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "body.heart",
+      "layer": "body",
+      "name": "Heart chin",
+      "pack": "salon",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "body.elf",
+      "layer": "body",
+      "name": "Elf",
+      "pack": "salon",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "body.cat",
+      "layer": "body",
+      "name": "Cat ears",
+      "pack": "salon",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "body.bunny",
+      "layer": "body",
+      "name": "Bunny",
+      "pack": "salon",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "body.horned",
+      "layer": "body",
+      "name": "Little horns",
+      "pack": "salon",
+      "slots": [
+        "skin",
+        "accent"
+      ]
+    },
+    {
+      "id": "hair.pixie",
+      "layer": "hair",
+      "name": "Pixie",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "hair.puff",
+      "layer": "hair",
+      "name": "Afro puff",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "hair.ponytail",
+      "layer": "hair",
+      "name": "Ponytail",
+      "pack": "salon",
+      "slots": [
+        "hair",
+        "accent"
+      ]
+    },
+    {
+      "id": "hair.twintails",
+      "layer": "hair",
+      "name": "Twin tails",
+      "pack": "salon",
+      "slots": [
+        "hair",
+        "accent"
+      ]
+    },
+    {
+      "id": "hair.sidepart",
+      "layer": "hair",
+      "name": "Side part",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "hair.undercut",
+      "layer": "hair",
+      "name": "Undercut",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "hair.braid",
+      "layer": "hair",
+      "name": "Braid",
+      "pack": "salon",
+      "slots": [
+        "hair",
+        "accent"
+      ]
+    },
+    {
+      "id": "hair.wolf",
+      "layer": "hair",
+      "name": "Wolf cut",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "hair.topknot",
+      "layer": "hair",
+      "name": "Top knot",
+      "pack": "salon",
+      "slots": [
+        "hair",
+        "accent"
+      ]
+    },
+    {
+      "id": "hair.pompadour",
+      "layer": "hair",
+      "name": "Pompadour",
+      "pack": "salon",
+      "slots": [
+        "hair"
+      ]
+    },
+    {
+      "id": "outfit.labcoat",
+      "layer": "outfit",
+      "name": "Lab coat",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.sundress",
+      "layer": "outfit",
+      "name": "Sundress",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent",
+        "skin"
+      ]
+    },
+    {
+      "id": "outfit.overalls",
+      "layer": "outfit",
+      "name": "Overalls",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent",
+        "skin"
+      ]
+    },
+    {
+      "id": "outfit.suit",
+      "layer": "outfit",
+      "name": "Suit & tie",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.sailor",
+      "layer": "outfit",
+      "name": "Sailor uniform",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent",
+        "skin"
+      ]
+    },
+    {
+      "id": "outfit.stripetee",
+      "layer": "outfit",
+      "name": "Striped tee",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent",
+        "skin"
+      ]
+    },
+    {
+      "id": "outfit.turtleneck",
+      "layer": "outfit",
+      "name": "Turtleneck",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.armor",
+      "layer": "outfit",
+      "name": "Knight armour",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.pyjamas",
+      "layer": "outfit",
+      "name": "Star pyjamas",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.kimono",
+      "layer": "outfit",
+      "name": "Kimono",
+      "pack": "closet",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.bowtie",
+      "layer": "neck",
+      "name": "Bow tie",
+      "pack": "closet",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.necktie",
+      "layer": "neck",
+      "name": "Necktie",
+      "pack": "closet",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.pendant",
+      "layer": "neck",
+      "name": "Pendant",
+      "pack": "closet",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.bandana",
+      "layer": "neck",
+      "name": "Bandana",
+      "pack": "closet",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.bellcollar",
+      "layer": "neck",
+      "name": "Bell collar",
+      "pack": "closet",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.pearls",
+      "layer": "neck",
+      "name": "Pearl string",
+      "pack": "closet",
+      "slots": []
+    },
+    {
+      "id": "hat.bucket",
+      "layer": "hat",
+      "name": "Bucket hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.witch",
+      "layer": "hat",
+      "name": "Witch hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.cowboy",
+      "layer": "hat",
+      "name": "Cowboy hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.catband",
+      "layer": "hat",
+      "name": "Cat-ear band",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.tophat",
+      "layer": "hat",
+      "name": "Top hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.hood",
+      "layer": "hat",
+      "name": "Hood up",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.party",
+      "layer": "hat",
+      "name": "Party hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.beret",
+      "layer": "hat",
+      "name": "Beret",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.chef",
+      "layer": "hat",
+      "name": "Chef hat",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.viking",
+      "layer": "hat",
+      "name": "Viking helmet",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "accessory.monocle",
+      "layer": "accessory",
+      "name": "Monocle",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.eyepatch",
+      "layer": "accessory",
+      "name": "Eyepatch",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.heartglasses",
+      "layer": "accessory",
+      "name": "Heart glasses",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "accessory.glasses3d",
+      "layer": "accessory",
+      "name": "3D glasses",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.goggles",
+      "layer": "accessory",
+      "name": "Goggles up",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "accessory.freckles",
+      "layer": "accessory",
+      "name": "Freckles",
+      "pack": "extras",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "accessory.whiskers",
+      "layer": "accessory",
+      "name": "Cat whiskers",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.sparkles",
+      "layer": "accessory",
+      "name": "Sparkles",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.notes",
+      "layer": "accessory",
+      "name": "Music notes",
+      "pack": "extras",
+      "slots": []
+    },
+    {
+      "id": "accessory.orbpal",
+      "layer": "accessory",
+      "name": "Orb pal",
+      "pack": "extras",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "backdrop.pines",
+      "layer": "backdrop",
+      "name": "Pine Forest",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.city",
+      "layer": "backdrop",
+      "name": "Night City",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.beach",
+      "layer": "backdrop",
+      "name": "Beach Sunset",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.cafe",
+      "layer": "backdrop",
+      "name": "Rainy Cafe",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.underwater",
+      "layer": "backdrop",
+      "name": "Deep Sea",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.pinkstars",
+      "layer": "backdrop",
+      "name": "Pink Starfall",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.lab",
+      "layer": "backdrop",
+      "name": "Bubbling Lab",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.library",
+      "layer": "backdrop",
+      "name": "Library",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.neonalley",
+      "layer": "backdrop",
+      "name": "Neon Alley",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "backdrop.aurora",
+      "layer": "backdrop",
+      "name": "Aurora Hills",
+      "pack": "scenes",
+      "slots": []
+    },
+    {
+      "id": "hat.santa",
+      "layer": "hat",
+      "name": "Santa hat",
+      "pack": "holiday",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.antlers",
+      "layer": "hat",
+      "name": "Reindeer antlers",
+      "pack": "holiday",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "hat.elf",
+      "layer": "hat",
+      "name": "Elf hat",
+      "pack": "holiday",
+      "slots": [
+        "accent",
+        "outfit"
+      ]
+    },
+    {
+      "id": "hat.snow_beanie",
+      "layer": "hat",
+      "name": "Snowflake beanie",
+      "pack": "holiday",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.candy_scarf",
+      "layer": "neck",
+      "name": "Candy scarf",
+      "pack": "holiday",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.xmas_sweater",
+      "layer": "outfit",
+      "name": "Ugly Christmas sweater",
+      "pack": "holiday",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.winter_coat",
+      "layer": "outfit",
+      "name": "Winter parka",
+      "pack": "holiday",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "backdrop.snowfall",
+      "layer": "backdrop",
+      "name": "Snowfall",
+      "pack": "holiday",
+      "slots": []
+    },
+    {
+      "id": "backdrop.tree_lights",
+      "layer": "backdrop",
+      "name": "Tree lights",
+      "pack": "holiday",
+      "slots": []
+    },
+    {
+      "id": "accessory.snowflakes",
+      "layer": "accessory",
+      "name": "Snowflakes",
+      "pack": "holiday",
       "slots": []
     },
     {

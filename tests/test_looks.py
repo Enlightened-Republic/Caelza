@@ -53,7 +53,7 @@ def test_the_catalog_the_parts_and_the_exports_agree():
 
     assert cli.check(catalog) == []
     # The drawn packs, then the Ether Hollow clothing store's items (tests/test_looks_store.py).
-    assert [p["id"] for p in catalog["packs"] if not p.get("store")] == ["starter", "cosmic", "arcade"]
+    assert [p["id"] for p in catalog["packs"] if not p.get("store")] == ["starter", "cosmic", "arcade", "moods", "salon", "closet", "extras", "scenes", "holiday"]
     assert sum(1 for p in catalog["parts"] if p["pack"] == "starter") >= 25
     out = subprocess.run([sys.executable, "-I", str(REPO_ROOT / "scripts" / "looks.py"), "check"], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
@@ -227,3 +227,28 @@ def test_manifest_points_at_the_looks():
     assert rt["looks_patch"] == "runtime/patches/0011-looks-and-shop.patch"
     for key in ("looks_catalog", "looks_parts", "looks_api", "looks_patch"):
         assert (REPO_ROOT / rt[key]).is_file(), key
+
+
+def test_the_expansion_packs_are_free_and_each_holds_what_it_says():
+    """Moods, Salon, Closet, Hats & Extras, Scenes and the Winter Holiday set (drawn 2026-12-03): free, so a
+    default (dealt from the starter pack alone) never changes, and every piece is a real layer part."""
+    by_pack: dict[str, list[dict]] = {}
+    for p in catalog["parts"]:
+        by_pack.setdefault(p["pack"], []).append(p)
+    want = {
+        "moods": {"face": 12},
+        "salon": {"hair": 10, "body": 6},
+        "closet": {"outfit": 10, "neck": 6},
+        "extras": {"hat": 10, "accessory": 10},
+        "scenes": {"backdrop": 10},
+        "holiday": {"hat": 4, "neck": 1, "outfit": 2, "backdrop": 2, "accessory": 1},
+    }
+    packs = {p["id"]: p for p in catalog["packs"]}
+    for pack, layers in want.items():
+        assert packs[pack]["price"] == "free" and packs[pack]["status"] == "available", pack
+        got: dict[str, int] = {}
+        for p in by_pack[pack]:
+            got[p["layer"]] = got.get(p["layer"], 0) + 1
+        assert got == layers, pack
+    # Nothing new in the starter pack: every agent's dealt default stays as it was.
+    assert sum(1 for p in catalog["parts"] if p["pack"] == "starter") == 31

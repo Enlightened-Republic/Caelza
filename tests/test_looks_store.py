@@ -171,7 +171,7 @@ def test_sync_replaces_only_the_stores_block_and_is_the_same_twice(tmp_path: Pat
     store.sync(town, store.load_v2_dir(v2_checkout), cat, out)
     first = (cat.read_text(encoding="utf-8"), out.read_text(encoding="utf-8"))
     merged = json.loads(first[0])
-    assert [p["id"] for p in merged["packs"] if not p.get("store")] == ["starter", "cosmic", "arcade"], "the drawn packs stay, in order"
+    assert [p["id"] for p in merged["packs"] if not p.get("store")] == ["starter", "cosmic", "arcade", "moods", "salon", "closet", "extras", "scenes", "holiday"], "the drawn packs stay, in order"
     assert [p["id"] for p in merged["packs"] if p.get("store")] == [it["pack"] for it in json.loads(first[1])["items"]]
     assert not any(p["pack"] == "eh_studded_leather_jacket" and p["layer"] == "hat" for p in merged["parts"])
     assert {p["id"] for p in merged["parts"] if p["pack"].startswith("eh_")} == {

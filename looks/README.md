@@ -46,6 +46,24 @@ in the agent's `look` tool; the gateway takes a look without a neck).
 3. `python3 scripts/looks.py export`, then look at `runtime/overlay/web/public/looks/sheets/<pack>.png`.
 4. `python3 scripts/looks.py check` (CI runs it through `tests/test_looks.py`).
 
+## The wardrobe packs (all free)
+
+Besides Starter, Cosmic and the paid Arcade, six free packs add 84 pieces. A default is
+dealt from the Starter pack alone, so none of them changes an existing agent's look.
+
+| pack | what it holds |
+| --- | --- |
+| `moods` | 12 faces: wink, sleepy, angry, surprised, sad, love, cat, sparkle, dizzy, smug, shy, grin |
+| `salon` | 10 hairstyles (pixie, puff, ponytail, twin tails, side part, undercut, braid, wolf, topknot, pompadour) and 6 bodies (square, heart, elf, cat, bunny, horned) |
+| `closet` | 10 outfits (lab coat, sundress, overalls, suit, sailor, striped tee, turtleneck, armour, pyjamas, kimono) and 6 neck pieces (bow tie, necktie, pendant, bandana, bell collar, pearls) |
+| `extras` | 10 hats (bucket, witch, cowboy, cat band, top hat, hood, party, beret, chef, viking) and 10 accessories (monocle, eye patch, heart glasses, 3D glasses, goggles, freckles, whiskers, sparkles, notes, orb pal) |
+| `scenes` | 10 backdrops: pines, city, beach, cafe, underwater, pink stars, lab, library, neon alley, aurora |
+| `holiday` | Winter Holiday: Santa hat, antlers, elf hat, snow beanie, candy-cane scarf, ugly sweater, parka, snowfall and tree-lights backdrops, floating snowflakes |
+
+The pieces use a few hundred one-off colours (the `cRRGGBB` entries in `FIXED`): fixed art
+that the owner's colours never change, like the backdrops' skies or a bell's gold. The checker
+requires every non-key colour to be a named fixed one.
+
 ## Stores: pieces made elsewhere, sold one by one for RC
 
 `looks/store/<store>.json` holds a store's items as pieces already placed on
