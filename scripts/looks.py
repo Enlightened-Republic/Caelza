@@ -82,6 +82,33 @@ def pack_of(catalog: dict, pack: str) -> dict:
     return next((p for p in catalog["packs"] if p["id"] == pack), {})
 
 
+def store_tile(catalog: dict, item: dict, scale: int, font) -> Image.Image:
+    """A store item's Shop tile: a close-up of the piece on its own, big enough to see what it is, then
+    the piece worn on the base look. On the worn view alone a jacket or a sweater is a sliver under a
+    head that fills the tile (the head-and-shoulders grid is 40 x 44 and the head is most of it)."""
+    cw, ch = lib.W * scale + 8, lib.H * scale + 26
+    closeup_h = 112
+    im = Image.new("RGBA", (cw, closeup_h + ch), (12, 9, 24, 255))
+    d = ImageDraw.Draw(im)
+    # The close-up: the piece alone, cropped to its pixels, scaled by whole steps to fill the panel.
+    art = lib.render_part(item["id"], "closed")
+    box = art.getbbox()
+    d.rectangle([2, 2, cw - 3, closeup_h - 3], fill=(26, 21, 48, 255))
+    if box:
+        art = art.crop(box)
+        k = max(1, min((cw - 24) // art.width, (closeup_h - 24) // art.height))
+        big = art.resize((art.width * k, art.height * k), Image.NEAREST)
+        im.alpha_composite(big, ((cw - big.width) // 2, (closeup_h - big.height) // 2))
+    parts = dict(SHEET_BASE_PARTS)
+    parts[item["layer"]] = item["id"]
+    worn = lib.compose(parts, "closed", SHEET_COLORS).resize((lib.W * scale, lib.H * scale), Image.NEAREST)
+    ox, oy = 4, closeup_h + 4
+    d.rectangle([ox - 2, oy - 2, ox + lib.W * scale + 1, oy + lib.H * scale + 1], fill=(18, 14, 34, 255))
+    im.alpha_composite(worn, (ox, oy))
+    d.text((ox, oy + lib.H * scale + 4), item["name"], fill=(168, 168, 192, 255), font=font)
+    return im
+
+
 def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Image:
     """Every part of a pack on the base look, labelled, in the pack's own order. A store's item is one
     piece, so its sheet is one tile; a town-only item's tile is its own art, as big as fits."""
@@ -111,6 +138,8 @@ def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Imag
     if not items:
         im = Image.new("RGBA", (cols * lib.W * scale, lib.H * scale + 24), (12, 9, 24, 255))
         return im
+    if pack_of(catalog, pack).get("store") and len(items) == 1:
+        return store_tile(catalog, items[0], scale, font)
     rows = -(-len(items) // cols)
     im = Image.new("RGBA", (cw * cols, ch * rows), (12, 9, 24, 255))
     d = ImageDraw.Draw(im)

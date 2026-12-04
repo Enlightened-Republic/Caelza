@@ -48,16 +48,16 @@ in the agent's `look` tool; the gateway takes a look without a neck).
 
 ## The wardrobe packs (all free)
 
-Besides Starter, Cosmic and the paid Arcade, six free packs add 84 pieces. A default is
+Besides Starter, Cosmic and the paid Arcade, six free packs add 162 pieces. A default is
 dealt from the Starter pack alone, so none of them changes an existing agent's look.
 
 | pack | what it holds |
 | --- | --- |
-| `moods` | 12 faces: wink, sleepy, angry, surprised, sad, love, cat, sparkle, dizzy, smug, shy, grin |
-| `salon` | 10 hairstyles (pixie, puff, ponytail, twin tails, side part, undercut, braid, wolf, topknot, pompadour) and 6 bodies (square, heart, elf, cat, bunny, horned) |
-| `closet` | 10 outfits (lab coat, sundress, overalls, suit, sailor, striped tee, turtleneck, armour, pyjamas, kimono) and 6 neck pieces (bow tie, necktie, pendant, bandana, bell collar, pearls) |
-| `extras` | 10 hats (bucket, witch, cowboy, cat band, top hat, hood, party, beret, chef, viking) and 10 accessories (monocle, eye patch, heart glasses, 3D glasses, goggles, freckles, whiskers, sparkles, notes, orb pal) |
-| `scenes` | 10 backdrops: pines, city, beach, cafe, underwater, pink stars, lab, library, neon alley, aurora |
+| `moods` | 24 faces: wink, sleepy, angry, surprised, sad, love, cat, sparkle, dizzy, smug, shy, grin, worried, deadpan, excited, exhausted, stern, mischief, pout, silly, laughing, robot, bored, glitch |
+| `salon` | 20 hairstyles (pixie, puff, ponytail, twin tails, side part, undercut, braid, wolf, topknot, pompadour, sweep, mullet, curly bob, wavy, shaggy, quiff, twists, braid pair, afro, hime) and 14 bodies (square, heart, elf, cat, bunny, horned, fox, two robots, chibi, tall, broad, dragon, leaf) |
+| `closet` | 22 outfits (lab coat, sundress, overalls, suit, sailor, striped tee, turtleneck, armour, pyjamas, kimono, hawaiian, denim jacket, tank top, poncho, apron, tuxedo, space suit, varsity, raincoat, pouch hoodie, wizard robe, punk vest) and 12 neck pieces (bow tie, necktie, pendant, bandana, bell collar, pearls, scarf, headphones, lei, stethoscope, ruffle, lanyard) |
+| `extras` | 20 hats (bucket, witch, cowboy, cat band, top hat, hood, party, beret, chef, viking, flower crown, bunny band, propeller, grad cap, bandana, sailor, hard hat, mushroom, jester, straw) and 20 accessories (monocle, eye patch, heart glasses, 3D glasses, goggles, freckles, whiskers, sparkles, notes, orb pal, mask, bandage, face paint, headset mic, bubble gum, hoops, round glasses, sweat drop, ghost, scar) |
+| `scenes` | 20 backdrops: pines, city, beach, cafe, underwater, pink stars, lab, library, neon alley, aurora, desert, dawn range, castle, haunted, blossom, clouds, check room, arcade, rain window, rooftop |
 | `holiday` | Winter Holiday: Santa hat, antlers, elf hat, snow beanie, candy-cane scarf, ugly sweater, parka, snowfall and tree-lights backdrops, floating snowflakes |
 
 The pieces use a few hundred one-off colours (the `cRRGGBB` entries in `FIXED`): fixed art

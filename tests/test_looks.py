@@ -236,11 +236,11 @@ def test_the_expansion_packs_are_free_and_each_holds_what_it_says():
     for p in catalog["parts"]:
         by_pack.setdefault(p["pack"], []).append(p)
     want = {
-        "moods": {"face": 12},
-        "salon": {"hair": 10, "body": 6},
-        "closet": {"outfit": 10, "neck": 6},
-        "extras": {"hat": 10, "accessory": 10},
-        "scenes": {"backdrop": 10},
+        "moods": {"face": 24},
+        "salon": {"hair": 20, "body": 14},
+        "closet": {"outfit": 22, "neck": 12},
+        "extras": {"hat": 20, "accessory": 20},
+        "scenes": {"backdrop": 20},
         "holiday": {"hat": 4, "neck": 1, "outfit": 2, "backdrop": 2, "accessory": 1},
     }
     packs = {p["id"]: p for p in catalog["packs"]}

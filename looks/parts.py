@@ -314,6 +314,202 @@ FIXED: dict[str, tuple[int, int, int]] = {
     "cfff6aa": (255, 246, 170),
     "cfffaf0": (255, 250, 240),
     "cfffff0": (255, 255, 240),
+    "c080412": (8, 4, 18),
+    "c0a0a22": (10, 10, 34),
+    "c0c081a": (12, 8, 26),
+    "c0c081c": (12, 8, 28),
+    "c0e122a": (14, 18, 42),
+    "c120c24": (18, 12, 36),
+    "c120c2c": (18, 12, 44),
+    "c141034": (20, 16, 52),
+    "c141e46": (20, 30, 70),
+    "c147896": (20, 120, 150),
+    "c161634": (22, 22, 52),
+    "c161a3a": (22, 26, 58),
+    "c181038": (24, 16, 56),
+    "c183838": (24, 56, 56),
+    "c186380": (24, 99, 128),
+    "c1c244c": (28, 36, 76),
+    "c1c4a62": (28, 74, 98),
+    "c1c7642": (28, 118, 66),
+    "c1e142c": (30, 20, 44),
+    "c1e1c34": (30, 28, 52),
+    "c22224c": (34, 34, 76),
+    "c22bef0": (34, 190, 240),
+    "c241636": (36, 22, 54),
+    "c24223c": (36, 34, 60),
+    "c245c74": (36, 92, 116),
+    "c246e46": (36, 110, 70),
+    "c262036": (38, 32, 54),
+    "c281a50": (40, 26, 80),
+    "c28243a": (40, 36, 58),
+    "c282642": (40, 38, 66),
+    "c282858": (40, 40, 88),
+    "c28466e": (40, 70, 110),
+    "c28468c": (40, 70, 140),
+    "c2c1c3e": (44, 28, 62),
+    "c2c1e54": (44, 30, 84),
+    "c2e1c44": (46, 28, 68),
+    "c2e2054": (46, 32, 84),
+    "c2e6854": (46, 104, 84),
+    "c2e6e88": (46, 110, 136),
+    "c2ea85c": (46, 168, 92),
+    "c32242c": (50, 36, 44),
+    "c322e5c": (50, 46, 92),
+    "c34285a": (52, 40, 90),
+    "c363048": (54, 48, 72),
+    "c38284c": (56, 40, 76),
+    "c3874d4": (56, 116, 212),
+    "c3a1e42": (58, 30, 66),
+    "c3c1e46": (60, 30, 70),
+    "c3c244e": (60, 36, 78),
+    "c3c965a": (60, 150, 90),
+    "c3e2634": (62, 38, 52),
+    "c3e3a5c": (62, 58, 92),
+    "c3e6290": (62, 98, 144),
+    "c42307a": (66, 48, 122),
+    "c423a58": (66, 58, 88),
+    "c423e76": (66, 62, 118),
+    "c445088": (68, 80, 136),
+    "c461426": (70, 20, 38),
+    "c462854": (70, 40, 84),
+    "c46285e": (70, 40, 94),
+    "c462e28": (70, 46, 40),
+    "c463250": (70, 50, 80),
+    "c4a3232": (74, 50, 50),
+    "c4e2c68": (78, 44, 104),
+    "c4e787a": (78, 120, 122),
+    "c4e92e6": (78, 146, 230),
+    "c522680": (82, 38, 128),
+    "c543a3e": (84, 58, 62),
+    "c545076": (84, 80, 118),
+    "c584260": (88, 66, 96),
+    "c5a5490": (90, 84, 144),
+    "c5c3842": (92, 56, 66),
+    "c5c3844": (92, 56, 68),
+    "c5c403a": (92, 64, 58),
+    "c601a2c": (96, 26, 44),
+    "c602e6c": (96, 46, 108),
+    "c603864": (96, 56, 100),
+    "c60587c": (96, 88, 124),
+    "c606ebc": (96, 110, 188),
+    "c607cb4": (96, 124, 180),
+    "c64aadc": (100, 170, 220),
+    "c682c54": (104, 44, 84),
+    "c6e182c": (110, 24, 44),
+    "c6e768e": (110, 118, 142),
+    "c6eb0f0": (110, 176, 240),
+    "c6ec8ff": (110, 200, 255),
+    "c702664": (112, 38, 100),
+    "c706339": (112, 99, 57),
+    "c7464a4": (116, 100, 164),
+    "c7694cc": (118, 148, 204),
+    "c783e66": (120, 62, 102),
+    "c785a6e": (120, 90, 110),
+    "c7878aa": (120, 120, 170),
+    "c78c6a7": (120, 198, 167),
+    "c7e2838": (126, 40, 56),
+    "c7e3c52": (126, 60, 82),
+    "c7e5846": (126, 88, 70),
+    "c82cd82": (130, 205, 130),
+    "c8c4286": (140, 66, 134),
+    "c8c4c46": (140, 76, 70),
+    "c8c6e82": (140, 110, 130),
+    "c963e60": (150, 62, 96),
+    "c964260": (150, 66, 96),
+    "c96467a": (150, 70, 122),
+    "c965064": (150, 80, 100),
+    "c966a52": (150, 106, 82),
+    "c9680bc": (150, 128, 188),
+    "c96827c": (150, 130, 124),
+    "c9682b4": (150, 130, 180),
+    "c968ac8": (150, 138, 200),
+    "c9696be": (150, 150, 190),
+    "c96ccf8": (150, 204, 248),
+    "c96ffc8": (150, 255, 200),
+    "ca06446": (160, 100, 70),
+    "ca62434": (166, 36, 52),
+    "caa466c": (170, 70, 108),
+    "caa5a50": (170, 90, 80),
+    "caa6076": (170, 96, 118),
+    "caa704c": (170, 112, 76),
+    "caa8cc4": (170, 140, 196),
+    "caab2c4": (170, 178, 196),
+    "cb04050": (176, 64, 80),
+    "cb04854": (176, 72, 84),
+    "cb0b8d6": (176, 184, 214),
+    "cb0beee": (176, 190, 238),
+    "cb0c8ec": (176, 200, 236),
+    "cb0cef0": (176, 206, 240),
+    "cbae0fc": (186, 224, 252),
+    "cbe5a7e": (190, 90, 126),
+    "cbebee6": (190, 190, 230),
+    "cbed6f4": (190, 214, 244),
+    "cc65a82": (198, 90, 130),
+    "cc6b57a": (198, 181, 122),
+    "cc8328c": (200, 50, 140),
+    "cc85a64": (200, 90, 100),
+    "cc88c46": (200, 140, 70),
+    "cc88c64": (200, 140, 100),
+    "cc8a0c8": (200, 160, 200),
+    "cccc6f0": (204, 198, 240),
+    "cd0caa6": (208, 202, 166),
+    "cd28264": (210, 130, 100),
+    "cd2a082": (210, 160, 130),
+    "cd2aa5a": (210, 170, 90),
+    "cd2e8fc": (210, 232, 252),
+    "cd65c96": (214, 92, 150),
+    "cd670a0": (214, 112, 160),
+    "cd696c0": (214, 150, 192),
+    "cd6a0c8": (214, 160, 200),
+    "cd6b0d6": (214, 176, 214),
+    "cdc6076": (220, 96, 118),
+    "ce46c60": (228, 108, 96),
+    "ce6c8e6": (230, 200, 230),
+    "ce6d2f0": (230, 210, 240),
+    "ce6d8c4": (230, 216, 196),
+    "ce6e6fa": (230, 230, 250),
+    "ce88cb8": (232, 140, 184),
+    "ce8be96": (232, 190, 150),
+    "ce8ceec": (232, 206, 236),
+    "cecb8d6": (236, 184, 214),
+    "cf0be46": (240, 190, 70),
+    "cf0bea0": (240, 190, 160),
+    "cf0eac4": (240, 234, 196),
+    "cf49696": (244, 150, 150),
+    "cf4cca0": (244, 204, 160),
+    "cf8d6e6": (248, 214, 230),
+    "cfab0ce": (250, 176, 206),
+    "cfac8e0": (250, 200, 224),
+    "cfadcaa": (250, 220, 170),
+    "cfcc4be": (252, 196, 190),
+    "cfce2d2": (252, 226, 210),
+    "cfce6e8": (252, 230, 232),
+    "cfcfeff": (252, 254, 255),
+    "cff4646": (255, 70, 70),
+    "cff6e96": (255, 110, 150),
+    "cff788c": (255, 120, 140),
+    "cff78be": (255, 120, 190),
+    "cff8cbe": (255, 140, 190),
+    "cff9664": (255, 150, 100),
+    "cffa464": (255, 164, 100),
+    "cffb064": (255, 176, 100),
+    "cffbe6e": (255, 190, 110),
+    "cffbee1": (255, 190, 225),
+    "cffc4dc": (255, 196, 220),
+    "cffc85a": (255, 200, 90),
+    "cffc86e": (255, 200, 110),
+    "cffcc78": (255, 204, 120),
+    "cffd058": (255, 208, 88),
+    "cffd66e": (255, 214, 110),
+    "cffe26e": (255, 226, 110),
+    "cffe28c": (255, 226, 140),
+    "cffe88c": (255, 232, 140),
+    "cffecf4": (255, 236, 244),
+    "cffeeaa": (255, 238, 170),
+    "cfff0f6": (255, 240, 246),
+    "cfff4dc": (255, 244, 220),
+    "cfff6e8": (255, 246, 232),
 }
 
 #: Name -> RGB for the drawing functions: key tones as `skin`, `skin_d`, `skin_l` …
@@ -1637,19 +1833,35 @@ def _hair_topknot(c: Canvas, _f: str) -> None:
 
 @part("hair.pompadour", "Pompadour", "salon", ("hair",))
 def _hair_pompadour(c: Canvas, _f: str) -> None:
-    # a big rolled quiff, sides faded in
-    _salon_spans(c, 0, [(15, 25), (12, 28), (10, 29), (9, 30), (9, 30), (9, 30), (10, 30), (10, 29)], "hair")
-    c.r(10, 8, 20, 5, "hair")
-    _salon_sym(c, 13, 10, 11, "hair_d", 5)
-    _salon_pts(c, [(10, 18), (10, 19)], "hair_d", mirror=True)
-    c.r(12, 13, 4, 1, "hair")
-    c.r(24, 13, 4, 1, "hair")
-    # the roll's ridges, lit from the top left
-    for x, y, w in ((15, 1, 6), (12, 2, 3), (22, 2, 4), (11, 4, 5), (18, 3, 7), (13, 6, 6)):
+    # a tall rolled wave swept up from the forehead, sides cropped short
+    _salon_spans(c, 1, [(17, 25), (14, 27), (12, 28), (11, 29), (10, 29), (10, 29), (10, 29), (10, 29)], "hair")
+    c.r(10, 9, 20, 4, "hair")
+    # the swept fringe, well above the eyes
+    c.r(12, 13, 16, 1, "hair")
+    c.r(13, 14, 5, 1, "hair")
+    c.r(25, 14, 3, 1, "hair")
+    c.r(13, 15, 2, 1, "hair")
+    # cropped sides: short, faded darker toward the ears
+    _salon_sym(c, 13, 10, 12, "hair", 5)
+    _salon_sym(c, 14, 10, 10, "hair_d", 5)
+    _salon_sym(c, 18, 10, 11, "hair_d", 1)
+    # shadow under the roll, and a dark hairline under the fringe
+    c.r(11, 9, 18, 1, "hair_d")
+    c.r(10, 9, 3, 4, "hair_d")
+    c.r(27, 9, 3, 4, "hair_d")
+    c.r(13, 13, 14, 1, "hair_d")
+    c.r(13, 14, 5, 1, "hair_d")
+    c.r(25, 14, 3, 1, "hair_d")
+    c.r(13, 15, 2, 1, "hair_d")
+    # the roll: curved highlight streaks sweeping up to the right, each with a shadow beneath
+    for x, y, w in ((17, 1, 6), (16, 2, 8), (13, 3, 3), (11, 4, 2), (17, 4, 8), (14, 5, 3), (12, 6, 2), (18, 6, 8), (15, 7, 3)):
         c.r(x, y, w, 1, "hair_l")
-    for x, y, w in ((20, 5, 8), (26, 7, 4), (12, 8, 7), (21, 9, 8)):
+    for x, y, w in ((16, 3, 8), (13, 4, 4), (11, 5, 3), (17, 5, 9), (14, 6, 4), (12, 7, 3), (18, 7, 9), (27, 4, 2), (27, 6, 2)):
         c.r(x, y, w, 1, "hair_d")
-    c.r(10, 12, 20, 1, "hair_d")
+    # the front of the wave above the fringe: a sweep of light over a shaded base
+    c.r(16, 10, 6, 1, "hair_l")
+    c.r(14, 11, 3, 1, "hair_l")
+    c.r(11, 8, 18, 1, "hair_d")
 
 
 # ---- pack: Closet (closet) ------------------------------------------------
@@ -1906,41 +2118,54 @@ def _outfit_armor(c: Canvas, _f: str) -> None:
     # padding under the plates
     c.r(6, 34, 28, 10, "dk")
     c.r(7, 32, 26, 2, "dk")
-    # pauldrons: domed, rimmed in gold, with a hanging lame
-    for x in (4, 27):
-        c.r(x + 1, 32, 8, 1, "outfit_l")
-        c.r(x, 33, 9, 3, "outfit")
-        c.r(x + 1, 36, 7, 2, "outfit_d")
-        c.r(x + 2, 38, 5, 1, "outfit_d")
-        c.r(x + 1, 35, 7, 1, "accent")
-    c.r(5, 33, 4, 1, "outfit_l")
-    c.r(28, 33, 3, 1, "outfit_l")
-    c.r(6, 33, 1, 2, "st")
-    # gorget
+    # pauldrons: rounded plates that stick out past the torso, gold rimmed
+    shape = [(6, 10), (4, 11), (3, 11), (2, 11), (2, 11), (3, 11), (4, 11), (5, 10)]
+    for i, (a, b) in enumerate(shape):
+        _salon_sym(c, 31 + i, a, b, "outfit")
+    _salon_sym(c, 31, 6, 10, "outfit_l")
+    _salon_sym(c, 32, 4, 9, "outfit_l")
+    _salon_sym(c, 33, 3, 6, "outfit_l")
+    _salon_sym(c, 35, 3, 10, "outfit_d")
+    _salon_sym(c, 36, 4, 11, "outfit_d")
+    _salon_sym(c, 37, 5, 10, "outfit_d")
+    _salon_sym(c, 34, 2, 2, "yl")
+    _salon_sym(c, 35, 2, 2, "yl")
+    _salon_sym(c, 38, 5, 10, "yl")
+    c.p(4, 32, "yl")
+    c.p(35, 32, "yl")
+    # gorget: a collar plate under the chin
     c.r(13, 31, 14, 3, "outfit_d")
-    c.r(14, 31, 12, 1, "outfit")
-    # breastplate, tapering to the waist
-    c.r(13, 34, 14, 4, "outfit")
-    c.r(14, 38, 12, 3, "outfit")
-    c.r(15, 41, 10, 2, "outfit")
-    c.r(13, 34, 14, 1, "accent")
-    c.r(13, 35, 2, 3, "outfit_l")
+    c.r(14, 31, 12, 1, "outfit_l")
+    c.r(13, 33, 14, 1, "yl")
+    c.r(15, 32, 10, 1, "outfit")
+    # breastplate, tapering to the waist, gold rimmed
+    c.r(12, 34, 16, 4, "outfit")
+    c.r(13, 38, 14, 3, "outfit")
+    c.r(14, 41, 12, 2, "outfit")
+    c.r(12, 34, 1, 4, "yl")
+    c.r(27, 34, 1, 4, "yl")
+    c.r(13, 38, 1, 3, "yl")
+    c.r(26, 38, 1, 3, "yl")
+    c.r(14, 41, 1, 2, "yl")
+    c.r(25, 41, 1, 2, "yl")
+    # highlight edge down the lit side, shade down the other
+    c.r(13, 34, 2, 4, "outfit_l")
     c.r(14, 38, 1, 3, "outfit_l")
-    c.r(25, 35, 2, 3, "outfit_d")
+    c.r(15, 41, 1, 2, "outfit_l")
+    c.r(25, 34, 2, 4, "outfit_d")
     c.r(25, 38, 1, 3, "outfit_d")
     c.r(24, 41, 1, 2, "outfit_d")
-    c.r(19, 35, 2, 8, "outfit_d")
-    c.r(18, 35, 1, 7, "outfit_l")
-    # the crest: a gold diamond
-    c.r(19, 36, 2, 1, "accent_l")
-    c.r(18, 37, 4, 2, "accent")
-    c.r(19, 39, 2, 1, "accent_d")
-    c.p(19, 37, "accent_l")
+    # crest emblem: a diamond in the accent colour
+    c.r(19, 35, 2, 1, "accent_l")
+    c.r(18, 36, 4, 2, "accent")
+    c.r(19, 38, 2, 1, "accent_d")
+    c.p(19, 36, "accent_l")
+    c.p(21, 37, "accent_d")
     # belt and tassets
-    c.r(14, 41, 12, 1, "accent_d")
+    c.r(14, 41, 12, 1, "yl")
     c.r(18, 41, 4, 1, "accent")
     _closet_m(c, 8, 40, 4, 4, "outfit_d")
-    _closet_m(c, 8, 40, 4, 1, "accent")
+    _closet_m(c, 8, 40, 4, 1, "yl")
 
 
 @part("outfit.pyjamas", "Star pyjamas", _PACK, ("outfit", "accent"))
@@ -1974,36 +2199,33 @@ def _outfit_pyjamas(c: Canvas, _f: str) -> None:
 @part("outfit.kimono", "Kimono", _PACK, ("outfit", "accent"))
 def _outfit_kimono(c: Canvas, _f: str) -> None:
     c.r(8, 32, 24, 12, "outfit")
-    # wide hanging sleeves
+    # wide hanging sleeves with a cuff band
     _closet_m(c, 3, 33, 7, 11, "outfit")
     c.r(3, 34, 1, 10, "outfit_l")
     c.r(36, 34, 1, 10, "outfit_d")
     _closet_m(c, 9, 36, 1, 8, "outfit_d")
     _closet_m(c, 3, 42, 7, 2, "accent")
     _closet_m(c, 3, 42, 7, 1, "accent_l")
-    # crossed collar: right panel over left
+    # crossed collar: the left panel lies over the right (a V that closes at the obi)
     c.r(15, 31, 10, 1, "wh")
     for i in range(4):
-        c.r(17 + i, 32 + i, 6 - 2 * i, 1, "skin")
+        c.r(16 + i, 32 + i, 7 - 2 * i, 1, "skin")
     for i in range(4):
-        c.p(24 - i, 32 + i, "accent_d")
-        c.p(23 - i, 32 + i, "accent")
-    for i in range(7):
-        c.p(15 + i, 32 + i, "accent_l")
-        c.p(16 + i, 32 + i, "accent")
-    # obi
+        c.p(15 + i, 32 + i, "outfit_d")
+        c.p(14 + i, 32 + i, "outfit_d")
+    for i in range(6):
+        c.p(24 - i, 32 + i, "accent")
+        c.p(25 - i, 32 + i, "outfit_l")
+    # obi: a wide accent sash with a small knot
     c.r(8, 38, 24, 4, "accent")
     c.r(8, 38, 24, 1, "accent_l")
     c.r(8, 41, 24, 1, "accent_d")
-    c.r(23, 38, 6, 4, "accent_d")
-    c.r(24, 39, 4, 2, "accent")
-    c.r(24, 38, 4, 1, "accent_l")
-    # blossoms
-    for fx, fy in ((5, 37), (34, 38), (12, 35), (27, 34), (13, 43), (26, 43), (6, 40)):
+    c.r(18, 38, 4, 5, "accent_d")
+    c.r(19, 39, 2, 2, "accent_l")
+    # a few blossoms, nothing more
+    for fx, fy in ((6, 37), (34, 36), (13, 35), (27, 44)):
         c.p(fx, fy, "pink")
         c.p(fx, fy - 1, "wh")
-    for x in (12, 16, 21, 25):
-        c.r(x, 42, 1, 2, "outfit_d")
 
 
 # ---------------------------------------------------------------------------
@@ -2405,10 +2627,14 @@ def _accessory_eyepatch(c: Canvas, _f: str) -> None:
 
 @part("accessory.heartglasses", "Heart glasses", "extras", ("accent",))
 def _accessory_heartglasses(c: Canvas, _f: str) -> None:
+    # open heart rims: the lens centre is empty, so each eye stays fully visible
     heart = [
-        ".XX...XX.",
-        "XXXX.XXXX",
-        "X..XXX..X",
+        ".XXX.XXX.",
+        "X...X...X",
+        "X.......X",
+        "X.......X",
+        "X.......X",
+        "X.......X",
         "X.......X",
         "X.......X",
         ".X.....X.",
@@ -2416,14 +2642,17 @@ def _accessory_heartglasses(c: Canvas, _f: str) -> None:
         "...X.X...",
         "....X....",
     ]
-    _extras_art(c, 11, 14, heart, {"X": "accent"})
-    _extras_art(c, 20, 14, _extras_mirror(heart), {"X": "accent"})
-    # the shine on each rim and the arms back to the ears
-    c.p(12, 15, "accent_l")
-    c.p(27, 15, "accent_l")
-    c.r(10, 16, 2, 1, "accent_d")
-    c.r(28, 16, 2, 1, "accent_d")
-    c.r(19, 15, 2, 1, "accent_d")
+    _extras_art(c, 10, 13, heart, {"X": "accent"})
+    _extras_art(c, 21, 13, _extras_mirror(heart), {"X": "accent"})
+    # light on the upper-left of each lobe, shade down the lower-right edge
+    for x, y in ((11, 13), (10, 14), (10, 15), (22, 13), (21, 14), (21, 15)):
+        c.p(x, y, "accent_l")
+    for x, y in ((18, 20), (18, 21), (17, 22), (16, 23), (15, 24), (29, 20), (29, 21), (28, 22), (27, 23), (26, 24)):
+        c.p(x, y, "accent_d")
+    # the bridge and the arms back to the ears
+    c.r(19, 16, 2, 1, "accent_d")
+    c.r(8, 16, 2, 1, "accent_d")
+    c.r(30, 16, 2, 1, "accent_d")
 
 
 @part("accessory.glasses3d", "3D glasses", "extras", ())
@@ -3146,23 +3375,23 @@ def _hat_santa(c: Canvas, _f: str) -> None:
 
 @part("hat.antlers", "Reindeer antlers", "holiday", ("accent",))
 def _hat_antlers(c: Canvas, _f: str) -> None:
+    # thick 2px branches: a leaning beam with three tines
     left = [
-        "..L......",
-        "..LA.....",
-        ".L.AA..L.",
-        ".A.AA..A.",
-        "..A.AAA..",
-        "...AAD...",
-        ".....AD..",
-        ".....AD..",
-        "......AD.",
+        "..LL...LL.",
+        "..AA...AA.",
+        "L.AA...AA.",
+        "AAAA..AAA.",
+        "AAAAA.AA..",
+        "..AAAAAA..",
+        "...AAAD...",
+        "....AAD...",
+        ".....AAD..",
     ]
-    _holiday_art(c, 7, 0, left, {"L": "accent_l", "A": "accent", "D": "accent_d"}, mirror=True)
-    # The headband across the hair, with a little bell at each end.
-    c.r(10, 9, 20, 1, "accent")
+    _holiday_art(c, 5, 0, left, {"L": "accent_l", "A": "accent", "D": "accent_d"}, mirror=True)
+    # The headband across the hair, with a tiny bell at each end.
+    c.r(10, 9, 20, 2, "accent")
+    c.r(10, 9, 20, 1, "accent_l")
     c.r(10, 10, 20, 1, "accent_d")
-    c.r(15, 9, 3, 1, "accent_l")
-    c.r(22, 9, 3, 1, "accent_l")
     for x in (10, 28):
         c.r(x, 11, 2, 2, "yl")
         c.p(x, 11, "wh")
@@ -3539,6 +3768,2733 @@ def _accessory_snowflakes(c: Canvas, _f: str) -> None:
         c.p(x, y, "st")
         drawn.add((x, y))
     _holiday_halo(c, drawn)
+
+
+# ---- pack: Moods 2 (moods2) -----------------------------------------------
+
+TEAR = (150, 215, 255)
+SCAR = (176, 72, 84)
+GUM = (255, 140, 190)
+GUM_D = (214, 92, 150)
+
+
+def _moods2_pts(c: Canvas, pts, col) -> None:
+    for x, y in pts:
+        c.p(x, y, col)
+
+
+def _moods2_sym(c: Canvas, pts, col) -> None:
+    """Points on the left half plus their mirror (x -> 39 - x)."""
+    for x, y in pts:
+        c.p(x, y, col)
+        c.p(39 - x, y, col)
+
+
+def _moods2_line(c: Canvas, x: int) -> None:
+    c.r(x, 19, 4, 1, "o")
+
+
+# ---- worried ------------------------------------------------------------------
+
+@part("face.worried", "Worried", "moods", ("eyes",))
+def _worried(c: Canvas, f: str) -> None:
+    _nose(c)
+    # brows pinched up in the middle
+    _moods2_sym(c, ((14, 15), (15, 15), (16, 14), (17, 13), (17, 14)), "o")
+    for x in (14, 22):
+        if f == "blink":
+            _moods2_line(c, x)
+            _moods2_pts(c, ((x, 20), (x + 3, 20)), "o")
+        else:
+            c.r(x, 17, 4, 4, "wh")
+            c.r(x + 1, 17, 2, 2, "eyes")  # small pupils, looking up and out
+            c.p(x + 1, 17, "dk")
+            c.p(x + 2, 17, "dk")
+            c.p(x + 1, 18, "dk")
+            c.p(x + 2, 18, "wh")
+    # sweat drop
+    _moods2_pts(c, ((27, 13), (26, 14), (27, 14), (27, 15)), TEAR)
+    c.p(26, 14, "wh")
+    if f == "open":  # a trembling little "oh"
+        c.r(19, 24, 2, 1, "mc")
+        c.r(18, 25, 4, 2, "mc")
+        _moods2_pts(c, ((17, 26), (22, 26)), "mc")
+    else:  # wobbly line
+        _moods2_pts(c, ((17, 26), (18, 25), (19, 25), (20, 25), (21, 25), (22, 26)), "mc")
+
+
+# ---- deadpan ------------------------------------------------------------------
+
+@part("face.deadpan", "Deadpan", "moods", ("eyes",))
+def _deadpan(c: Canvas, f: str) -> None:
+    _nose(c)
+    c.r(14, 15, 4, 1, "o")
+    c.r(22, 15, 4, 1, "o")
+    for x in (14, 22):
+        if f == "blink":
+            c.r(x, 19, 4, 2, "o")
+        else:
+            c.r(x, 17, 4, 4, "wh")
+            c.p(x + 1, 18, "eyes")  # a single staring dot
+            c.r(x + 1, 18, 2, 2, "eyes")
+            c.p(x + 1, 19, "dk")
+            c.p(x + 2, 19, "dk")
+            c.p(x + 1, 18, "dk")
+            c.p(x + 2, 18, "dk")
+            c.r(x, 17, 4, 1, "o")  # lid pinned flat across the top
+    if f == "open":  # a flat "..." of a reply
+        c.r(18, 25, 4, 2, "mc")
+    else:
+        c.r(17, 25, 6, 1, "mc")
+
+
+# ---- excited ------------------------------------------------------------------
+
+@part("face.excited", "Excited", "moods", ("eyes",))
+def _excited(c: Canvas, f: str) -> None:
+    _nose(c)
+    c.r(14, 13, 4, 1, "o")
+    c.r(22, 13, 4, 1, "o")
+    for x in (14, 22):
+        if f == "blink":
+            _moods2_pts(c, ((x, 19), (x + 1, 18), (x + 2, 18), (x + 3, 19)), "o")
+        else:
+            c.r(x, 16, 4, 5, "wh")
+            c.r(x + 1, 16, 2, 5, "eyes")
+            c.r(x + 1, 17, 2, 3, "dk")
+            c.p(x + 1, 17, "wh")
+            c.p(x + 2, 19, "wh")
+    # speed lines of pure energy
+    _moods2_sym(c, ((12, 13), (11, 15), (12, 17)), "yl")
+    c.r(13, 22, 2, 1, "bl")
+    c.r(25, 22, 2, 1, "bl")
+    if f == "open":  # a huge open D
+        c.r(16, 23, 8, 1, "mc")
+        c.r(17, 24, 6, 3, "mc")
+        c.r(18, 26, 4, 1, "mg")
+        c.r(18, 24, 4, 1, "wh")
+    else:  # toothy grin
+        c.r(16, 23, 8, 1, "mc")
+        c.r(17, 24, 6, 1, "wh")
+        c.r(18, 25, 4, 1, "mc")
+
+
+# ---- exhausted ----------------------------------------------------------------
+
+@part("face.exhausted", "Exhausted", "moods", ("eyes", "skin"))
+def _exhausted(c: Canvas, f: str) -> None:
+    _nose(c)
+    _moods2_sym(c, ((14, 15), (15, 15), (16, 15), (17, 14)), "o")
+    for x in (14, 22):
+        c.r(x, 21, 4, 2, "skin_d")  # deep bags
+        c.r(x + 1, 23, 2, 1, "skin_d")
+        if f == "blink":
+            c.r(x, 20, 4, 1, "o")
+        else:
+            c.r(x, 18, 4, 3, "wh")
+            c.r(x, 17, 4, 1, "skin_d")
+            c.r(x, 18, 4, 1, "o")  # drooping lid
+            c.r(x + 1, 19, 2, 2, "eyes")
+            c.p(x + 1, 20, "dk")
+            c.p(x + 2, 20, "dk")
+    if f == "open":  # the soul leaves the body
+        c.r(18, 25, 4, 2, "mc")
+        _moods2_pts(c, ((23, 25), (24, 24), (23, 23), (24, 22), (25, 21)), "wh")
+        _moods2_pts(c, ((25, 23), (26, 22)), "st")
+    else:
+        c.r(17, 25, 5, 1, "mc")
+        c.p(22, 26, "mc")
+
+
+# ---- stern --------------------------------------------------------------------
+
+@part("face.stern", "Stern", "moods", ("eyes", "skin"))
+def _stern(c: Canvas, f: str) -> None:
+    _nose(c)
+    c.r(14, 15, 4, 2, "o")  # a heavy, level brow
+    c.r(22, 15, 4, 2, "o")
+    c.p(13, 16, "o")
+    c.p(26, 16, "o")
+    for x in (14, 22):
+        if f == "blink":
+            c.r(x, 19, 4, 1, "o")
+        else:
+            c.r(x, 18, 4, 2, "wh")
+            c.r(x + 1, 18, 2, 2, "eyes")
+            c.p(x + 1, 19, "dk")
+            c.p(x + 2, 19, "dk")
+            c.p(x, 18, "wh")
+    # a battle scar across the cheek
+    _moods2_pts(c, ((24, 21), (25, 22), (26, 23)), SCAR)
+    _moods2_pts(c, ((25, 21), (24, 22), (26, 22), (25, 23)), "skin_d")
+    if f == "open":  # barking an order
+        c.r(18, 24, 4, 3, "mc")
+        c.r(18, 24, 4, 1, "wh")
+    else:
+        c.r(17, 25, 6, 1, "mc")
+        _moods2_pts(c, ((16, 26), (23, 26)), "mc")
+
+
+# ---- mischief -----------------------------------------------------------------
+
+@part("face.mischief", "Mischief", "moods", ("eyes", "skin"))
+def _mischief(c: Canvas, f: str) -> None:
+    _nose(c)
+    _moods2_pts(c, ((14, 14), (15, 13), (16, 13), (17, 14)), "o")  # one brow arched
+    _moods2_pts(c, ((22, 15), (23, 15), (24, 14), (25, 14)), "o")  # the other plotting
+    for x, inner in ((14, 3), (22, 0)):
+        if f == "blink":
+            c.r(x, 19, 4, 1, "o")
+            c.p(x + inner, 20, "o")
+        else:
+            # slanted, narrowed eye, inner corner low
+            lo = x + 3 if inner == 3 else x
+            hi = x if inner == 3 else x + 3
+            c.r(x, 18, 4, 3, "dk")
+            c.p(hi, 20, "skin")
+            c.p(lo, 18, "skin")
+            c.p(x + 1, 19, "eyes")
+            c.p(x + 2, 19, "eyes")
+            c.p(x + 1 if inner == 3 else x + 2, 18, "wh")
+    # a long, toothy Cheshire grin
+    _moods2_pts(c, ((14, 22), (25, 22), (15, 23), (24, 23)), "mc")
+    if f == "open":
+        c.r(16, 23, 8, 1, "mc")
+        c.r(16, 24, 8, 3, "mc")
+        c.r(16, 24, 8, 1, "wh")
+        _moods2_pts(c, ((18, 24), (20, 24), (22, 24)), "mc")
+        c.r(19, 26, 3, 1, "mg")
+    else:
+        c.r(16, 23, 8, 1, "mc")
+        c.r(17, 24, 6, 1, "wh")
+        _moods2_pts(c, ((18, 24), (20, 24), (22, 24)), "mc")
+        c.r(18, 25, 4, 1, "mc")
+
+
+# ---- pout ---------------------------------------------------------------------
+
+@part("face.pout", "Pout", "moods", ("eyes", "skin"))
+def _pout(c: Canvas, f: str) -> None:
+    _nose(c)
+    _moods2_sym(c, ((14, 14), (15, 15), (16, 15), (17, 15)), "o")
+    for x in (14, 22):
+        if f == "blink":
+            c.r(x, 19, 4, 1, "o")
+        else:
+            c.r(x, 17, 4, 4, "wh")
+            c.r(x, 17, 4, 1, "o")
+            c.r(x, 18, 2, 3, "eyes")  # looking pointedly away
+            c.r(x, 19, 2, 2, "dk")
+    # puffed-out cheeks
+    for x in (12, 26):
+        c.r(x, 22, 3, 3, "skin_l")
+        c.r(x, 23, 3, 1, "bl")
+    c.p(11, 23, "skin_d")
+    c.p(28, 23, "skin_d")
+    if f == "open":  # huffing out
+        c.r(19, 25, 2, 2, "mc")
+        _moods2_pts(c, ((22, 26), (23, 25), (24, 26), (24, 24)), "st")
+    else:
+        _moods2_pts(c, ((18, 26), (19, 25), (20, 25), (21, 26)), "mc")
+
+
+# ---- silly --------------------------------------------------------------------
+
+@part("face.silly", "Silly", "moods", ("eyes",))
+def _silly(c: Canvas, f: str) -> None:
+    _nose(c)
+    _moods2_pts(c, ((14, 14), (15, 13), (16, 13), (17, 14)), "o")
+    c.r(22, 15, 4, 1, "o")
+    for x, px in ((14, 16), (22, 22)):  # cross-eyed
+        if f == "blink":
+            c.r(x, 19, 4, 1, "o")
+        else:
+            c.r(x, 17, 4, 4, "wh")
+            c.r(px, 18, 2, 3, "eyes")
+            c.r(px, 19, 2, 2, "dk")
+    # tongue out to one side
+    c.r(16, 23, 8, 1, "mc")
+    _moods2_pts(c, ((16, 22), (23, 22)), "mc")
+    if f == "open":
+        c.r(18, 24, 5, 1, "mc")
+        c.r(19, 25, 4, 3, "mg")
+        c.r(20, 25, 1, 3, "pink")
+    else:
+        c.r(20, 24, 3, 1, "mc")
+        c.r(20, 25, 3, 2, "mg")
+        c.p(21, 25, "pink")
+        c.p(21, 26, "pink")
+
+
+# ---- laughing -----------------------------------------------------------------
+
+@part("face.laughing", "Laughing", "moods", ())
+def _laughing(c: Canvas, f: str) -> None:
+    _nose(c)
+    _moods2_sym(c, ((14, 14), (15, 13), (16, 13), (17, 14)), "o")
+    if f == "blink":
+        for x in (14, 22):
+            _moods2_pts(c, ((x, 19), (x + 1, 18), (x + 2, 18), (x + 3, 19)), "o")
+    else:  # > < squeezed shut
+        _moods2_sym(c, ((14, 17), (15, 18), (16, 19), (15, 20), (14, 21)), "o")
+    # tears of joy
+    _moods2_sym(c, ((12, 19), (12, 20), (11, 22)), TEAR)
+    _moods2_sym(c, ((12, 19),), "wh")
+    c.r(13, 22, 2, 1, "bl")
+    c.r(25, 22, 2, 1, "bl")
+    if f == "open":  # roaring with laughter
+        c.r(15, 23, 10, 1, "mc")
+        c.r(16, 24, 8, 4, "mc")
+        c.r(17, 24, 6, 1, "wh")
+        c.r(18, 26, 4, 2, "mg")
+    else:
+        c.r(16, 23, 8, 1, "mc")
+        c.r(17, 24, 6, 1, "wh")
+        c.r(18, 25, 4, 1, "mc")
+
+
+# ---- robot --------------------------------------------------------------------
+
+@part("face.robot", "Robot", "moods", ("eyes",))
+def _robot(c: Canvas, f: str) -> None:
+    # no nose: an LED visor and a speaker grille
+    for x in (14, 22):
+        c.r(x - 1, 16, 6, 6, "dk")
+        if f == "blink":
+            c.r(x, 19, 4, 1, "eyes")
+        else:
+            c.r(x, 17, 4, 4, "eyes")
+            c.r(x, 19, 4, 1, "dk")  # scanline
+            c.p(x, 17, "wh")
+    _moods2_pts(c, ((12, 15), (27, 15), (12, 22), (27, 22)), "st")  # rivets
+    if f == "open":  # equalizer bars while talking
+        c.r(16, 24, 8, 4, "dk")
+        for x, h in ((17, 2), (19, 4), (21, 3), (23, 1)):
+            c.r(x, 28 - h, 1, h, "eyes")
+    else:
+        c.r(16, 24, 8, 3, "dk")
+        for x in (17, 19, 21, 23):
+            c.p(x, 25, "eyes")
+
+
+# ---- bored --------------------------------------------------------------------
+
+@part("face.bored", "Bored", "moods", ("eyes",))
+def _bored(c: Canvas, f: str) -> None:
+    _nose(c)
+    c.r(14, 14, 4, 1, "o")
+    c.r(22, 14, 4, 1, "o")
+    for x in (14, 22):
+        if f == "blink":
+            c.r(x, 19, 4, 1, "o")
+        else:
+            c.r(x, 18, 4, 1, "o")  # heavy lid
+            c.r(x, 19, 4, 2, "wh")
+            c.r(x, 19, 2, 2, "eyes")  # staring off at something else
+            c.r(x, 20, 2, 1, "dk")
+    if f == "open":  # blowing a bubble of gum
+        c.r(21, 24, 2, 2, "mc")
+        c.r(22, 22, 5, 5, GUM)
+        c.r(23, 21, 3, 7, GUM)
+        c.r(21, 23, 2, 3, GUM)
+        c.p(24, 22, "wh")
+        _moods2_pts(c, ((23, 27), (25, 27), (26, 25), (26, 23)), GUM_D)
+        c.r(23, 27, 3, 1, GUM_D)
+        c.p(24, 22, "wh")
+    else:  # mouth shoved off to one side
+        c.r(19, 25, 3, 1, "mc")
+        _moods2_pts(c, ((18, 24), (22, 26)), "mc")
+
+
+# ---- glitch -------------------------------------------------------------------
+
+@part("face.glitch", "Glitch", "moods", ("eyes",))
+def _glitch(c: Canvas, f: str) -> None:
+    _nose(c)
+    c.r(14, 15, 4, 1, "o")
+    c.r(23, 15, 2, 1, "o")
+    c.r(26, 14, 2, 1, "o")
+    for x in (14, 22):
+        if f == "blink":
+            c.r(x, 19, 4, 1, "dk")
+            c.p(x - 1, 19, "cyan")
+            c.r(x + 1, 20, 3, 1, "mg")
+        else:
+            c.r(x, 17, 4, 2, "dk")
+            c.r(x + 1, 19, 4, 2, "dk")  # a slice shifted sideways
+            c.r(x - 1, 17, 1, 2, "cyan")  # chromatic ghosts
+            c.r(x + 5, 19, 1, 2, "mg")
+            c.p(x + 1, 17, "wh")
+            c.r(x + 2, 18, 2, 1, "eyes")
+    # static
+    _moods2_pts(c, ((12, 16), (13, 16), (26, 22), (27, 22), (28, 22), (12, 21)), "st")
+    if f == "open":  # a torn, shifted mouth block
+        c.r(17, 24, 6, 1, "mc")
+        c.r(18, 25, 6, 1, "mc")
+        c.r(16, 26, 6, 1, "mc")
+        c.p(16, 24, "cyan")
+        c.p(24, 25, "mg")
+    else:
+        c.r(17, 24, 3, 1, "mc")
+        c.r(20, 25, 3, 1, "mc")
+        c.p(16, 24, "cyan")
+        c.p(23, 25, "mg")
+
+
+# ---- pack: Salon 2 (salon2) -----------------------------------------------
+
+# ---------------------------------------------------------------------------
+# helpers (mirror axis: x -> 39 - x)
+
+def _salon2_sym(c: Canvas, y: int, x0: int, x1: int, col, h: int = 1) -> None:
+    c.r(x0, y, x1 - x0 + 1, h, col)
+    c.r(39 - x1, y, x1 - x0 + 1, h, col)
+
+
+def _salon2_spans(c: Canvas, y0: int, spans, col) -> None:
+    for i, (a, b) in enumerate(spans):
+        c.r(a, y0 + i, b - a + 1, 1, col)
+
+
+def _salon2_symspans(c: Canvas, y0: int, spans, col) -> None:
+    for i, (a, b) in enumerate(spans):
+        _salon2_sym(c, y0 + i, a, b, col)
+
+
+def _salon2_pts(c: Canvas, pts, col, mirror: bool = False) -> None:
+    for x, y in pts:
+        c.p(x, y, col)
+        if mirror:
+            c.p(39 - x, y, col)
+
+
+def _salon2_head(c: Canvas, jaw=None, chamfer: int = 1) -> None:
+    """Skin head with a lit forehead and shaded jaw. jaw = (x0, x1) for rows y24..27."""
+    jaw = jaw or [(11, 28)] * 4
+    c.r(11, 11, 18, 13, "skin")
+    if chamfer:
+        c.r(12, 10, 16, 1, "skin")
+    else:
+        c.r(11, 10, 18, 1, "skin")
+    for i, (a, b) in enumerate(jaw):
+        c.r(a, 24 + i, b - a + 1, 1, "skin")
+    c.r(13, 11, 4, 1, "skin_l")
+    c.r(12, 12, 1, 3, "skin_l")
+    c.r(11, 26, 18, 1, "skin_d")
+    c.r(11, 27, 18, 1, "skin_d")
+    for i, (a, b) in enumerate(jaw):
+        if 24 + i >= 26:
+            continue
+        c.p(a, 24 + i, "skin_d")
+        c.p(b, 24 + i, "skin_d")
+
+
+def _salon2_neck(c: Canvas) -> None:
+    c.r(13, 28, 14, 1, "skin_d")
+    c.r(16, 29, 8, 3, "skin_d")
+
+
+def _salon2_torso(c: Canvas, x0: int, x1: int, shoulder: int = 3) -> None:
+    c.r(x0 + shoulder, 32, x1 - x0 + 1 - 2 * shoulder, 1, "skin_d")
+    c.r(x0, 33, x1 - x0 + 1, 11, "skin_d")
+
+
+def _salon2_disk(c: Canvas, cx: float, cy: float, r: float, col) -> None:
+    for y in range(int(cy - r) - 1, int(cy + r) + 2):
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r + 0.3:
+                c.p(x, y, col)
+
+
+# ---------------------------------------------------------------------------
+# bodies
+
+@part("body.fox", "Fox ears", "salon", ("skin",))
+def _body_fox(c: Canvas, _f: str) -> None:
+    _salon2_head(c, jaw=[(11, 28), (12, 27), (13, 26), (14, 25)])
+    # tall pointed ears, dark tips, lit inner
+    ear = [(11, 12), (11, 13), (11, 14), (11, 15), (12, 16), (12, 17), (13, 18), (13, 19)]
+    _salon2_symspans(c, 2, ear, "skin")
+    _salon2_symspans(c, 4, [(12, 13), (12, 14), (13, 15), (13, 16), (14, 17)], "skin_l")
+    _salon2_pts(c, [(11, 2), (12, 2), (11, 3), (12, 3)], "skin_d", mirror=True)
+    _salon2_pts(c, [(11, 5), (11, 6)], "skin_d", mirror=True)
+    # white blaze on the forehead
+    c.r(18, 11, 4, 1, "skin_l")
+    c.r(19, 12, 2, 2, "skin_l")
+    # fluffy cheek tufts, two points each
+    _salon2_symspans(c, 19, [(10, 10), (9, 10), (7, 10), (8, 10), (7, 10), (9, 10)], "skin_l")
+    _salon2_pts(c, [(10, 25), (9, 25)], "skin_d", mirror=True)
+    _salon2_neck(c)
+    _salon2_torso(c, 9, 30, 4)
+
+
+@part("body.robot_a", "Robot plated", "salon", ("skin", "accent"))
+def _body_robot_a(c: Canvas, _f: str) -> None:
+    # boxy plated head
+    c.r(11, 10, 18, 18, "skin")
+    for x, y in ((11, 10), (28, 10), (11, 27), (28, 27)):
+        c.clear(x, y)
+    c.r(12, 10, 16, 1, "skin_l")
+    c.r(11, 11, 1, 6, "skin_l")
+    c.r(28, 12, 1, 14, "skin_d")
+    c.r(12, 26, 16, 2, "skin_d")
+    c.r(12, 13, 16, 1, "skin_d")
+    c.r(12, 23, 3, 1, "skin_d")
+    c.r(25, 23, 3, 1, "skin_d")
+    # rivets
+    _salon2_pts(c, [(13, 11), (13, 25), (14, 12)], "skin_l", mirror=True)
+    _salon2_pts(c, [(13, 12), (13, 26)], "skin_d", mirror=True)
+    # antenna stub
+    c.r(19, 7, 2, 3, "skin_d")
+    c.r(19, 4, 2, 3, "accent")
+    c.p(19, 4, "accent_l")
+    c.p(20, 6, "accent_d")
+    # ear plates
+    c.r(8, 15, 3, 7, "skin_d")
+    c.r(29, 15, 3, 7, "skin_d")
+    c.r(8, 15, 3, 1, "skin")
+    c.r(29, 15, 3, 1, "skin")
+    c.r(9, 17, 1, 3, "accent")
+    c.r(30, 17, 1, 3, "accent")
+    # ribbed neck with bolts
+    c.r(14, 28, 12, 1, "skin_d")
+    c.r(16, 29, 8, 3, "skin_d")
+    c.r(16, 30, 8, 1, "skin")
+    c.r(13, 29, 3, 3, "accent_d")
+    c.r(24, 29, 3, 3, "accent_d")
+    c.r(13, 30, 2, 1, "accent_l")
+    c.r(25, 30, 2, 1, "accent_l")
+    # square shoulders
+    c.r(7, 32, 26, 12, "skin_d")
+    c.r(7, 32, 26, 1, "skin")
+    _salon2_pts(c, [(10, 35), (11, 35)], "skin_l", mirror=True)
+
+
+@part("body.robot_b", "Robot tin can", "salon", ("skin", "accent"))
+def _body_robot_b(c: Canvas, _f: str) -> None:
+    # round retro can: lid band, curved sides
+    c.r(11, 10, 18, 18, "skin")
+    for x, y in ((11, 10), (12, 10), (11, 11), (28, 10), (27, 10), (28, 11), (11, 27), (28, 27), (11, 26), (28, 26)):
+        c.clear(x, y)
+    c.r(13, 10, 14, 1, "skin_l")
+    c.r(12, 12, 16, 1, "skin_d")
+    c.r(12, 25, 16, 1, "skin_d")
+    c.r(12, 26, 16, 2, "skin_d")
+    c.r(12, 27, 16, 1, "skin_l")
+    c.r(11, 12, 1, 14, "skin_l")
+    c.r(28, 13, 1, 12, "skin_d")
+    c.r(12, 13, 1, 11, "skin_l")
+    # top knob
+    c.r(18, 7, 4, 3, "accent")
+    c.r(18, 7, 4, 1, "accent_l")
+    c.r(18, 9, 4, 1, "accent_d")
+    c.r(19, 5, 2, 2, "skin_d")
+    # ear dials
+    for x0 in (7, 29):
+        c.r(x0, 15, 4, 6, "skin_d")
+        c.r(x0 + 1, 16, 2, 4, "accent")
+        c.p(x0 + 1, 16, "accent_l")
+        c.r(x0 + 1 + (1 if x0 < 20 else 0), 17, 1, 2, "dk")
+    # accordion neck
+    c.r(13, 28, 14, 1, "skin_d")
+    c.r(16, 29, 8, 3, "skin_d")
+    c.r(16, 30, 8, 1, "skin")
+    # barrel body
+    _salon2_torso(c, 8, 31, 5)
+    c.r(13, 32, 14, 1, "skin")
+    c.r(9, 34, 1, 8, "skin")
+
+
+@part("body.chibi", "Chibi cheeks", "salon", ("skin",))
+def _body_chibi(c: Canvas, _f: str) -> None:
+    # extra round head, wide cheek pads
+    rows = ([(14, 25), (12, 27), (11, 28), (10, 29)] + [(9, 30)] * 3 + [(8, 31)] * 8 + [(9, 30)] * 2
+            + [(10, 29), (11, 28), (12, 27), (13, 26)])
+    _salon2_spans(c, 10, rows, "skin")
+    c.r(13, 11, 4, 1, "skin_l")
+    c.r(11, 12, 2, 1, "skin_l")
+    c.r(10, 13, 1, 3, "skin_l")
+    c.r(9, 17, 1, 2, "skin_l")
+    # shaded jaw and cheek curves
+    _salon2_symspans(c, 21, [(8, 8), (8, 8), (9, 9), (10, 10), (11, 12)], "skin_d")
+    c.r(14, 27, 12, 1, "skin_d")
+    # short neck, small shoulders
+    c.r(14, 28, 12, 1, "skin_d")
+    c.r(17, 29, 6, 3, "skin_d")
+    _salon2_torso(c, 11, 28, 4)
+    c.r(15, 32, 10, 1, "skin_d")
+
+
+@part("body.tall", "Tall oval", "salon", ("skin",))
+def _body_tall(c: Canvas, _f: str) -> None:
+    rows = [(16, 23), (14, 25), (13, 26)] + [(12, 27)] * 15 + [(13, 26), (14, 25), (15, 24)]
+    _salon2_spans(c, 7, rows, "skin")
+    c.r(11, 17, 1, 4, "skin")
+    c.r(28, 17, 1, 4, "skin")
+    c.r(17, 7, 4, 1, "skin_l")
+    c.r(14, 8, 3, 1, "skin_l")
+    c.r(13, 9, 1, 6, "skin_l")
+    c.r(12, 15, 1, 3, "skin_l")
+    c.r(27, 11, 1, 14, "skin_d")
+    c.r(13, 26, 14, 1, "skin_d")
+    c.r(14, 27, 12, 1, "skin_d")
+    c.r(14, 25, 12, 1, "skin_d")
+    c.r(12, 23, 1, 3, "skin_d")
+    _salon2_neck(c)
+    c.r(15, 28, 10, 1, "skin_d")
+    c.r(17, 29, 6, 3, "skin_d")
+    _salon2_torso(c, 8, 31, 4)
+
+
+@part("body.broad", "Broad shoulders", "salon", ("skin",))
+def _body_broad(c: Canvas, _f: str) -> None:
+    _salon2_head(c, jaw=[(11, 28), (11, 28), (12, 27), (13, 26)])
+    c.r(10, 17, 1, 4, "skin")
+    c.r(29, 17, 1, 4, "skin")
+    c.p(10, 17, "skin_l")
+    # thick neck, trapezius slope, wide chest
+    c.r(14, 28, 12, 1, "skin_d")
+    c.r(14, 29, 12, 3, "skin_d")
+    _salon2_symspans(c, 30, [(13, 13), (11, 11), (8, 8), (5, 5)], "skin_d")
+    c.r(14, 30, 12, 1, "skin_d")
+    c.r(11, 31, 18, 1, "skin_d")
+    c.r(8, 32, 24, 1, "skin_d")
+    c.r(5, 33, 30, 1, "skin_d")
+    c.r(3, 34, 34, 10, "skin_d")
+    # collarbone light along the slope
+    c.r(15, 32, 3, 1, "skin")
+    c.r(22, 32, 3, 1, "skin")
+    c.r(8, 34, 1, 8, "skin")
+
+
+@part("body.dragon", "Dragon", "salon", ("skin", "accent"))
+def _body_dragon(c: Canvas, _f: str) -> None:
+    _salon2_head(c, jaw=[(10, 29), (11, 28), (11, 28), (12, 27)])
+    # small horn nubs, leaning back
+    _salon2_symspans(c, 6, [(15, 15), (14, 15), (14, 16), (13, 16)], "accent")
+    _salon2_pts(c, [(14, 8), (13, 9)], "accent_l", mirror=True)
+    _salon2_pts(c, [(16, 7), (16, 8), (17, 9)], "accent_d", mirror=True)
+    # side fins: three spines joined by a membrane
+    mem = [(9, 10), (7, 10), (4, 10), (7, 10), (8, 10), (7, 10), (3, 10), (7, 10), (8, 10), (7, 10), (4, 10), (7, 10)]
+    _salon2_symspans(c, 12, mem, "accent")
+    _salon2_pts(c, [(8, 15), (8, 16), (8, 17), (8, 19), (8, 20), (8, 21), (9, 14), (9, 18), (9, 22)], "accent_d", mirror=True)
+    _salon2_pts(c, [(4, 14), (3, 18), (4, 22)], "accent_l", mirror=True)
+    # forehead scales
+    _salon2_pts(c, [(19, 12), (20, 12), (19, 13)], "accent", mirror=False)
+    _salon2_pts(c, [(18, 11), (21, 11)], "accent_d", mirror=False)
+    # belly plates
+    _salon2_neck(c)
+    c.r(17, 29, 6, 1, "accent_d")
+    c.r(17, 31, 6, 1, "accent_d")
+    c.r(18, 30, 4, 1, "accent")
+    _salon2_torso(c, 9, 30, 3)
+    _salon2_pts(c, [(14, 34), (17, 34), (20, 34), (23, 34), (26, 34)], "skin", mirror=False)
+
+
+@part("body.leaf", "Plant sprout", "salon", ("skin", "accent"))
+def _body_leaf(c: Canvas, _f: str) -> None:
+    _salon2_head(c, jaw=[(11, 28), (11, 28), (12, 27), (13, 26)])
+    # sprout: a stem and two leaves with midribs
+    c.r(19, 5, 2, 5, "accent_d")
+    _salon2_symspans(c, 1, [(11, 12), (11, 14), (11, 16), (12, 18), (14, 18), (16, 18)], "accent")
+    _salon2_pts(c, [(12, 2), (13, 3), (14, 3), (15, 4), (16, 4), (17, 5), (18, 5)], "accent_l", mirror=True)
+    _salon2_pts(c, [(14, 5), (15, 6), (16, 6), (12, 4), (13, 4)], "accent_d", mirror=True)
+    c.p(19, 4, "accent_l")
+    c.p(20, 4, "accent_l")
+    _salon2_neck(c)
+    _salon2_torso(c, 9, 30, 4)
+
+
+# ---------------------------------------------------------------------------
+# hair
+
+def _salon2_cap(c: Canvas, top: int = 5, col="hair") -> None:
+    """Rounded cap of hair from `top` down to y12, 10 px each side of the centre line."""
+    for i, (a, b) in enumerate([(14, 25), (12, 27), (11, 28), (10, 29)]):
+        c.r(a, top + i, b - a + 1, 1, col)
+    c.r(10, top + 4, 20, 13 - (top + 4), col)
+
+
+def _salon2_curl(c: Canvas, cx: float, cy: float, r: float) -> None:
+    """A round curl: hair body, light up-left, shade down-right."""
+    _salon2_disk(c, cx, cy, r, "hair")
+    for y in range(int(cy - r) - 1, int(cy + r) + 2):
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            d2 = (x - cx) ** 2 + (y - cy) ** 2
+            if d2 > r * r + 0.3:
+                continue
+            if d2 >= (r - 1.1) ** 2 and (x - cx) + (y - cy) > 0.9 * r:
+                c.p(x, y, "hair_d")
+            elif (x - cx) + (y - cy) < -0.7 * r and (x - cx) + (y - cy) > -1.3 * r and d2 <= (r - 0.4) ** 2:
+                c.p(x, y, "hair_l")
+
+
+@part("hair.sidesweep", "Side sweep", "salon", ("hair",))
+def _hair_sidesweep(c: Canvas, _f: str) -> None:
+    _salon2_cap(c, 5)
+    c.r(10, 10, 20, 3, "hair")
+    # tall wave at the crown
+    c.r(18, 3, 7, 2, "hair")
+    c.r(22, 2, 4, 1, "hair")
+    # the sweep: from the right parting across the forehead, tip ending at y16
+    _salon2_spans(c, 13, [(10, 25), (10, 22), (10, 18), (10, 14)], "hair")
+    c.p(10, 17, "hair")
+    # a long lock past the left ear
+    _salon2_spans(c, 17, [(9, 11)] * 8 + [(10, 11), (10, 11)], "hair")
+    c.r(28, 13, 2, 4, "hair")
+    # strand lines and light
+    for x, y in ((23, 12), (20, 13), (17, 14), (14, 15)):
+        c.r(x, y, 2, 1, "hair_d")
+    for x, y in ((22, 9), (19, 10), (16, 11), (13, 12)):
+        c.r(x, y, 3, 1, "hair_l")
+    c.r(19, 3, 4, 1, "hair_l")
+    c.r(14, 7, 4, 1, "hair_l")
+    c.r(10, 12, 20, 1, "hair_d")
+    _salon2_pts(c, [(9, 20), (9, 22), (10, 25), (10, 26)], "hair_d")
+    c.r(10, 18, 1, 5, "hair_d")
+    c.r(28, 15, 2, 1, "hair_d")
+
+
+@part("hair.mullet", "Mullet", "salon", ("hair",))
+def _hair_mullet(c: Canvas, _f: str) -> None:
+    _salon2_cap(c, 6)
+    c.r(10, 10, 20, 3, "hair")
+    # messy short crown
+    for x, y, w, h in ((11, 4, 3, 3), (15, 3, 3, 4), (19, 4, 3, 3), (23, 3, 3, 4), (26, 5, 3, 2)):
+        c.r(x, y, w, h, "hair")
+    # choppy short fringe
+    for x, w in ((11, 3), (16, 3), (21, 3), (26, 3)):
+        c.r(x, 13, w, 1, "hair")
+    c.r(11, 14, 2, 1, "hair")
+    c.r(22, 14, 2, 1, "hair")
+    c.r(27, 14, 2, 1, "hair")
+    # short sides, long flowing back
+    c.r(10, 14, 2, 8, "hair")
+    c.r(28, 14, 2, 8, "hair")
+    _salon2_symspans(c, 22, [(9, 12), (8, 12), (8, 12)] + [(7, 12)] * 6 + [(8, 12)] * 3 + [(8, 11), (9, 11), (9, 10)], "hair")
+    # jagged ends
+    for x, y in ((7, 30), (8, 33), (11, 34), (9, 35)):
+        c.clear(x, y)
+        c.clear(39 - x, y)
+    # light and shade
+    for x, y in ((12, 5), (16, 4), (24, 4), (27, 6), (14, 8), (22, 8)):
+        c.r(x, y, 2, 1, "hair_l")
+    c.r(10, 12, 20, 1, "hair_d")
+    for y in range(22, 34, 3):
+        _salon2_sym(c, y, 11, 12, "hair_d", 2)
+    _salon2_sym(c, 22, 8, 8, "hair_l", 3)
+    _salon2_sym(c, 28, 7, 8, "hair_l", 3)
+    _salon2_pts(c, [(10, 16), (10, 19)], "hair_d", mirror=True)
+
+
+@part("hair.curlybob", "Curly bob", "salon", ("hair",))
+def _hair_curlybob(c: Canvas, _f: str) -> None:
+    c.r(10, 6, 20, 8, "hair")
+    c.r(9, 12, 4, 14, "hair")
+    c.r(27, 12, 4, 14, "hair")
+    # curls around the outline, back to front
+    for cx, cy, r in ((9, 25, 3), (10, 21, 3), (9, 17, 3), (10, 13, 3), (11, 9, 3), (13, 6, 3), (16, 4, 3), (19, 4, 3)):
+        _salon2_curl(c, cx, cy, r)
+        _salon2_curl(c, 39 - cx, cy, r)
+    # curly fringe, ends at y14
+    for cx in (14, 17, 20):
+        _salon2_curl(c, cx, 11, 2.6)
+        _salon2_curl(c, 39 - cx, 11, 2.6)
+    # keep the temples tidy
+    c.r(10, 12, 20, 1, "hair_d")
+    _salon2_pts(c, [(12, 26), (11, 27)], "hair_d", mirror=True)
+
+
+@part("hair.wavy", "Long wavy", "salon", ("hair",))
+def _hair_wavy(c: Canvas, _f: str) -> None:
+    import math
+    _salon2_cap(c, 5)
+    c.r(10, 10, 20, 3, "hair")
+    # centre part with curtains
+    _salon2_spans(c, 13, [(10, 16), (10, 14), (10, 12)], "hair")
+    _salon2_spans(c, 13, [(23, 29), (25, 29), (27, 29)], "hair")
+    c.r(19, 5, 2, 8, "hair_d")
+    # long waves down both sides
+    for i, y in enumerate(range(13, 42)):
+        sh = round(2 * math.sin((y - 13) / 3.4))
+        w = 5 if y < 36 else 5 - (y - 35) // 2
+        x0 = 7 + sh
+        c.r(x0, y, w, 1, "hair")
+        c.r(39 - x0 - w + 1, y, w, 1, "hair")
+        if y >= 17:
+            c.p(x0 + w - 1, y, "hair_d")
+            c.p(39 - x0 - w + 1, y, "hair_d")
+            if y % 6 < 2:
+                c.p(x0 + 1, y, "hair_l")
+                c.p(38 - x0 - w + 1 + (w - 2), y, "hair_l")
+    c.r(14, 7, 4, 1, "hair_l")
+    c.r(23, 7, 3, 1, "hair_l")
+    c.r(13, 8, 2, 1, "hair_l")
+    c.r(10, 12, 20, 1, "hair_d")
+
+
+@part("hair.shaggy", "Bed head", "salon", ("hair",))
+def _hair_shaggy(c: Canvas, _f: str) -> None:
+    c.r(10, 7, 20, 5, "hair")
+    _salon2_cap(c, 6)
+    # tufts at all angles
+    for x, y, w, h in ((10, 4, 3, 3), (13, 2, 3, 5), (16, 3, 3, 4), (19, 1, 3, 6), (22, 2, 3, 5), (25, 3, 3, 4), (27, 5, 3, 3)):
+        c.r(x, y, w, h, "hair")
+    c.r(22, 1, 3, 1, "hair")   # cowlick
+    c.r(24, 1, 2, 1, "hair")
+    c.r(8, 6, 3, 2, "hair")    # stray tuft left
+    c.r(7, 5, 2, 2, "hair")
+    # ragged sides
+    c.r(10, 10, 20, 3, "hair")
+    for x, y, w, h in ((9, 12, 3, 3), (8, 14, 3, 3), (9, 17, 3, 3), (10, 20, 2, 2)):
+        c.r(x, y, w, h, "hair")
+    for x, y, w, h in ((28, 12, 3, 2), (29, 14, 3, 3), (28, 17, 4, 2), (30, 19, 3, 2), (31, 21, 2, 1)):
+        c.r(x, y, w, h, "hair")
+    # ragged fringe
+    for x, y, w, h in ((11, 13, 2, 3), (14, 13, 2, 2), (17, 13, 3, 3), (21, 13, 2, 2), (24, 13, 3, 3), (27, 13, 2, 2)):
+        c.r(x, y, w, h, "hair")
+    # light and shade
+    for x, y in ((13, 3), (16, 4), (19, 2), (22, 3), (25, 4), (11, 5), (14, 8), (20, 8), (26, 8)):
+        c.r(x, y, 1, 2, "hair_l")
+    for x, y in ((15, 6), (21, 6), (18, 9), (12, 10), (24, 10), (10, 15), (9, 18)):
+        c.r(x, y, 2, 1, "hair_d")
+    c.r(10, 12, 20, 1, "hair_d")
+    _salon2_pts(c, [(12, 15), (15, 15), (19, 15), (22, 14), (26, 15), (28, 14)], "hair_d")
+    _salon2_pts(c, [(31, 20), (30, 17)], "hair_d")
+
+
+@part("hair.quiff", "Tall quiff", "salon", ("hair",))
+def _hair_quiff(c: Canvas, _f: str) -> None:
+    # faded sides
+    c.r(10, 9, 20, 4, "hair_d")
+    _salon2_sym(c, 13, 10, 11, "hair_d", 6)
+    _salon2_sym(c, 13, 10, 10, "hair_d", 8)
+    # the tall brushed-up tower, leaning forward to the right, reaching y1
+    _salon2_spans(c, 1, [(18, 28), (15, 30), (13, 30), (13, 29), (13, 29), (12, 29), (12, 29), (11, 29)], "hair")
+    c.r(29, 3, 2, 3, "hair")
+    c.r(10, 9, 20, 4, "hair")
+    c.r(10, 12, 20, 1, "hair_d")
+    # widow's peak and a lifted front
+    c.r(18, 13, 4, 1, "hair")
+    c.r(12, 13, 2, 1, "hair")
+    c.r(26, 13, 2, 1, "hair")
+    # swept ridges
+    for x, y, w in ((19, 1, 5), (16, 2, 6), (14, 4, 6), (14, 6, 5), (13, 8, 4)):
+        c.r(x, y, w, 1, "hair_l")
+    for x, y, w in ((25, 2, 4), (22, 4, 6), (21, 6, 7), (19, 8, 8), (16, 10, 10)):
+        c.r(x, y, w, 1, "hair_d")
+    c.r(28, 3, 1, 3, "hair_d")
+    c.r(27, 10, 2, 2, "hair_d")
+
+
+@part("hair.twists", "Twists", "salon", ("hair", "accent"))
+def _hair_twists(c: Canvas, _f: str) -> None:
+    _salon2_cap(c, 6)
+    c.r(10, 10, 20, 3, "hair")
+    # twist tips on top
+    _salon2_sym(c, 4, 12, 13, "hair", 3)
+    _salon2_sym(c, 3, 15, 16, "hair", 4)
+    c.r(18, 2, 4, 5, "hair")
+    c.r(18, 2, 2, 1, "hair_l")
+    _salon2_sym(c, 3, 15, 15, "hair_l", 1)
+    # short front twists, ending at y14
+    for x in (12, 15, 24, 27):
+        c.r(x, 13, 2, 2, "hair")
+    c.r(10, 12, 20, 1, "hair_d")
+    # the hanging locks: (x, y0, length), a twisted pattern and accent beads
+    locks = [(6, 12, 22), (8, 12, 28), (10, 13, 22), (12, 14, 13)]
+    for x, y0, n in locks:
+        for i in range(n):
+            y = y0 + i
+            if i % 3 == 2:
+                cols = ("hair_d", "hair_d")
+            elif i % 3 == 1:
+                cols = ("hair", "hair_d")
+            else:
+                cols = ("hair_l", "hair")
+            for xx, col in ((x, cols[0]), (x + 1, cols[1])):
+                c.p(xx, y, col)
+                c.p(39 - xx, y, col)
+        # a bead at the tip
+        c.r(x, y0 + n - 2, 2, 2, "accent")
+        c.r(38 - x, y0 + n - 2, 2, 2, "accent")
+        c.p(x, y0 + n - 2, "accent_l")
+        c.p(39 - x, y0 + n - 2, "accent_l")
+        c.p(x + 1, y0 + n - 1, "accent_d")
+        c.p(38 - x, y0 + n - 1, "accent_d")
+
+
+@part("hair.braidpair", "Braid pair", "salon", ("hair", "accent"))
+def _hair_braidpair(c: Canvas, _f: str) -> None:
+    _salon2_cap(c, 5)
+    c.r(10, 10, 20, 3, "hair")
+    # side-parted fringe
+    _salon2_spans(c, 13, [(10, 17), (10, 15), (11, 14)], "hair")
+    _salon2_spans(c, 13, [(22, 29), (24, 29), (25, 28)], "hair")
+    c.r(19, 5, 2, 8, "hair_d")
+    c.r(14, 7, 4, 1, "hair_l")
+    c.r(23, 7, 3, 1, "hair_l")
+    c.r(10, 12, 20, 1, "hair_d")
+    # hair gathered behind the ears into two ties
+    _salon2_sym(c, 13, 9, 11, "hair", 6)
+    _salon2_sym(c, 15, 9, 9, "hair_d", 4)
+    _salon2_sym(c, 19, 8, 11, "accent", 2)
+    _salon2_pts(c, [(8, 19)], "accent_l", mirror=True)
+    # the braids hang over the shoulders: 3 wide, interlocking
+    for i, y in enumerate(range(21, 40)):
+        w = 3 if y < 38 else 2
+        pat = ("hair", "hair", "hair_d") if (i // 2) % 2 == 0 else ("hair_d", "hair", "hair")
+        x0 = 8 if w == 3 else 9
+        for k in range(w):
+            c.p(x0 + k, y, pat[k])
+            c.p(39 - x0 - k, y, pat[k])
+        if i % 4 == 0:
+            c.p(x0 + 1, y, "hair_l")
+            c.p(38 - x0, y, "hair_l")
+    _salon2_sym(c, 39, 8, 10, "accent", 2)
+    _salon2_pts(c, [(8, 39)], "accent_l", mirror=True)
+    _salon2_sym(c, 41, 9, 10, "hair_d", 1)
+
+
+@part("hair.afro", "Huge afro", "salon", ("hair",))
+def _hair_afro(c: Canvas, _f: str) -> None:
+    cx, cy, rx, ry = 19.5, 12.5, 17.5, 11.5
+    cells = set()
+    for y in range(0, 26):
+        for x in range(0, 40):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
+                cells.add((x, y))
+    # the face hole: the afro frames the face from y14
+    for x in range(12, 28):
+        for y in range(14, 28):
+            cells.discard((x, y))
+    for x, y in cells:
+        c.p(x, y, "hair")
+    # curl texture: little arcs of light and shade
+    for x, y in sorted(cells):
+        if (x * 3 + y * 5) % 13 == 0 and (x, y + 1) in cells:
+            c.p(x, y, "hair_l")
+        elif (x * 5 + y * 3) % 23 == 0 and (x + 1, y) in cells:
+            c.p(x, y, "hair_d")
+    # shade the hairline and the underside of the puff
+    for x, y in sorted(cells):
+        if y == 13 and 11 <= x <= 28:
+            c.p(x, y, "hair_d")
+        elif (x, y + 1) not in cells and y > 13:
+            c.p(x, y, "hair_d")
+    # highlights on the crown
+    for x, y, w in ((10, 3, 4), (15, 2, 3), (6, 7, 2), (24, 2, 3), (28, 4, 3)):
+        c.r(x, y, w, 1, "hair_l")
+
+
+@part("hair.hime", "Hime cut", "salon", ("hair",))
+def _hair_hime(c: Canvas, _f: str) -> None:
+    _salon2_cap(c, 5)
+    c.r(10, 10, 20, 3, "hair")
+    # blunt straight bangs, ending at y14
+    c.r(11, 13, 18, 2, "hair")
+    c.r(16, 13, 1, 2, "hair_d")
+    c.r(23, 13, 1, 2, "hair_d")
+    c.r(11, 14, 18, 1, "hair_d")
+    # long straight side locks, one slab each side, blunt ends
+    _salon2_sym(c, 15, 8, 12, "hair", 20)
+    _salon2_sym(c, 15, 8, 8, "hair_d", 20)
+    _salon2_sym(c, 15, 12, 12, "hair_d", 20)
+    _salon2_sym(c, 34, 8, 12, "hair_d", 1)
+    for y in range(17, 34, 4):
+        _salon2_sym(c, y, 10, 10, "hair_l", 2)
+    # halo sheen
+    c.r(14, 7, 5, 1, "hair_l")
+    c.r(21, 7, 5, 1, "hair_l")
+    c.r(12, 8, 2, 1, "hair_l")
+    c.r(26, 8, 2, 1, "hair_l")
+    c.r(10, 12, 20, 1, "hair_d")
+
+
+# ---- pack: Closet 2 (closet2) ---------------------------------------------
+
+_PACK = "closet"
+
+
+def _closet2_m(c: Canvas, x: int, y: int, w: int, h: int, col) -> None:
+    """A rectangle and its mirror across the centre line (x -> 39 - x)."""
+    c.r(x, y, w, h, col)
+    c.r(W - x - w, y, w, h, col)
+
+
+def _closet2_mp(c: Canvas, x: int, y: int, col) -> None:
+    c.p(x, y, col)
+    c.p(W - 1 - x, y, col)
+
+
+def _closet2_stamp(c: Canvas, ox: int, oy: int, rows: list[str], legend: dict, edge: str | None = "") -> None:
+    """ASCII pixel art; '.' is empty. Cells in `edge` (all when "") get a dark outline on empty
+    4-neighbours; edge=None means no outline."""
+    n = len(rows[0])
+    assert all(len(r) == n for r in rows), rows
+    cells: dict[tuple[int, int], object] = {}
+    src: dict[tuple[int, int], str] = {}
+    for dy, row in enumerate(rows):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                cells[(ox + dx, oy + dy)] = legend[ch]
+                src[(ox + dx, oy + dy)] = ch
+    if edge is not None:
+        for (x, y), ch in src.items():
+            if edge and ch not in edge:
+                continue
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if (nx, ny) not in cells:
+                    c.p(nx, ny, "o")
+    for (x, y), col in cells.items():
+        c.p(x, y, col)
+
+
+_GREEN = (46, 168, 92)
+_GREEN_D = (28, 118, 66)
+_STEEL = (170, 178, 196)
+_STEEL_D = (110, 118, 142)
+_VEST = (38, 32, 54)
+_VEST_L = (66, 58, 88)
+
+
+# ---------------------------------------------------------------------------
+# outfits
+
+@part("outfit.hawaiian", "Hawaiian shirt", _PACK, ("outfit", "accent", "skin"))
+def _outfit_hawaiian(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(8, 33, 24, 11, "outfit")
+    _closet2_m(c, 5, 33, 4, 5, "outfit")
+    _closet2_m(c, 5, 37, 4, 1, "outfit_d")
+    _closet2_m(c, 5, 38, 3, 6, "skin")
+    _closet2_m(c, 5, 38, 1, 6, "skin_l")
+    c.r(34, 38, 1, 6, "skin_d")
+    c.r(6, 33, 1, 4, "outfit_l")
+    # open collar with a V of chest
+    _closet2_m(c, 14, 31, 3, 2, "outfit_l")
+    _closet2_m(c, 16, 32, 1, 1, "outfit_d")
+    c.r(17, 32, 6, 1, "skin")
+    c.r(18, 33, 4, 1, "skin")
+    c.r(19, 34, 2, 1, "skin")
+    _closet2_m(c, 17, 33, 1, 1, "outfit_d")
+    _closet2_m(c, 18, 34, 1, 1, "outfit_d")
+    c.r(19, 35, 2, 9, "outfit_d")
+    _closet2_m(c, 17, 35, 1, 1, "outfit_l")
+    # print: leaves and hibiscus
+    for lx, ly in ((10, 36), (13, 40), (24, 37), (28, 41), (8, 41), (31, 35)):
+        c.p(lx, ly, "accent_d")
+        c.p(lx + 1, ly + 1, "accent_d")
+        c.p(lx + 1, ly, "accent")
+    for fx, fy, col in ((11, 34, "pink"), (27, 35, "yl"), (14, 38, "wh"), (22, 40, "pink"), (29, 39, "wh"),
+                        (10, 42, "yl"), (7, 34, "pink"), (32, 42, "pink")):
+        c.p(fx, fy, col)
+        c.p(fx - 1, fy, col)
+        c.p(fx + 1, fy, col)
+        c.p(fx, fy - 1, col)
+        c.p(fx, fy + 1, col)
+        c.p(fx, fy, "accent_l")
+
+
+@part("outfit.denimjacket", "Denim jacket", _PACK, ("outfit", "accent"))
+def _outfit_denimjacket(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(5, 33, 30, 11, "outfit")
+    c.r(6, 33, 1, 10, "outfit_l")
+    # tee in the open front
+    c.r(15, 32, 10, 12, "accent")
+    c.r(17, 32, 6, 1, "accent_d")
+    c.r(18, 33, 4, 1, "accent_d")
+    c.r(19, 38, 2, 2, "accent_l")
+    # front edges, collar, buttons
+    _closet2_m(c, 15, 33, 1, 11, "outfit_d")
+    _closet2_m(c, 12, 31, 4, 2, "outfit_l")
+    _closet2_m(c, 13, 33, 2, 1, "outfit_l")
+    _closet2_m(c, 12, 32, 1, 1, "outfit_d")
+    _closet2_m(c, 13, 35, 1, 1, "yl")
+    _closet2_m(c, 13, 39, 1, 1, "yl")
+    # chest pockets with flaps and stitching
+    _closet2_m(c, 8, 35, 5, 2, "outfit_d")
+    _closet2_m(c, 8, 37, 5, 3, "outfit_l")
+    _closet2_m(c, 10, 36, 1, 1, "yl")
+    _closet2_m(c, 9, 38, 3, 1, "outfit")
+    # seams, cuffs, waistband
+    _closet2_m(c, 9, 34, 1, 10, "outfit_d")
+    _closet2_m(c, 5, 41, 4, 3, "outfit_d")
+    _closet2_m(c, 6, 41, 1, 1, "yl")
+    c.r(10, 42, 5, 2, "outfit_d")
+    c.r(25, 42, 5, 2, "outfit_d")
+
+
+@part("outfit.tanktop", "Tank top", _PACK, ("outfit", "accent", "skin"))
+def _outfit_tanktop(c: Canvas, _f: str) -> None:
+    # bare shoulders and arms, a narrow top
+    c.r(8, 32, 24, 2, "skin")
+    _closet2_m(c, 5, 34, 5, 10, "skin")
+    _closet2_m(c, 5, 34, 1, 10, "skin_l")
+    c.r(34, 34, 1, 10, "skin_d")
+    _closet2_m(c, 9, 36, 1, 8, "skin_d")
+    c.r(10, 34, 20, 10, "outfit")
+    _closet2_m(c, 11, 32, 3, 3, "outfit")
+    c.r(14, 34, 12, 1, "skin")
+    c.r(16, 35, 8, 1, "skin")
+    c.r(18, 36, 4, 1, "skin")
+    _closet2_m(c, 14, 35, 2, 1, "outfit_d")
+    _closet2_m(c, 16, 36, 2, 1, "outfit_d")
+    c.r(18, 37, 4, 1, "outfit_d")
+    c.r(10, 34, 1, 10, "outfit_l")
+    c.r(10, 41, 20, 1, "accent")
+    c.r(10, 42, 20, 2, "outfit_d")
+    # logo: a little heart
+    for x, y in ((24, 37), (26, 37), (23, 38), (24, 38), (25, 38), (26, 38), (27, 38), (24, 39), (25, 39),
+                 (26, 39), (25, 40)):
+        c.p(x, y, "accent_l")
+    c.p(24, 38, "accent")
+
+
+@part("outfit.poncho", "Poncho", _PACK, ("outfit", "accent"))
+def _outfit_poncho(c: Canvas, _f: str) -> None:
+    for y in range(32, 44):
+        x0 = max(2, 10 - ((y - 32) * 8 + 5) // 11)
+        c.r(x0, y, W - 2 * x0, 1, "outfit")
+        c.p(x0, y, "outfit_l")
+    # neckline
+    c.r(14, 31, 12, 2, "outfit_d")
+    c.r(16, 32, 8, 1, "outfit")
+    c.r(15, 33, 10, 1, "outfit_d")
+    # zigzag band
+    for x in range(4, 36):
+        c.p(x, 38, "accent_d")
+        c.p(x, 39 if (x // 2) % 2 == 0 else 40, "accent")
+    for x in range(3, 37, 4):
+        c.p(x, 38, "accent_l")
+    for x in range(14, 26, 2):
+        c.p(x, 35, "accent_l")
+    for x in range(16, 24, 3):
+        c.p(x, 36, "outfit_d")
+    # fringe
+    c.r(2, 42, 36, 1, "accent_d")
+    for x in range(2, 38, 2):
+        c.p(x, 43, "accent")
+    for x in range(3, 38, 2):
+        c.p(x, 43, "accent_d")
+
+
+@part("outfit.apron", "Apron", _PACK, ("outfit", "accent", "skin"))
+def _outfit_apron(c: Canvas, _f: str) -> None:
+    # short-sleeved shirt underneath
+    c.r(7, 32, 26, 1, "accent")
+    c.r(8, 33, 24, 11, "accent")
+    _closet2_m(c, 5, 33, 4, 5, "accent")
+    _closet2_m(c, 5, 37, 4, 1, "accent_d")
+    _closet2_m(c, 5, 38, 3, 6, "skin")
+    _closet2_m(c, 5, 38, 1, 6, "skin_l")
+    c.r(34, 38, 1, 6, "skin_d")
+    c.r(6, 33, 1, 4, "accent_l")
+    c.r(17, 31, 6, 1, "accent_d")
+    # apron: halter straps, bib, skirt
+    _closet2_m(c, 14, 31, 2, 3, "outfit")
+    c.r(14, 34, 12, 3, "outfit")
+    c.r(12, 37, 16, 7, "outfit")
+    c.r(14, 34, 1, 10, "outfit_l")
+    c.r(25, 37, 3, 6, "outfit_d")
+    _closet2_m(c, 12, 37, 1, 1, "accent")
+    c.r(10, 37, 3, 2, "outfit_d")
+    c.r(27, 37, 3, 2, "outfit_d")
+    c.r(13, 37, 14, 1, "outfit_l")
+    # pocket and trim
+    c.r(16, 39, 8, 3, "outfit_l")
+    c.r(16, 39, 8, 1, "outfit_d")
+    c.r(19, 40, 2, 1, "accent")
+    c.r(18, 36, 4, 1, "accent_l")
+    c.r(12, 43, 16, 1, "outfit_d")
+    for x in range(13, 28, 3):
+        c.p(x, 42, "accent_l")
+
+
+@part("outfit.tuxedo", "Tuxedo", _PACK, ("outfit", "accent"))
+def _outfit_tuxedo(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(6, 33, 28, 11, "outfit")
+    c.r(7, 33, 1, 10, "outfit_l")
+    _closet2_m(c, 5, 34, 2, 10, "outfit")
+    _closet2_m(c, 5, 42, 3, 1, "wh")
+    _closet2_m(c, 5, 43, 3, 1, "outfit_d")
+    # shirt front
+    c.r(16, 31, 8, 13, "wh")
+    c.r(17, 31, 6, 1, "st")
+    # shawl lapels
+    for i in range(7):
+        _closet2_m(c, 14 + i // 3, 32 + i, 2 - i // 5, 1, "outfit_l")
+        _closet2_m(c, 15 + i // 3, 32 + i, 1, 1, "outfit_d")
+    _closet2_m(c, 13, 31, 3, 2, "outfit_l")
+    _closet2_m(c, 14, 36, 2, 8, "outfit")
+    _closet2_m(c, 15, 38, 1, 6, "outfit_d")
+    # bow tie, studs, cummerbund, pocket square
+    _closet2_m(c, 16, 32, 3, 2, "accent")
+    c.r(19, 32, 2, 2, "accent_d")
+    _closet2_m(c, 16, 32, 3, 1, "accent_l")
+    c.r(19, 32, 2, 1, "accent")
+    for y in (35, 37, 39):
+        c.r(19, y, 2, 1, "dk")
+    c.r(14, 41, 12, 2, "accent")
+    c.r(14, 41, 12, 1, "accent_l")
+    c.r(8, 36, 3, 1, "wh")
+    c.p(9, 35, "pink")
+    c.p(10, 35, "wh")
+    c.r(8, 40, 4, 1, "outfit_d")
+    c.r(28, 40, 4, 1, "outfit_d")
+
+
+@part("outfit.spacesuit", "Space suit", _PACK, ("outfit", "accent"))
+def _outfit_spacesuit(c: Canvas, _f: str) -> None:
+    c.r(8, 32, 24, 1, "outfit")
+    c.r(5, 33, 30, 11, "outfit")
+    _closet2_m(c, 4, 33, 5, 11, "outfit")
+    _closet2_m(c, 4, 33, 5, 2, "outfit_l")
+    c.r(4, 33, 1, 11, "outfit_l")
+    # neck ring
+    c.r(13, 31, 14, 3, "accent_d")
+    c.r(13, 31, 14, 1, "accent_l")
+    c.r(14, 32, 12, 1, "accent")
+    c.r(17, 33, 6, 1, "outfit_d")
+    _closet2_m(c, 14, 33, 2, 1, "outfit_d")
+    _closet2_m(c, 13, 32, 1, 1, "wh")
+    # arm joints, cuffs, belt
+    _closet2_m(c, 4, 38, 5, 1, "outfit_d")
+    _closet2_m(c, 4, 41, 5, 3, "accent")
+    _closet2_m(c, 4, 41, 5, 1, "accent_l")
+    _closet2_m(c, 9, 34, 1, 10, "outfit_d")
+    c.r(10, 42, 20, 1, "accent_d")
+    c.r(10, 43, 20, 1, "outfit_d")
+    # chest control box
+    c.r(15, 36, 10, 5, "dk")
+    c.r(15, 36, 10, 1, "outfit_d")
+    c.p(16, 38, "cyan")
+    c.p(18, 38, "pink")
+    c.p(20, 38, "yl")
+    c.p(22, 38, "cyan")
+    c.r(16, 39, 8, 1, "navy")
+    c.p(17, 39, "st")
+    # mission patch on the left chest, flag on the right arm
+    c.r(10, 35, 4, 4, "accent")
+    c.r(10, 35, 4, 1, "accent_l")
+    c.r(10, 38, 4, 1, "accent_d")
+    c.p(11, 36, "st")
+    c.p(12, 37, "yl")
+    c.r(28, 36, 4, 3, "wh")
+    c.r(28, 36, 4, 1, "pink")
+    c.r(28, 38, 4, 1, "cyan")
+
+
+@part("outfit.varsity", "Varsity jacket", _PACK, ("outfit", "accent"))
+def _outfit_varsity(c: Canvas, _f: str) -> None:
+    c.r(8, 32, 24, 1, "outfit")
+    c.r(8, 33, 24, 11, "outfit")
+    # contrast sleeves
+    _closet2_m(c, 5, 33, 4, 11, "wh")
+    _closet2_m(c, 5, 35, 4, 1, "accent")
+    _closet2_m(c, 5, 37, 4, 1, "accent")
+    _closet2_m(c, 5, 42, 4, 2, "accent_d")
+    c.r(5, 33, 1, 9, "st")
+    _closet2_m(c, 8, 34, 1, 10, "outfit_d")
+    # ribbed collar and waistband
+    c.r(13, 31, 14, 2, "accent")
+    c.r(13, 31, 14, 1, "accent_l")
+    _closet2_m(c, 16, 33, 1, 1, "accent_d")
+    c.r(17, 33, 6, 1, "outfit_d")
+    c.r(9, 42, 22, 2, "accent_d")
+    c.r(9, 42, 22, 1, "accent")
+    # snaps and welt pockets
+    c.r(19, 33, 2, 9, "outfit_d")
+    for y in (35, 38, 41):
+        c.p(19, y, "wh")
+    _closet2_m(c, 11, 40, 4, 1, "outfit_d")
+    # the letter C on the chest
+    for x, y in ((11, 35), (12, 35), (13, 35), (10, 36), (10, 37), (10, 38), (11, 39), (12, 39), (13, 39)):
+        c.p(x, y, "accent_l")
+    for x, y in ((11, 36), (11, 37), (11, 38)):
+        c.p(x, y, "outfit")
+    c.p(9, 36, "wh")
+    c.p(9, 38, "wh")
+
+
+@part("outfit.raincoat", "Raincoat", _PACK, ("outfit", "accent"))
+def _outfit_raincoat(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(5, 33, 30, 8, "outfit")
+    # flared hem
+    for i, y in enumerate((41, 42, 43)):
+        c.r(4 - i // 2, y, 32 + 2 * (i // 2), 1, "outfit")
+    c.r(6, 33, 1, 10, "outfit_l")
+    c.r(5, 33, 1, 1, "outfit_l")
+    # hood bunched at the neck with a ruff
+    c.r(12, 31, 16, 3, "outfit_l")
+    c.r(11, 32, 1, 2, "outfit_l")
+    c.r(28, 32, 1, 2, "outfit_l")
+    c.r(13, 34, 14, 1, "outfit_d")
+    for x in range(13, 27, 2):
+        c.p(x, 34, "outfit_l")
+    c.r(14, 33, 12, 1, "outfit")
+    c.r(16, 31, 8, 1, "outfit_d")
+    # storm placket, snaps, pockets
+    c.r(19, 35, 2, 9, "outfit_d")
+    c.r(18, 35, 1, 9, "outfit")
+    for y in (36, 39, 42):
+        c.p(19, y, "accent")
+        c.p(20, y, "accent_l")
+    _closet2_m(c, 9, 38, 6, 3, "outfit_d")
+    _closet2_m(c, 9, 38, 6, 1, "outfit")
+    # elastic cuffs and reflective strip
+    _closet2_m(c, 5, 38, 4, 1, "outfit_d")
+    _closet2_m(c, 5, 39, 4, 2, "accent_d")
+    c.r(5, 41, 30, 1, "accent")
+    # raindrop shine
+    for x, y in ((11, 35), (28, 36), (8, 34), (24, 40)):
+        c.p(x, y, "outfit_l")
+        c.p(x, y + 1, "outfit_l")
+
+
+@part("outfit.pouchhoodie", "Pouch hoodie", _PACK, ("outfit", "accent"))
+def _outfit_pouchhoodie(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(5, 33, 30, 11, "outfit")
+    c.r(6, 33, 1, 10, "outfit_l")
+    # rolled hood
+    c.r(11, 31, 18, 2, "outfit_l")
+    c.r(12, 33, 16, 1, "outfit_d")
+    c.r(15, 33, 10, 1, "outfit_l")
+    c.r(14, 32, 12, 1, "outfit_d")
+    c.r(16, 31, 8, 1, "outfit_d")
+    # drawstrings with aglets
+    for x in (16, 23):
+        c.r(x, 34, 1, 5, "accent")
+        c.p(x, 39, "accent_l")
+        c.p(x, 33, "accent_d")
+    # sleeves and ribbed cuffs and hem
+    _closet2_m(c, 8, 34, 1, 9, "outfit_d")
+    _closet2_m(c, 5, 41, 4, 3, "outfit_d")
+    c.r(9, 42, 22, 2, "outfit_d")
+    for x in range(10, 30, 2):
+        c.p(x, 42, "outfit")
+    for x in range(5, 9):
+        if x % 2:
+            c.p(x, 42, "outfit")
+    # kangaroo pouch
+    c.r(11, 38, 18, 4, "outfit_d")
+    c.r(12, 38, 16, 1, "outfit_l")
+    c.r(12, 39, 16, 2, "outfit")
+    c.r(19, 38, 2, 4, "outfit_d")
+    _closet2_m(c, 11, 38, 1, 1, "outfit_d")
+    _closet2_m(c, 12, 37, 1, 1, "outfit_l")
+    _closet2_m(c, 13, 41, 1, 1, "outfit_d")
+
+
+@part("outfit.wizardrobe", "Wizard robe", _PACK, ("outfit", "accent"))
+def _outfit_wizardrobe(c: Canvas, _f: str) -> None:
+    c.r(8, 32, 24, 12, "outfit")
+    # bell sleeves
+    _closet2_m(c, 2, 33, 8, 11, "outfit")
+    c.r(2, 33, 1, 11, "outfit_l")
+    _closet2_m(c, 9, 35, 1, 9, "outfit_d")
+    # mantle over the shoulders
+    c.r(9, 32, 22, 3, "outfit_d")
+    c.r(9, 34, 22, 1, "accent")
+    c.r(14, 31, 12, 2, "outfit_d")
+    c.r(16, 32, 8, 1, "outfit")
+    # rope belt with tassel, then trim down the front opening and on the sleeve hems
+    c.r(10, 38, 20, 1, "accent_d")
+    c.r(25, 38, 2, 2, "accent_l")
+    c.r(25, 40, 1, 3, "accent")
+    c.r(26, 40, 1, 2, "accent_d")
+    c.r(19, 35, 2, 9, "outfit_d")
+    _closet2_m(c, 18, 35, 1, 9, "accent")
+    _closet2_m(c, 2, 42, 8, 2, "accent")
+    _closet2_m(c, 2, 42, 8, 1, "accent_l")
+    for x in range(2, 10, 2):
+        c.p(x, 41, "accent_d")
+        c.p(W - 1 - x, 41, "accent_d")
+    # stars and a crescent
+    for x, y in ((12, 37), (14, 41), (5, 36), (34, 37), (6, 39), (31, 41), (28, 36)):
+        c.p(x, y, "st")
+    for x, y in ((11, 40), (30, 39), (4, 38), (35, 35)):
+        c.p(x, y, "yl")
+    c.p(12, 37, "yl")
+    c.p(12, 36, "st")
+    c.p(11, 37, "st")
+    c.p(13, 37, "st")
+    c.p(12, 38, "st")
+
+
+@part("outfit.punkvest", "Punk vest", _PACK, ("outfit", "accent", "skin"))
+def _outfit_punkvest(c: Canvas, _f: str) -> None:
+    c.r(7, 32, 26, 1, "outfit")
+    c.r(8, 33, 24, 11, "outfit")
+    _closet2_m(c, 5, 33, 4, 4, "outfit")
+    _closet2_m(c, 5, 36, 4, 1, "outfit_d")
+    _closet2_m(c, 5, 37, 3, 7, "skin")
+    _closet2_m(c, 5, 37, 1, 7, "skin_l")
+    c.r(34, 37, 1, 7, "skin_d")
+    # torn tee front with an accent mark
+    c.r(16, 32, 8, 12, "outfit")
+    c.r(17, 32, 6, 1, "outfit_d")
+    for x, y in ((18, 36), (19, 37), (20, 38), (21, 39), (21, 36), (20, 37), (19, 38), (18, 39)):
+        c.p(x, y, "accent_l" if x < 20 else "accent")
+    # leather vest panels
+    for y in range(32, 44):
+        _closet2_m(c, 9, y, 7, 1, _VEST)
+    _closet2_m(c, 9, 32, 1, 12, _VEST_L)
+    _closet2_m(c, 14, 33, 2, 1, _VEST_L)
+    _closet2_m(c, 13, 31, 3, 2, _VEST)
+    _closet2_m(c, 15, 34, 1, 1, _VEST_L)
+    _closet2_m(c, 15, 36, 1, 8, "dk")
+    # studs along the lapel edge and shoulders, chain and a pin
+    for y in (34, 36, 38, 40, 42):
+        _closet2_mp(c, 15, y, "st")
+    for x in (10, 12):
+        _closet2_mp(c, x, 33, "st")
+    _closet2_mp(c, 13, 31, "st")
+    for x, y in ((10, 41), (11, 42), (12, 42), (13, 41)):
+        c.p(x, y, "yl")
+    c.p(10, 37, "accent")
+    c.p(11, 37, "accent_l")
+    c.p(10, 38, "accent_d")
+    c.p(11, 38, "accent")
+    c.r(9, 43, 7, 1, "dk")
+    c.r(24, 43, 7, 1, "dk")
+
+
+# ---------------------------------------------------------------------------
+# neck pieces (detail layer: x 15..24, y 28..38)
+
+@part("neck.scarf", "Scarf & knot", _PACK, ("accent",))
+def _neck_scarf(c: Canvas, _f: str) -> None:
+    _closet2_stamp(c, 14, 30, [
+        "..llllllll..",
+        ".aaaaaaaaaa.",
+        ".dddaaaaddd.",
+        "...kkkkkk...",
+        "...aaa.aaa..",
+        "...alk.alk..",
+        "...aaa.aaa..",
+        "...ada.aad..",
+        "...a.a.a.a..",
+    ], {"l": "accent_l", "a": "accent", "d": "accent_d", "k": "accent_d"})
+    c.r(18, 33, 4, 1, "accent_d")
+    c.p(19, 33, "accent")
+    c.p(20, 33, "accent_l")
+    c.r(17, 35, 3, 1, "accent_l")
+    c.r(21, 35, 3, 1, "accent_l")
+
+
+@part("neck.headphones", "Headphones around neck", _PACK, ("accent",))
+def _neck_headphones(c: Canvas, _f: str) -> None:
+    # the band runs up either side of the neck
+    for y in range(28, 32):
+        c.p(15, y, "dk")
+        c.p(24, y, "dk")
+    c.p(14, 31, "dk")
+    c.p(25, 31, "dk")
+    c.p(15, 28, "o")
+    c.p(24, 28, "o")
+    # the cups resting on the collarbones
+    for ox in (11, 25):
+        _closet2_stamp(c, ox, 32, [
+            ".dddd.",
+            "dllaad",
+            "dlaaad",
+            "dlaaad",
+            "dlaaad",
+            ".dddd.",
+        ], {"d": "dk", "l": "accent_l", "a": "accent"}, edge="d")
+    # cushion shine
+    c.p(12, 33, "wh")
+    c.p(27, 33, "wh")
+
+
+@part("neck.lei", "Flower lei", _PACK, ("accent",))
+def _neck_lei(c: Canvas, _f: str) -> None:
+    pts = [(15, 29, "pink"), (17, 31, "yl"), (14, 31, "accent"), (19, 33, "pink"), (15, 33, "wh"),
+           (17, 35, "accent"), (20, 36, "yl"), (22, 34, "wh")]
+    # green strand first
+    for x, y in ((16, 29), (16, 30), (15, 31), (15, 32), (16, 33), (17, 34), (18, 35), (19, 36), (20, 37),
+                 (21, 36), (22, 35), (23, 33), (24, 31), (24, 30), (23, 29)):
+        c.p(x, y, _GREEN_D)
+    # mirror-ish blossoms
+    def flower(cx: int, cy: int, petal, mid) -> None:
+        for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+            c.p(cx + dx, cy + dy, petal)
+        c.p(cx, cy, mid)
+    flower(14, 30, "pink", "yl")
+    flower(25, 30, "accent", "yl")
+    flower(16, 33, "yl", "pink")
+    flower(23, 33, "wh", "accent")
+    flower(18, 35, "accent", "yl")
+    flower(21, 36, "pink", "yl")
+    flower(19, 37, "wh", "pink")
+    c.p(19, 33, _GREEN)
+    c.p(20, 34, _GREEN)
+    c.p(17, 31, _GREEN)
+    c.p(22, 31, _GREEN)
+    c.p(15, 36, _GREEN)
+    c.p(24, 35, _GREEN)
+    for x, y in ((13, 30), (26, 30), (15, 32), (24, 32)):
+        c.p(x, y, _GREEN_D)
+    _ = pts
+
+
+@part("neck.stethoscope", "Stethoscope", _PACK, ("accent",))
+def _neck_stethoscope(c: Canvas, _f: str) -> None:
+    # tubing over each shoulder meeting in a Y, down to the chest piece
+    left = [(15, 28), (15, 29), (15, 30), (15, 31), (16, 32), (16, 33), (17, 34), (18, 35), (19, 36), (19, 37)]
+    right = [(24, 28), (24, 29), (24, 30), (24, 31), (23, 32), (23, 33), (22, 34), (21, 35), (20, 36), (20, 37)]
+    for x, y in left + right:
+        c.p(x - 1 if y < 36 and x < 19 else x, y, "o") if False else None
+    for x, y in left:
+        c.p(x - 1, y, "o")
+    for x, y in right:
+        c.p(x + 1, y, "o")
+    for x, y in left + right:
+        c.p(x, y, "accent")
+    for x, y in left[:6] + right[:6]:
+        pass
+    for x, y in ((15, 29), (16, 33), (18, 35)):
+        c.p(x, y, "accent_l")
+    for x, y in ((24, 30), (23, 32), (21, 35)):
+        c.p(x, y, "accent_d")
+    # chest piece
+    _closet2_stamp(c, 17, 37, [
+        ".dddd.",
+        "dsssSd",
+        "dsmmSd",
+        "dSSSSd",
+        ".dddd.",
+    ], {"d": "dk", "s": "wh", "S": _STEEL_D, "m": _STEEL}, edge=None)
+    c.p(18, 37, "dk")
+    c.p(21, 37, "dk")
+    c.r(19, 36, 2, 1, "dk")
+    c.p(19, 36, "accent")
+    c.p(20, 36, "accent")
+    for x in range(16, 24):
+        pass
+
+
+@part("neck.ruffle", "Ruffled collar", _PACK, ("accent",))
+def _neck_ruffle(c: Canvas, _f: str) -> None:
+    _closet2_stamp(c, 13, 29, [
+        "...wwwwwwww...",
+        "..wwwwwwwwww..",
+        ".wwdwwwwwwdww.",
+        "wwdwwdwwdwwdww",
+        ".dwdwdwwdwdwd.",
+    ], {"w": "wh", "d": (176, 184, 214)})
+    # a brooch at the throat
+    c.r(19, 33, 2, 2, "accent")
+    c.r(19, 33, 2, 1, "accent_l")
+    c.p(20, 34, "accent_d")
+    c.p(19, 33, "wh")
+
+
+@part("neck.lanyard", "Lanyard & badge", _PACK, ("accent",))
+def _neck_lanyard(c: Canvas, _f: str) -> None:
+    for i in range(7):
+        c.p(16 + i // 2 - 1 + (1 if i > 4 else 0), 28 + i, "o") if False else None
+    left = [(15, 28), (15, 29), (16, 30), (16, 31), (17, 32), (18, 33), (18, 34)]
+    right = [(24, 28), (24, 29), (23, 30), (23, 31), (22, 32), (21, 33), (21, 34)]
+    for x, y in left:
+        c.p(x - 1, y, "o")
+        c.p(x + 1, y, "o") if y > 31 else None
+    for x, y in right:
+        c.p(x + 1, y, "o")
+        c.p(x - 1, y, "o") if y > 31 else None
+    for x, y in left + right:
+        c.p(x, y, "accent")
+    for x, y in ((15, 29), (16, 31), (18, 33)):
+        c.p(x, y, "accent_l")
+    for x, y in ((24, 29), (23, 31), (21, 33)):
+        c.p(x, y, "accent_d")
+    # clip
+    c.r(18, 35, 4, 1, "o")
+    c.r(19, 34, 2, 1, _STEEL)
+    c.r(19, 35, 2, 1, "st")
+    # the badge card
+    _closet2_stamp(c, 16, 36, [
+        "wwwwwwww",
+        "aaaaaaaa",
+        "wppwdddw",
+        "wppwwwdw",
+        "wwwwwwww",
+    ], {"w": "wh", "a": "accent", "p": "pink", "d": "dk"}, edge="wa")
+    c.p(17, 38, "dk")
+    c.p(18, 38, "dk")
+    c.p(17, 37, "bl")
+    c.p(18, 37, "pink")
+    c.p(17, 38, (160, 100, 70))
+    c.p(18, 38, (160, 100, 70))
+    c.p(17, 37, (240, 190, 160))
+    c.p(18, 37, (240, 190, 160))
+
+
+# ---- pack: Hats & Extras 2 (extras2) --------------------------------------
+
+# ---------------------------------------------------------------------------
+# helpers (private, prefixed _extras2_)
+
+Pix = set[tuple[int, int]]
+
+
+def _extras2_art(c: Canvas, x: int, y: int, rows: list[str], legend: dict) -> Pix:
+    """Draw ASCII rows ('.' empty, other chars via legend); returns the pixels drawn."""
+    drawn: Pix = set()
+    for dy, row in enumerate(rows):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                c.p(x + dx, y + dy, legend[ch])
+                drawn.add((x + dx, y + dy))
+    return drawn
+
+
+def _extras2_mirror(rows: list[str]) -> list[str]:
+    return [r[::-1] for r in rows]
+
+
+def _extras2_sym(c: Canvas, x: int, y: int, rows: list[str], legend: dict) -> Pix:
+    """Draw the left half at x and its mirror image about the 19|20 seam."""
+    drawn = _extras2_art(c, x, y, rows, legend)
+    for (px, py) in list(drawn):
+        col = legend[rows[py - y][px - x]]
+        c.p(39 - px, py, col)
+        drawn.add((39 - px, py))
+    return drawn
+
+
+def _extras2_rows(c: Canvas, spec: list[tuple[int, int]], col) -> None:
+    """Rows centred on the seam: (y, n) draws x = 20-n .. 19+n."""
+    for y, n in spec:
+        c.r(20 - n, y, 2 * n, 1, col)
+
+
+def _extras2_halo(c: Canvas, drawn: Pix, col="o") -> None:
+    """A dark edge round a floating piece, on pixels that are still empty."""
+    edge = set()
+    for (x, y) in drawn:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (x + dx, y + dy)
+            if n not in drawn and 0 <= n[0] < W and 0 <= n[1] < H and c.px[n[0], n[1]][3] == 0:
+                edge.add(n)
+    for (x, y) in edge:
+        c.p(x, y, col)
+
+
+def _extras2_flower(c: Canvas, cx: int, cy: int, petal, mid) -> None:
+    for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+        c.p(cx + dx, cy + dy, petal)
+    c.p(cx, cy, mid)
+
+
+def _extras2_line(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
+    """Pixels along a line (Bresenham)."""
+    pts = []
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
+    err = dx + dy
+    while True:
+        pts.append((x0, y0))
+        if x0 == x1 and y0 == y1:
+            return pts
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+# ---------------------------------------------------------------------------
+# HATS
+
+@part("hat.flowercrown", "Flower crown", "extras", ("accent",))
+def _hat_flowercrown(c: Canvas, _f: str) -> None:
+    leaf, leaf_d, leaf_l = (84, 150, 90), (40, 100, 76), (130, 205, 130)
+    # the vine, an arch round the head
+    c.r(15, 7, 10, 1, leaf)
+    c.r(13, 8, 14, 1, leaf)
+    c.r(12, 9, 16, 1, leaf)
+    c.r(11, 10, 18, 1, leaf)
+    c.r(10, 11, 3, 2, leaf)
+    c.r(27, 11, 3, 2, leaf)
+    for x in range(13, 27, 2):
+        c.p(x, 9, leaf_d)
+    for x, y in ((11, 11), (28, 11), (10, 12), (29, 12), (14, 8), (25, 8)):
+        c.p(x, y, leaf_d)
+    for x, y in ((16, 7), (23, 7), (12, 10), (27, 10)):
+        c.p(x, y, leaf_l)
+    # a sprig of leaves at the top, and little leaves between the flowers
+    c.r(18, 5, 4, 2, leaf)
+    c.p(18, 5, leaf_l)
+    c.p(21, 5, leaf_l)
+    c.p(19, 6, leaf_d)
+    c.p(20, 6, leaf_d)
+    c.r(18, 4, 1, 1, leaf)
+    c.r(21, 4, 1, 1, leaf)
+    # round flowers, same shape everywhere: petals, a yellow heart, a shaded underside
+    flower = [
+        ".PP.",
+        "PYYP",
+        "PYYd",
+        ".dd.",
+    ]
+    _extras2_sym(c, 10, 8, flower, {"P": "accent", "Y": "yl", "d": "accent_d"})
+    _extras2_sym(c, 14, 4, flower, {"P": "accent_l", "Y": "yl", "d": "accent"})
+    # two tiny white buds
+    c.p(15, 9, "wh")
+    c.p(24, 9, "wh")
+
+
+@part("hat.bunny", "Bunny-ear band", "extras", ("accent",))
+def _hat_bunny(c: Canvas, _f: str) -> None:
+    ear = [
+        ".XXX.",
+        "XXXXd",
+        "XPPPd",
+        "XPPPd",
+        "XPPPd",
+        "XPPPd",
+        "XPPPd",
+        "XXPXd",
+        "XXXXd",
+        "XXXXd",
+        ".XXd.",
+    ]
+    key = {"X": "accent", "d": "accent_d", "P": "pink"}
+    _extras2_art(c, 12, 0, ear, key)
+    # the right ear leans the other way: mirror it, with the dark edge on the outside
+    _extras2_art(c, 23, 0, _extras2_mirror(ear), {"X": "accent", "d": "accent_d", "P": "pink"})
+    # the band, snug over the hair and down behind the ears
+    c.r(11, 10, 18, 2, "accent_d")
+    c.r(10, 11, 1, 3, "accent_d")
+    c.r(29, 11, 1, 3, "accent_d")
+    c.r(14, 10, 3, 1, "accent_l")
+    c.r(23, 10, 3, 1, "accent_l")
+    c.r(12, 1, 1, 6, "accent_l")
+    c.r(27, 1, 1, 6, "accent_l")
+
+
+@part("hat.propeller", "Propeller beanie", "extras", ("accent",))
+def _hat_propeller(c: Canvas, _f: str) -> None:
+    shade = (206, 212, 232)
+    spec = [(4, 3), (5, 5), (6, 7), (7, 8), (8, 9), (9, 9), (10, 10), (11, 10)]
+    _extras2_rows(c, spec, "accent")
+    for y, n in spec[1:6]:
+        c.r(17, y, 6, 1, "wh")                   # the white middle panels
+        c.p(17, y, shade)
+        c.p(22, y, shade)
+    c.r(10, 10, 20, 2, "accent_d")               # turned-up brim
+    c.r(12, 10, 3, 1, "accent_l")
+    c.r(13, 6, 2, 2, "accent_l")
+    c.p(15, 5, "accent_l")
+    # the button, the stalk and the little propeller
+    gold_d = (190, 140, 20)
+    c.r(19, 3, 2, 1, "dk")
+    c.r(19, 2, 2, 1, "dk")
+    c.r(12, 1, 7, 1, "yl")
+    c.r(21, 1, 7, 1, "yl")
+    c.r(13, 2, 5, 1, gold_d)
+    c.r(22, 2, 5, 1, gold_d)
+    c.r(19, 1, 2, 1, "dk")
+
+
+@part("hat.gradcap", "Graduation cap", "extras", ("accent",))
+def _hat_gradcap(c: Canvas, _f: str) -> None:
+    # the skullcap under the board
+    c.r(11, 7, 18, 5, "accent_d")
+    c.r(12, 11, 16, 1, "accent_d")
+    c.r(11, 7, 18, 1, "accent")
+    # the mortarboard, a flat diamond
+    _extras2_rows(c, [(1, 4), (2, 7), (3, 10), (4, 13)], "accent")
+    _extras2_rows(c, [(5, 10), (6, 7)], "accent_d")
+    c.r(10, 3, 3, 1, "accent_l")
+    c.r(13, 2, 3, 1, "accent_l")
+    c.r(16, 1, 2, 1, "accent_l")
+    c.r(19, 3, 2, 2, "yl")                       # the button
+    # the tassel: cord to the right corner, then hanging down
+    c.r(21, 3, 5, 1, "yl")
+    c.r(26, 4, 5, 1, "yl")
+    c.r(31, 4, 2, 1, "yl")
+    c.r(32, 5, 1, 6, "yl")
+    c.r(32, 9, 1, 1, (190, 140, 20))
+    c.r(31, 10, 3, 3, "yl")
+    c.r(31, 12, 3, 1, (190, 140, 20))
+    c.p(32, 11, "wh")
+
+
+@part("hat.bandana", "Pirate bandana", "extras", ("accent",))
+def _hat_bandana(c: Canvas, _f: str) -> None:
+    spec = [(5, 5), (6, 7), (7, 8), (8, 9), (9, 9), (10, 9), (11, 9)]
+    _extras2_rows(c, spec, "accent")
+    c.r(11, 10, 18, 2, "accent_d")               # the tied band round the brow
+    _extras2_rows(c, [(12, 4), (13, 2)], "accent_d")   # the point that drapes on the forehead
+    c.r(12, 10, 4, 1, "accent")
+    c.r(13, 6, 3, 1, "accent_l")
+    c.r(11, 7, 2, 2, "accent_l")
+    for x, y in ((14, 7), (18, 8), (22, 6), (25, 8), (16, 9), (21, 9), (27, 9), (12, 6)):
+        c.p(x, y, "wh")
+    # the knot at the side, and two tails flying
+    c.r(29, 9, 3, 3, "accent_d")
+    c.p(30, 10, "accent")
+    tails = [
+        "XXX..",
+        ".XXXX",
+        "..XXX",
+        "...XX",
+    ]
+    _extras2_art(c, 30, 11, tails, {"X": "accent"})
+    _extras2_art(c, 30, 8, [".XXX", "XXX.", "XX.."], {"X": "accent_d"})
+    c.p(32, 12, "accent_d")
+    c.p(33, 13, "accent_d")
+
+
+@part("hat.sailor", "Sailor cap", "extras", ("accent",))
+def _hat_sailor(c: Canvas, _f: str) -> None:
+    shade = (206, 212, 232)
+    _extras2_rows(c, [(3, 4), (4, 6), (5, 8), (6, 9), (7, 9)], "wh")
+    c.r(23, 4, 4, 4, shade)                      # shaded side
+    c.r(26, 5, 3, 3, shade)
+    c.r(17, 4, 3, 1, "st")
+    # the turned-up brim with its band
+    _extras2_rows(c, [(8, 10), (9, 10), (10, 10), (11, 9)], "wh")
+    c.r(10, 9, 20, 1, "accent")
+    c.r(10, 10, 20, 1, "accent_d")
+    c.r(11, 11, 18, 1, shade)
+    c.r(12, 9, 2, 1, "accent_l")
+    # a little gold anchor mark
+    c.r(19, 8, 2, 1, "yl")
+    c.r(19, 7, 2, 1, "yl")
+    c.p(18, 8, "yl")
+    c.p(21, 8, "yl")
+    c.p(19, 6, "yl")
+    c.p(20, 6, "yl")
+    c.p(20, 6, "wh")
+
+
+@part("hat.hardhat", "Hard hat", "extras", ("accent",))
+def _hat_hardhat(c: Canvas, _f: str) -> None:
+    spec = [(2, 3), (3, 5), (4, 7), (5, 8), (6, 9), (7, 9), (8, 10), (9, 10)]
+    _extras2_rows(c, spec, "accent")
+    c.r(19, 2, 2, 8, "accent_l")                 # centre ridge
+    c.r(17, 3, 1, 7, "accent_d")
+    c.r(22, 3, 1, 7, "accent_d")
+    c.r(13, 5, 3, 2, "accent_l")
+    c.p(12, 7, "accent_l")
+    # the brim, longer at the front
+    c.r(8, 10, 24, 1, "accent")
+    c.r(9, 11, 22, 1, "accent_d")
+    c.r(10, 10, 4, 1, "accent_l")
+    # a headlamp
+    c.r(18, 5, 4, 3, "dk")
+    c.r(18, 5, 4, 2, "yl")
+    c.r(19, 5, 2, 1, "wh")
+    c.r(18, 7, 4, 1, (190, 140, 20))
+
+
+@part("hat.mushroom", "Mushroom cap", "extras", ("accent",))
+def _hat_mushroom(c: Canvas, _f: str) -> None:
+    cream, cream_d = (236, 226, 206), (196, 178, 140)
+    spec = [(2, 4), (3, 7), (4, 9), (5, 11), (6, 12), (7, 12), (8, 13), (9, 13)]
+    _extras2_rows(c, spec, "accent")
+    _extras2_rows(c, [(9, 13), (10, 13)], "accent_d")
+    c.r(8, 8, 24, 1, "accent")
+    # the gills underneath
+    _extras2_rows(c, [(11, 11)], cream)
+    for x in range(10, 30, 2):
+        c.p(x, 11, cream_d)
+    # highlight and spots
+    c.r(14, 4, 3, 1, "accent_l")
+    c.r(11, 5, 2, 2, "accent_l")
+    c.r(17, 3, 2, 1, "accent_l")
+    for x, y, w, h in ((19, 3, 3, 2), (11, 7, 3, 2), (25, 5, 3, 3), (17, 7, 2, 2), (23, 8, 3, 1), (29, 8, 2, 1)):
+        c.r(x, y, w, h, "wh")
+    c.p(29, 7, "wh")
+
+
+@part("hat.jester", "Jester hat", "extras", ("accent",))
+def _hat_jester(c: Canvas, _f: str) -> None:
+    gold, gold_d = "yl", (190, 140, 20)
+    # the cap
+    c.r(12, 7, 16, 4, "accent")
+    c.r(20, 7, 8, 4, "accent_d")
+    c.r(11, 10, 18, 2, "accent_d")
+    c.r(11, 10, 9, 2, "accent")
+    for x in range(12, 28, 2):                   # a studded band
+        c.p(x, 10, gold if x < 20 else gold_d)
+    c.r(12, 7, 3, 1, "accent_l")
+    # two horns curling up and out, then drooping, one light and one dark
+    pts = [(15, 7), (14, 5), (12, 3), (10, 2), (8, 2), (6, 3), (5, 5), (5, 7)]
+    for i, (x, y) in enumerate(pts):
+        c.r(x - 1, y, 3, 3, "accent")
+        c.r(38 - x, y, 3, 3, "accent_d")
+        c.p(x - 1, y, "accent_l")
+    # bells at the tips
+    for bx in (3, 36):
+        c.r(bx, 8, 3, 3, gold)
+        c.p(bx, 8, "wh")
+        c.p(bx + 2, 10, gold_d)
+        c.p(bx + 1, 9, "dk")
+
+
+@part("hat.straw", "Straw hat", "extras", ("accent",))
+def _hat_straw(c: Canvas, _f: str) -> None:
+    straw, straw_d, straw_l = (222, 176, 122), (170, 120, 90), (250, 220, 170)
+    spec = [(2, 5), (3, 7), (4, 7), (5, 7), (6, 7), (7, 7), (8, 7)]
+    _extras2_rows(c, spec, straw)
+    # woven texture
+    for y in range(3, 9):
+        for x in range(13, 27):
+            if (x + y) % 3 == 0:
+                c.p(x, y, straw_d)
+    c.r(15, 3, 3, 1, straw_l)
+    c.r(14, 4, 1, 2, straw_l)
+    c.r(15, 2, 10, 1, straw_l)
+    # ribbon, with a bow tail
+    c.r(13, 7, 14, 2, "accent")
+    c.r(13, 8, 14, 1, "accent_d")
+    c.r(14, 7, 4, 1, "accent_l")
+    c.r(26, 7, 2, 1, "accent_l")
+    c.r(27, 8, 2, 3, "accent")
+    c.p(28, 10, "accent_d")
+    # a wide brim
+    _extras2_rows(c, [(9, 14), (10, 16)], straw)
+    _extras2_rows(c, [(11, 15)], straw_d)
+    c.r(5, 9, 4, 1, straw_l)
+    for x in range(6, 34, 2):
+        if (x // 2) % 2 == 0:
+            c.p(x, 10, straw_d)
+    c.r(5, 10, 1, 1, straw_d)
+    c.r(34, 10, 1, 1, straw_d)
+
+
+# ---------------------------------------------------------------------------
+# ACCESSORIES
+
+@part("accessory.maskdown", "Mask pulled down", "extras", ())
+def _accessory_maskdown(c: Canvas, _f: str) -> None:
+    blue, blue_d, blue_l = (150, 215, 255), (100, 170, 220), (214, 232, 248)
+    rows = [
+        ".oooooooooooo.",
+        "obbbbbbbbbbbbo",
+        "oLLLLLLLLLLLLo",
+        "obdddddddddddo",
+        "oLLLLLLLLLLLLo",
+        ".oooooooooooo.",
+    ]
+    _extras2_art(c, 13, 28, rows, {"o": "o", "b": blue, "d": blue_d, "L": blue_l})
+
+
+@part("accessory.bandage", "Cheek bandage", "extras", ())
+def _accessory_bandage(c: Canvas, _f: str) -> None:
+    rows = [
+        "eeeeee",
+        "epwwpe",
+        "epwwpe",
+        "eeeeee",
+    ]
+    _extras2_art(c, 12, 22, rows, {"e": (200, 140, 100), "p": (244, 204, 160), "w": (255, 246, 232)})
+    for x, y in ((12, 22), (17, 22), (12, 25), (17, 25)):
+        c.p(x, y, (170, 112, 76))
+    for x, y in ((13, 23), (16, 24)):
+        c.p(x, y, (232, 190, 150))
+
+
+@part("accessory.facepaint", "Face paint stripes", "extras", ("accent",))
+def _accessory_facepaint(c: Canvas, _f: str) -> None:
+    # two bold bars on each cheek, shorter toward the mouth
+    for x0, y0, n in ((12, 22, 6), (12, 25, 5)):
+        for i in range(n):
+            c.p(x0 + i, y0, "accent_l" if i < 2 else "accent")
+            c.p(39 - (x0 + i), y0, "accent_l" if i < 2 else "accent")
+            c.p(x0 + i, y0 + 1, "accent_d")
+            c.p(39 - (x0 + i), y0 + 1, "accent_d")
+    # a dot of paint on the nose
+    c.r(19, 22, 2, 1, "accent_l")
+
+
+@part("accessory.headsetmic", "Headset with mic", "extras", ("accent",))
+def _accessory_headsetmic(c: Canvas, _f: str) -> None:
+    drawn: set[tuple[int, int]] = set()
+    # the headband: an arch over the whole head, two pixels thick
+    path = [(9, 17), (9, 9), (11, 5), (15, 2), (19, 1)]
+    for (xa, ya), (xb, yb) in zip(path, path[1:]):
+        for x, y in _extras2_line(xa, ya, xb, yb):
+            for xx, yy in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)):
+                c.p(xx, yy, "dk")
+                c.p(39 - xx, yy, "dk")
+                drawn.add((xx, yy))
+                drawn.add((39 - xx, yy))
+    # ear cups on both sides
+    cup = [
+        "XXXX",
+        "XlXX",
+        "XXXd",
+        "XXXd",
+        "XXXd",
+        "XXdd",
+    ]
+    key = {"X": "accent", "l": "accent_l", "d": "accent_d"}
+    drawn |= _extras2_art(c, 7, 15, cup, key)
+    drawn |= _extras2_art(c, 29, 15, _extras2_mirror(cup), key)
+    # the boom mic: down the left cheek, curling in to the corner of the mouth
+    for x, y in ((8, 21), (8, 22), (9, 23), (9, 24), (10, 25), (11, 26), (12, 27), (13, 27)):
+        c.p(x, y, "dk")
+        drawn.add((x, y))
+    for x, y in ((14, 26), (15, 26), (14, 27), (15, 27), (16, 27), (16, 26)):
+        c.p(x, y, "dk")
+        drawn.add((x, y))
+    c.p(14, 26, "accent_l")
+    c.p(15, 26, "accent_l")
+    _extras2_halo(c, drawn)
+
+
+@part("accessory.bubblegum", "Bubblegum bubble", "extras", ())
+def _accessory_bubblegum(c: Canvas, _f: str) -> None:
+    pk, pk_l, pk_d = (255, 120, 190), (255, 190, 225), (200, 50, 140)
+    big = [
+        "..oooo..",
+        ".oLLppo.",
+        "oLwppppo",
+        "oLpppppo",
+        "opppppdo",
+        "opppppdo",
+        ".opppdo.",
+        "..oooo..",
+    ]
+    key = {"o": "o", "p": pk, "L": pk_l, "w": "wh", "d": pk_d}
+    _extras2_art(c, 29, 20, big, key)
+    _extras2_art(c, 31, 14, [".oo.", "oLpo", "oppo", ".oo."], key)
+
+
+@part("accessory.hoops", "Hoop earrings", "extras", ())
+def _accessory_hoops(c: Canvas, _f: str) -> None:
+    gold, gold_d = "yl", (190, 140, 20)
+    ring = [
+        ".ooo.",
+        "oGGGo",
+        "oG.Go",
+        "oG.Go",
+        "oGdGo",
+        ".ooo.",
+    ]
+    key = {"o": "o", "G": gold, "d": gold_d}
+    _extras2_art(c, 7, 21, ring, key)
+    _extras2_art(c, 28, 21, ring, key)
+    c.p(9, 22, "wh")
+    c.p(30, 22, "wh")
+
+
+@part("accessory.sweatdrop", "Sweat drop", "extras", ())
+def _accessory_sweatdrop(c: Canvas, _f: str) -> None:
+    key = {"o": "o", "c": (100, 230, 255), "l": (34, 190, 240), "w": "wh"}
+    _extras2_art(c, 29, 5, [
+        "...o...",
+        "..oco..",
+        "..ocoo.",
+        ".occco.",
+        ".oclco.",
+        "occllco",
+        "ocwllco",
+        "occllco",
+        ".occco.",
+        "..ooo..",
+    ], key)
+    # a smaller one trailing behind
+    _extras2_art(c, 33, 15, [".o.", "oco", "owo", ".o."], {"o": "o", "c": (100, 230, 255), "w": "wh"})
+
+
+@part("accessory.roundglasses", "Round glasses", "extras", ())
+def _accessory_roundglasses(c: Canvas, _f: str) -> None:
+    frame, glint = (214, 160, 30), "wh"
+    ring = [
+        ".FFFF.",
+        "F....F",
+        "F....F",
+        "F....F",
+        "F....F",
+        ".FFFF.",
+    ]
+    _extras2_art(c, 13, 16, ring, {"F": frame})
+    _extras2_art(c, 21, 16, ring, {"F": frame})
+    # dark rim outside, so the gold reads on skin
+    for (x0) in (13, 21):
+        for x in range(x0 + 1, x0 + 5):
+            c.p(x, 15, "o")
+            c.p(x, 22, "o")
+        for y in range(17, 21):
+            c.p(x0 - 1, y, "o")
+            c.p(x0 + 6, y, "o")
+    # bridge and arms
+    c.r(19, 18, 2, 1, frame)
+    c.r(11, 17, 2, 1, frame)
+    c.r(27, 17, 2, 1, frame)
+    c.p(10, 17, "o")
+    c.p(29, 17, "o")
+    c.p(14, 16, glint)
+    c.p(22, 16, glint)
+
+
+@part("accessory.ghost", "Ghost pal", "extras", ())
+def _accessory_ghost(c: Canvas, _f: str) -> None:
+    sh = (206, 212, 232)
+    ghost = [
+        "..wwww..",
+        ".wwwwws.",
+        "wwwwwwws",
+        "wdwwwdws",
+        "wdwwwdws",
+        "wbwwwbss",
+        "wwwdwwws",
+        "wwwwwwss",
+        "wwwwwwss",
+        "ww.ww.ws",
+    ]
+    key = {"w": "wh", "s": sh, "d": "dk", "b": "bl"}
+    drawn = _extras2_art(c, 30, 10, ghost, key)
+    _extras2_halo(c, drawn)
+    # a tiny sparkle beside it
+    d2 = _extras2_art(c, 31, 6, [".y.", "ywy", ".y."], {"y": "yl", "w": "wh"})
+    _extras2_halo(c, d2)
+
+
+@part("accessory.scar", "Cheek scar", "extras", ())
+def _accessory_scar(c: Canvas, _f: str) -> None:
+    scar, hi, stitch = (176, 64, 80), (244, 150, 150), (252, 226, 210)
+    pts = [(23, 21), (24, 22), (25, 23), (26, 24), (27, 25), (27, 26)]
+    for x, y in pts:
+        c.p(x, y, scar)
+    for x, y in pts[:5]:
+        c.p(x - 1, y, hi)
+    # two stitches across it
+    for x, y in ((25, 23), (26, 24)):
+        pass
+    for x, y in ((24, 22), (26, 24)):
+        c.p(x + 1, y - 1, stitch)
+        c.p(x - 1, y + 1, stitch)
+
+
+# ---- pack: Scenes 2 (scenes2) ---------------------------------------------
+
+_PACK = "scenes"
+_RGB = tuple[int, int, int]
+
+
+# ---- helpers -----------------------------------------------------------------
+
+def _scenes2_dith(c: Canvas, x: int, y: int, w: int, h: int, a, b, phase: int = 0) -> None:
+    """A checkerboard of a and b."""
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            c.p(xx, yy, a if (xx + yy + phase) % 2 == 0 else b)
+
+
+def _scenes2_grad(c: Canvas, y0: int, y1: int, cols: list, x0: int = 0, x1: int = W) -> None:
+    """Banded vertical gradient from y0 to y1 (exclusive) with a dithered seam between bands."""
+    n = len(cols)
+    span = y1 - y0
+    for i, col in enumerate(cols):
+        ya = y0 + span * i // n
+        yb = y0 + span * (i + 1) // n
+        c.r(x0, ya, x1 - x0, yb - ya, col)
+        if i + 1 < n:
+            nxt = cols[i + 1]
+            for xx in range(x0, x1):
+                if (xx + yb) % 2 == 0:
+                    c.p(xx, yb - 1, nxt)
+                else:
+                    c.p(xx, yb, col)
+                if (xx + yb) % 2 == 0:
+                    c.p(xx, yb, nxt)
+
+
+def _scenes2_circle(c: Canvas, cx: float, cy: float, r: float, col) -> None:
+    for yy in range(int(cy - r - 1), int(cy + r + 2)):
+        for xx in range(int(cx - r - 1), int(cx + r + 2)):
+            if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r + 0.5:
+                c.p(xx, yy, col)
+
+
+def _scenes2_hash(i: int, j: int = 0) -> int:
+    n = (i * 73856093) ^ (j * 19349663) ^ 0x5BD1E995
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return n ^ (n >> 16)
+
+
+def _scenes2_art(c: Canvas, ox: int, oy: int, rows: list, legend: dict) -> None:
+    """ASCII pixel art, '.' is empty."""
+    for dy, row in enumerate(rows):
+        for dx, ch in enumerate(row):
+            if ch != "." and ch in legend:
+                c.p(ox + dx, oy + dy, legend[ch])
+
+
+def _scenes2_mix(a: _RGB, b: _RGB, t: float) -> _RGB:
+    return (int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t), int(a[2] + (b[2] - a[2]) * t))
+
+
+def _scenes2_edge(x: int, y: int) -> float:
+    """0 in the middle of the canvas, 1 at the far edges (the head sits at ~x20,y18)."""
+    dx = abs(x - 19.5) / 19.5
+    dy = abs(y - 20) / 24.0
+    return min(1.0, max(dx, dy * 0.6))
+
+
+def _scenes2_tri(t: float) -> float:
+    """Triangle wave 0..1 with period 1."""
+    t = t % 1.0
+    return 1 - abs(2 * t - 1)
+
+
+# ---- 1. desert dunes -----------------------------------------------------------
+
+@part("backdrop.desert", "Desert Dusk", "scenes", ())
+def _backdrop_desert(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 34, [(44, 30, 84), (96, 46, 108), (170, 70, 108), (228, 108, 96), (255, 164, 100)])
+    for x, y in ((3, 2), (12, 5), (22, 1), (35, 3), (8, 10), (38, 10)):
+        c.p(x, y, (230, 200, 230))
+    # The big low sun, setting behind the far dune on the right.
+    _scenes2_circle(c, 30, 29, 8, (255, 176, 100))
+    _scenes2_circle(c, 30, 29, 6.5, (255, 214, 110))
+    _scenes2_circle(c, 30, 29, 4.5, (255, 238, 170))
+    # Dune layers.
+    far, mid, near = (150, 62, 96), (104, 44, 84), (58, 30, 66)
+    for x in range(W):
+        t = 31 + int(2.2 * math.sin(x / 7.0 + 1.0))
+        c.r(x, t, 1, H - t, far)
+        c.p(x, t, (200, 90, 100)) if x % 2 == 0 else None
+    for x in range(W):
+        t = 35 + int(2.6 * math.sin(x / 9.0 + 3.0))
+        c.r(x, t, 1, H - t, mid)
+        c.p(x, t, (150, 66, 96))
+        c.p(x, t + 1, (150, 66, 96)) if x % 2 == 0 else None
+    # Cactus (left) with arms, and a small one.
+    cac, hi = (24, 56, 56), (46, 104, 84)
+    c.r(5, 22, 3, 16, cac)
+    c.r(5, 22, 1, 16, hi)
+    c.r(2, 27, 3, 2, cac)
+    c.r(2, 24, 2, 4, cac)
+    c.r(2, 24, 1, 4, hi)
+    c.r(8, 29, 3, 2, cac)
+    c.r(10, 26, 2, 4, cac)
+    c.r(10, 26, 1, 4, hi)
+    c.p(6, 21, cac)
+    c.p(6, 20, (255, 120, 140))  # a flower on top
+    c.r(14, 31, 2, 6, cac)
+    c.p(14, 31, hi)
+    c.p(13, 33, cac)
+    c.p(13, 32, cac)
+    for x in range(W):
+        t = 39 + int(2.0 * math.sin(x / 5.5 + 0.5))
+        c.r(x, t, 1, H - t, near)
+        c.p(x, t, (104, 44, 84)) if x % 2 == 0 else None
+    # Little birds and a skull-free pebble or two.
+    for x, y in ((16, 8), (19, 10), (33, 14)):
+        c.p(x, y, (60, 30, 70))
+        c.p(x + 1, y + 1, (60, 30, 70))
+        c.p(x + 2, y, (60, 30, 70))
+    for x, y in ((37, 41), (2, 42)):
+        c.r(x, y, 2, 1, (104, 44, 84))
+
+
+# ---- 2. mountain range at dawn ---------------------------------------------------
+
+def _scenes2_mist(c: Canvas, y: int, col, thick: int = 3) -> None:
+    for k in range(thick):
+        for x in range(W):
+            if k == 0 and x % 2 == 0 and (x + y) % 4 == 0:
+                c.p(x, y + k, col)
+            elif k == thick - 1 and (x + y) % 2 == 0:
+                c.p(x, y + k, col)
+            elif 0 < k < thick - 1 and (x + k) % 5 != 0:
+                c.p(x, y + k, col)
+
+
+@part("backdrop.dawnrange", "Misty Dawn", "scenes", ())
+def _backdrop_dawnrange(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 34, [(96, 110, 188), (150, 138, 200), (214, 160, 200), (252, 196, 190), (255, 228, 184)])
+    for x, y in ((4, 2), (14, 1), (24, 4), (36, 2), (9, 8), (33, 8)):
+        c.p(x, y, (230, 230, 250))
+    # A pale sun peeking between the peaks.
+    _scenes2_circle(c, 27, 25, 3, (255, 244, 210))
+    c.p(27, 21, (255, 214, 180))
+
+    def ridge(base: int, amp: float, period: float, phase: float, col, rim=None, centre_drop: float = 0.55):
+        for x in range(W):
+            e = abs(x - 19.5) / 19.5
+            h = amp * (centre_drop + (1 - centre_drop) * e ** 1.3) * (0.45 + 0.55 * _scenes2_tri(x / period + phase))
+            top = int(base - h)
+            c.r(x, top, 1, H - top, col)
+            if rim is not None and x % 2 == 0:
+                c.p(x, top, rim)
+
+    ridge(30, 15, 17, 0.1, (170, 140, 196), (214, 176, 214))
+    _scenes2_mist(c, 29, (232, 190, 210))
+    ridge(34, 13, 13, 0.55, (116, 100, 164), (150, 128, 188))
+    _scenes2_mist(c, 33, (200, 160, 200))
+    ridge(38, 11, 10, 0.2, (66, 62, 118), (90, 84, 144), 0.35)
+    _scenes2_mist(c, 37, (150, 130, 180), 2)
+    c.r(0, 40, W, 4, (40, 40, 88))
+    _scenes2_dith(c, 0, 39, W, 1, (66, 62, 118), (40, 40, 88))
+    # A few tiny pines on the near ridge, edges only.
+    for cx, base, h in ((3, 40, 7), (7, 40, 5), (35, 40, 8), (31, 40, 5)):
+        for i in range(h):
+            half = i // 3
+            c.r(cx - half, base - h + i, half * 2 + 1, 1, (28, 36, 76))
+
+
+# ---- 3. castle hall -----------------------------------------------------------------
+
+@part("backdrop.castle", "Castle Hall", "scenes", ())
+def _backdrop_castle(c: Canvas, _f: str) -> None:
+    wall, mortar = (40, 38, 66), (30, 28, 52)
+    c.fill(wall)
+    # Stone courses with offset joints.
+    for y in range(0, 38, 4):
+        c.r(0, y, W, 1, mortar)
+        off = (y // 4 % 2) * 4
+        for x in range(off, W, 8):
+            c.r(x, y + 1, 1, 3, mortar)
+    # Top shadow and a soft pool of dark in the middle for the face.
+    _scenes2_dith(c, 0, 0, W, 2, wall, (30, 28, 52))
+    for x in range(12, 28, 2):
+        for y in range(8, 30, 2):
+            c.p(x, y, (36, 34, 60))
+    # Pillars on both sides.
+    for x0 in (0, 38):
+        c.r(x0, 0, 2, 38, (62, 58, 92))
+        c.r(x0 + (0 if x0 == 0 else 1), 0, 1, 38, (84, 80, 118))
+    # Banners: red with a gold emblem and a swallowtail.
+    red, red_d, gold = (166, 36, 52), (110, 24, 44), (240, 190, 70)
+    for bx in (5, 29):
+        c.r(bx - 1, 0, 7, 1, (126, 80, 54))
+        c.r(bx, 1, 5, 18, red)
+        c.r(bx, 1, 1, 18, red_d)
+        c.p(bx + 2, 19, red)
+        c.p(bx + 1, 19, red)
+        c.p(bx + 3, 19, red)
+        c.p(bx + 2, 20, red_d)
+        c.r(bx + 2, 19, 1, 1, (0, 0, 0)) if False else None
+        c.r(bx + 2, 6, 1, 5, gold)
+        c.r(bx + 1, 8, 3, 1, gold)
+        c.p(bx + 2, 5, gold)
+        c.p(bx + 1, 12, gold)
+        c.p(bx + 3, 12, gold)
+        c.r(bx + 1, 3, 3, 1, gold) if False else None
+    # Torches on the pillars with a dithered warm glow.
+    for tx, side in ((3, 1), (36, -1)):
+        _scenes2_dith(c, tx - 3, 21, 7, 7, wall, (86, 52, 66)) if False else None
+        for gy in range(19, 30):
+            for gx in range(tx - 4, tx + 5):
+                d = (gx - tx) ** 2 + (gy - 24) ** 2
+                if d <= 18 and (gx + gy) % 2 == 0:
+                    c.p(gx, gy, (92, 56, 66) if d > 8 else (140, 76, 70))
+        c.r(tx, 25, 1, 4, (96, 62, 48))
+        c.r(tx - 1, 29, 3, 1, (70, 46, 40))
+        c.r(tx - 1, 22, 3, 3, (255, 150, 60))
+        c.p(tx, 21, (255, 150, 60))
+        c.p(tx, 22, (255, 226, 110))
+        c.p(tx, 23, (255, 226, 110))
+        c.p(tx, 20, (255, 200, 90))
+    # Flagstone floor with a hint of runner.
+    c.r(0, 38, W, 6, (54, 48, 72))
+    c.r(0, 38, W, 1, (96, 88, 124))
+    for y in (41, 43):
+        c.r(0, y, W, 1, (40, 36, 58))
+    for x in range(0, W, 7):
+        c.r(x, 39, 1, 2, (40, 36, 58))
+    for x in range(3, W, 7):
+        c.r(x, 42, 1, 2, (40, 36, 58))
+    c.r(13, 38, 14, 6, (96, 26, 44))
+    c.r(13, 38, 14, 1, (126, 40, 56))
+    c.r(13, 38, 1, 6, (70, 20, 38))
+    c.r(26, 38, 1, 6, (70, 20, 38))
+
+
+# ---- 4. haunted house ----------------------------------------------------------------
+
+@part("backdrop.haunted", "Haunted Hill", "scenes", ())
+def _backdrop_haunted(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 36, [(10, 10, 34), (20, 16, 52), (40, 26, 80), (78, 44, 104)])
+    for x, y in ((3, 2), (12, 4), (21, 1), (37, 17), (24, 8), (17, 14), (1, 11)):
+        c.p(x, y, (190, 190, 230))
+    # Full moon, top right, with halo and craters.
+    for yy in range(0, 20):
+        for xx in range(21, 40):
+            d = (xx - 32) ** 2 + (yy - 9) ** 2
+            if 36 < d <= 64 and (xx + yy) % 2 == 0:
+                c.p(xx, yy, (52, 40, 90))
+    _scenes2_circle(c, 32, 9, 6, (240, 234, 196))
+    c.p(30, 7, (208, 202, 166))
+    c.p(31, 7, (208, 202, 166))
+    c.p(34, 11, (208, 202, 166))
+    c.p(33, 12, (208, 202, 166))
+    c.p(29, 11, (208, 202, 166))
+    # A streak of cloud across the moon.
+    c.r(26, 11, 9, 1, (46, 32, 84))
+    c.r(29, 12, 8, 1, (46, 32, 84))
+    # Hill (left, rising to the house) and the dark ground.
+    for x in range(W):
+        t = 30 + int(0.28 * x) - (4 if x < 14 else 0) + (1 if x % 3 == 0 and x > 10 else 0) - (0 if x < 14 else 0)
+        t = min(t, 36)
+        c.r(x, t, 1, H - t, (18, 12, 36))
+    # The house: body, gable roof, a tower with a pointed roof.
+    hs = (12, 8, 28)
+    c.r(1, 20, 10, 10, hs)
+    for i in range(5):
+        c.r(1 + i - 1, 19 - i, 12 - 2 * i + 0, 1, hs) if False else None
+    for i in range(5):
+        c.r(0 + i, 20 - i - 1, 12 - 2 * i, 1, hs)
+    c.r(9, 12, 5, 18, hs)
+    for i in range(5):
+        c.r(9 + (i // 2), 11 - i, 5 - 2 * (i // 2), 1, hs)
+    c.p(11, 5, hs)
+    c.p(11, 6, hs)
+    # Lit windows and a door.
+    yl = (255, 208, 88)
+    c.r(3, 22, 2, 3, yl)
+    c.r(7, 22, 2, 3, (200, 140, 70))
+    c.r(11, 16, 1, 3, yl)
+    c.r(11, 21, 1, 2, (200, 140, 70))
+    c.r(5, 26, 2, 4, (30, 20, 44))
+    # Fence and the dead tree on the right.
+    for x in range(14, 25, 2):
+        c.r(x, 30 + (x - 14) // 4, 1, 3, hs)
+    c.r(14, 31, 11, 1, hs)
+    tree = (14, 10, 30)
+    c.r(36, 22, 2, 20, tree)
+    for x, y in ((35, 24), (34, 22), (33, 21), (39, 20), (38, 19), (36, 17), (35, 15), (34, 14), (37, 16)):
+        c.p(x, y, tree)
+    c.r(33, 27, 3, 1, tree)
+    c.r(32, 26, 1, 1, tree)
+    c.r(38, 29, 2, 1, tree)
+    # Grave crosses and bats.
+    for gx in (27, 30):
+        c.r(gx, 33, 1, 4, tree)
+        c.r(gx - 1, 34, 3, 1, tree)
+    bat = (8, 4, 18)
+    for bx, by in ((22, 4), (17, 2), (4, 6), (38, 25)):
+        c.p(bx, by, bat)
+        c.p(bx + 2, by, bat)
+        c.p(bx - 1, by - 1, bat)
+        c.p(bx + 3, by - 1, bat)
+        c.r(bx, by + 1, 3, 1, bat)
+        c.p(bx + 1, by, bat)
+    c.r(0, 40, W, 4, (12, 8, 26))
+    _scenes2_dith(c, 0, 39, W, 1, (18, 12, 36), (12, 8, 26))
+
+
+# ---- 5. cherry blossom -----------------------------------------------------------------
+
+def _scenes2_flower(c: Canvas, cx: int, cy: int, dark: bool = False) -> None:
+    petal = (214, 112, 160) if dark else (250, 176, 206)
+    c.p(cx, cy - 1, petal)
+    c.p(cx - 1, cy, petal)
+    c.p(cx + 1, cy, petal)
+    c.p(cx, cy + 1, petal)
+    c.p(cx, cy, (255, 236, 244) if not dark else (250, 200, 224))
+
+
+@part("backdrop.blossom", "Cherry Blossom", "scenes", ())
+def _backdrop_blossom(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 44, [(176, 190, 238), (204, 198, 240), (232, 206, 236), (248, 214, 230), (252, 230, 232)])
+    # Branches from the top corners.
+    bark, bark_d = (92, 56, 68), (62, 38, 52)
+
+    def limb(pts: list, thick: int = 2) -> None:
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(n + 1):
+                x = x0 + (x1 - x0) * i // n
+                y = y0 + (y1 - y0) * i // n
+                c.r(x, y, thick, thick, bark)
+                c.p(x, y + thick, bark_d)
+
+    limb([(39, 2), (35, 3), (31, 6), (28, 7)], 2)
+    limb([(35, 3), (34, 9), (36, 13)], 1)
+    limb([(31, 6), (30, 11)], 1)
+    limb([(0, 5), (5, 7), (9, 6)], 2)
+    limb([(5, 7), (6, 12), (4, 16)], 1)
+    limb([(2, 6), (1, 2)], 1)
+    for x, y, d in ((38, 1, 0), (36, 5, 1), (33, 4, 0), (31, 8, 0), (28, 5, 1), (26, 8, 0), (30, 12, 1), (34, 10, 0), (37, 14, 0), (37, 9, 1),
+                    (39, 5, 0), (35, 0, 1), (32, 2, 0), (30, 4, 1),
+                    (1, 3, 0), (3, 4, 1), (7, 4, 0), (9, 8, 1), (10, 5, 0), (5, 10, 0), (4, 14, 1), (2, 8, 0), (7, 9, 1), (1, 0, 0), (5, 1, 1), (3, 17, 0), (7, 13, 1)):
+        _scenes2_flower(c, x, y, bool(d))
+    # Falling petals, mostly at the sides.
+    for x, y in ((12, 4), (22, 2), (16, 9), (3, 22), (36, 21), (38, 28), (5, 30), (33, 33), (2, 37), (36, 40), (10, 40), (28, 39), (25, 4), (1, 26), (38, 18)):
+        c.p(x, y, (255, 196, 220))
+    for x, y in ((6, 25), (34, 25), (4, 34), (37, 36), (13, 41)):
+        c.p(x, y, (255, 196, 220))
+        c.p(x + 1, y + 1, (232, 140, 184))
+    # A soft grassy bank of petals at the bottom.
+    _scenes2_dith(c, 0, 38, W, 1, (252, 230, 232), (236, 184, 214))
+    c.r(0, 39, W, 5, (236, 184, 214))
+    _scenes2_dith(c, 0, 41, W, 3, (236, 184, 214), (214, 150, 192))
+    for x in range(1, W, 5):
+        c.p(x, 40, (255, 240, 246))
+
+
+# ---- 6. fluffy clouds --------------------------------------------------------------------
+
+def _scenes2_cloud(c: Canvas, cx: int, cy: int, puffs: list) -> None:
+    for dx, dy, r in puffs:
+        _scenes2_circle(c, cx + dx, cy + dy + 1.2, r, (176, 206, 240))
+    for dx, dy, r in puffs:
+        _scenes2_circle(c, cx + dx, cy + dy, r, (252, 254, 255))
+    # Flat shaded belly.
+    lo = max(dy + r for dx, dy, r in puffs)
+    xs = [dx - r for dx, dy, r in puffs] + [dx + r for dx, dy, r in puffs]
+    for x in range(int(cx + min(xs)), int(cx + max(xs)) + 1):
+        c.p(x, int(cy + lo), (176, 206, 240))
+
+
+@part("backdrop.clouds", "Fluffy Clouds", "scenes", ())
+def _backdrop_clouds(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 44, [(56, 116, 212), (78, 146, 230), (110, 176, 240), (150, 204, 248), (186, 224, 252)])
+    _scenes2_cloud(c, 7, 8, [(-4, 1, 3), (0, -1, 4), (5, 1, 3), (-1, 2, 3)])
+    _scenes2_cloud(c, 35, 5, [(-3, 1, 2), (0, 0, 3), (3, 1, 2)])
+    _scenes2_cloud(c, 37, 25, [(0, 0, 4), (-3, 2, 3), (3, 2, 3)])
+    _scenes2_cloud(c, 2, 28, [(0, 0, 4), (4, 2, 3), (-2, 3, 3)])
+    # Cloud bank along the bottom, tops puffing up at the edges.
+    for x, h, r in ((1, 3, 4), (7, 2, 4), (14, 1, 3), (24, 1, 3), (31, 2, 4), (38, 3, 4)):
+        _scenes2_circle(c, x, 43 - h, r + 0.5, (176, 206, 240))
+    for x, h, r in ((1, 4, 4), (7, 3, 4), (14, 2, 3), (24, 2, 3), (31, 3, 4), (38, 4, 4)):
+        _scenes2_circle(c, x, 43 - h, r, (252, 254, 255))
+    c.r(0, 42, W, 2, (252, 254, 255))
+    _scenes2_dith(c, 0, 41, W, 1, (252, 254, 255), (176, 206, 240), 1) if False else None
+    # A couple of tiny far puffs and birds.
+    c.r(15, 16, 3, 1, (210, 232, 252))
+    c.r(24, 33, 3, 1, (210, 232, 252))
+    for x, y in ((22, 4), (28, 14)):
+        c.p(x, y, (40, 70, 140))
+        c.p(x + 1, y + 1, (40, 70, 140))
+        c.p(x + 2, y, (40, 70, 140))
+
+
+# ---- 7. checkerboard room -----------------------------------------------------------------
+
+@part("backdrop.checkroom", "Checker Room", "scenes", ())
+def _backdrop_checkroom(c: Canvas, _f: str) -> None:
+    wa, wb = (36, 92, 116), (46, 110, 136)
+    for y in range(0, 30):
+        for x in range(W):
+            c.p(x, y, wa if ((x // 5) + (y // 5)) % 2 == 0 else wb)
+    # Vignette: dither a darker tone into the top and the corners; calm the centre.
+    for y in range(0, 30):
+        for x in range(W):
+            if (x + y) % 2 == 0 and (y < 3 or _scenes2_edge(x, y) > 0.8):
+                c.p(x, y, (28, 74, 98))
+    # Baseboard.
+    c.r(0, 30, W, 2, (230, 216, 196))
+    c.r(0, 32, W, 1, (150, 130, 124))
+    # Perspective floor, vanishing at x=20.
+    fa, fb = (210, 160, 130), (126, 60, 82)
+    row_y = 33
+    for ri, (h, tw) in enumerate(((3, 4), (4, 6), (5, 8), (2, 10))):
+        for y in range(row_y, row_y + h):
+            for x in range(W):
+                c.p(x, y, fa if (((x - 20) // tw) + ri) % 2 == 0 else fb)
+        row_y += h
+    # Framed picture, top right, and a plant at the bottom left.
+    c.r(30, 4, 8, 9, (210, 170, 90))
+    c.r(31, 5, 6, 7, (20, 30, 70))
+    c.r(34, 6, 2, 2, (255, 232, 140))
+    c.p(35, 6, (20, 30, 70))
+    c.r(31, 10, 6, 2, (40, 70, 110))
+    c.p(32, 8, (230, 230, 250))
+    c.r(2, 3, 5, 1, (150, 130, 124))
+    c.r(1, 24, 6, 6, (170, 90, 80))
+    c.r(1, 24, 6, 1, (210, 130, 100))
+    for x, y in ((2, 22), (3, 20), (4, 18), (5, 21), (6, 19), (3, 23), (5, 23)):
+        c.p(x, y, (60, 150, 90))
+        c.p(x, y + 1, (36, 110, 70))
+    # Sparkle on the floor edge.
+    for x, y in ((36, 36), (4, 40)):
+        c.p(x, y, (255, 244, 220))
+
+
+# ---- 8. arcade carpet ---------------------------------------------------------------------------
+
+_SCENES2_SHAPES = {
+    "plus": ["..X..", "..X..", "XXXXX", "..X..", "..X.."],
+    "ring": [".XXX.", "X...X", "X...X", "X...X", ".XXX."],
+    "tri": ["..X..", ".X.X.", ".X.X.", "X...X", "XXXXX"],
+    "dia": ["..X..", ".X.X.", "X...X", ".X.X.", "..X.."],
+    "sq": ["XXXXX", "X...X", "X...X", "X...X", "XXXXX"],
+    "dots": ["X...X", ".....", "..X..", ".....", "X...X"],
+    "zig": ["X...X", "XX.XX", ".X.X.", ".XXX.", "..X.."],
+}
+
+
+@part("backdrop.arcade", "Arcade Carpet", "scenes", ())
+def _backdrop_arcade(c: Canvas, _f: str) -> None:
+    base, base2 = (18, 12, 44), (24, 16, 56)
+    for y in range(H):
+        for x in range(W):
+            c.p(x, y, base if (x + y) % 2 == 0 or (x % 4 and y % 4) else base2)
+    neon = [(255, 79, 184), (34, 230, 255), (255, 230, 77), (180, 79, 255)]
+    names = list(_SCENES2_SHAPES)
+    for gy in range(-1, 6):
+        for gx in range(-1, 6):
+            ox = gx * 7 + (3 if gy % 2 else 0) + 1
+            oy = gy * 7 + 1
+            h = _scenes2_hash(gx + 7, gy + 11)
+            shape = _SCENES2_SHAPES[names[h % len(names)]]
+            col = neon[(h >> 5) % 4]
+            e = _scenes2_edge(ox + 2, oy + 2)
+            if e < 0.3:
+                continue
+            if e < 0.7:
+                col = _scenes2_mix(col, base, 0.6)
+            for dy, row in enumerate(shape):
+                for dx, ch in enumerate(row):
+                    if ch == "X":
+                        c.p(ox + dx, oy + dy, col)
+    # Border stripes: a dim pink line around the edge and a cyan one inside.
+    for x in range(W):
+        c.p(x, 0, (150, 50, 120))
+        c.p(x, H - 1, (150, 50, 120))
+        c.p(x, 2, (20, 120, 150)) if x % 2 == 0 else None
+        c.p(x, H - 3, (20, 120, 150)) if x % 2 == 0 else None
+    for y in range(H):
+        c.p(0, y, (150, 50, 120))
+        c.p(W - 1, y, (150, 50, 120))
+
+
+# ---- 9. rainy window ----------------------------------------------------------------------------------
+
+@part("backdrop.rainwindow", "Rainy Window", "scenes", ())
+def _backdrop_rainwindow(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 38, [(14, 18, 42), (22, 26, 58), (34, 34, 76), (50, 46, 92)])
+    # City skyline in soft silhouette at the bottom.
+    for x in range(W):
+        e = abs(x - 19.5) / 19.5
+        h = 4 + int(7 * e) + (_scenes2_hash(x // 4, 3) % 4)
+        c.r(x, 36 - h, 1, h + 4, (22, 22, 52))
+    # Bokeh: dither discs, bright at the sides and low, dim in the centre.
+    cols = [(255, 200, 100), (255, 110, 150), (110, 200, 255), (150, 255, 200), (255, 232, 140)]
+    spots = ((3, 25, 3), (8, 31, 2), (2, 34, 2), (36, 24, 3), (32, 31, 3), (37, 34, 2), (13, 33, 2), (27, 34, 2),
+             (5, 17, 2), (35, 15, 2), (38, 6, 2), (2, 9, 2), (23, 36, 2), (18, 35, 1))
+    for i, (bx, by, r) in enumerate(spots):
+        col = cols[i % len(cols)]
+        e = _scenes2_edge(bx, by)
+        if e < 0.5:
+            col = _scenes2_mix(col, (30, 30, 70), 0.6)
+        elif e < 0.8:
+            col = _scenes2_mix(col, (30, 30, 70), 0.25)
+        for yy in range(by - r, by + r + 1):
+            for xx in range(bx - r, bx + r + 1):
+                d = (xx - bx) ** 2 + (yy - by) ** 2
+                if d <= r * r + 0.5 and (d <= 1 or (xx + yy) % 2 == 0):
+                    c.p(xx, yy, col)
+    # Rain streaks on the glass.
+    for i in range(34):
+        x = (_scenes2_hash(i, 5) % 38) + 1
+        y = _scenes2_hash(i, 9) % 34
+        ln = 3 + _scenes2_hash(i, 13) % 4
+        col = (118, 148, 204) if i % 3 else (176, 200, 236)
+        if abs(x - 20) < 8 and 6 < y < 30:
+            col = (68, 80, 136)
+        for k in range(ln):
+            c.p(x - k // 3, y + k, col)
+    # Drops running down the glass.
+    for x, y in ((6, 20), (33, 20), (3, 28), (37, 29), (10, 8), (30, 10)):
+        c.p(x, y, (190, 214, 244))
+        c.p(x, y + 1, (96, 124, 180))
+    # Window frame and a wooden sill with a little cup.
+    wood, wood_h = (50, 36, 44), (84, 58, 62)
+    c.r(0, 0, 3, 40, wood)
+    c.r(37, 0, 3, 40, wood)
+    c.r(0, 0, W, 2, wood)
+    c.r(2, 2, 1, 38, wood_h)
+    c.r(37, 2, 1, 38, wood_h)
+    c.r(0, 38, W, 6, (92, 64, 58))
+    c.r(0, 38, W, 1, (150, 106, 82))
+    c.r(0, 39, W, 1, (126, 88, 70))
+    _scenes2_dith(c, 0, 41, W, 3, (92, 64, 58), (74, 50, 50))
+    c.r(32, 34, 4, 4, (236, 226, 206))
+    c.p(36, 35, (236, 226, 206))
+    c.r(33, 34, 2, 1, (110, 60, 44))
+    c.p(33, 32, (150, 150, 190))
+    c.p(34, 30, (120, 120, 170))
+    c.r(4, 35, 3, 3, (170, 90, 80))
+    for x, y in ((4, 33), (5, 32), (6, 34), (5, 30), (4, 31), (6, 31)):
+        c.p(x, y, (60, 150, 90))
+
+
+# ---- 10. rooftop sunset ---------------------------------------------------------------------------------
+
+@part("backdrop.rooftop", "Rooftop Sunset", "scenes", ())
+def _backdrop_rooftop(c: Canvas, _f: str) -> None:
+    _scenes2_grad(c, 0, 34, [(66, 48, 122), (140, 66, 134), (220, 96, 118), (255, 150, 100), (255, 204, 120)])
+    # Sun setting on the left horizon.
+    _scenes2_circle(c, 7, 29, 6, (255, 190, 110))
+    _scenes2_circle(c, 7, 29, 4.5, (255, 226, 140))
+    # A few stars and a plane trail.
+    for x, y in ((14, 2), (26, 1), (35, 4), (4, 4), (20, 6)):
+        c.p(x, y, (230, 210, 240))
+    # Skyline: far row hazy, near row dark; edge towers taller, the middle low.
+    far, near = (150, 70, 122), (70, 40, 94)
+    for x in range(W):
+        e = abs(x - 19.5) / 19.5
+        h = 5 + int(6 * e) + (_scenes2_hash(x // 3, 21) % 5)
+        c.r(x, 34 - h, 1, h + 4, far)
+        if x % 3 == 0 and h > 8:
+            c.p(x, 34 - h, (190, 90, 126))
+    for x in range(W):
+        e = abs(x - 19.5) / 19.5
+        h = 3 + int(5 * e) + (_scenes2_hash(x // 4, 33) % 4)
+        c.r(x, 36 - h, 1, h + 4, near)
+    # Little lit windows on the near row, edges only.
+    for x in list(range(1, 9, 2)) + list(range(31, 39, 2)):
+        for y in range(25, 35, 3):
+            if _scenes2_hash(x, y) % 3 == 0:
+                c.p(x, y, (255, 200, 110))
+    # Antenna with a red light.
+    c.r(2, 10, 1, 14, (46, 28, 68))
+    c.r(1, 13, 3, 1, (46, 28, 68))
+    c.r(1, 16, 3, 1, (46, 28, 68))
+    c.p(2, 9, (255, 70, 70))
+    # Water tower on the right: tank, conical roof, legs with a cross-brace.
+    ink, rim = (44, 28, 62), (150, 80, 100)
+    c.r(29, 15, 9, 9, ink)
+    c.r(29, 15, 1, 9, rim)
+    for y in range(15, 24, 3):
+        c.r(29, y, 9, 1, (60, 36, 78))
+    for i in range(5):
+        c.r(30 + i, 14 - i, 7 - 2 * i, 1, ink)
+    c.p(33, 9, ink)
+    c.p(33, 8, ink)
+    c.p(29, 15, rim)
+    for lx in (30, 36):
+        c.r(lx, 24, 1, 11, ink)
+    c.r(31, 28, 5, 1, ink)
+    c.p(31, 26, ink)
+    c.p(35, 26, ink)
+    for k in range(5):
+        c.p(31 + k, 28 + (k if k < 3 else 4 - k) * 0, ink)
+    c.p(32, 29, ink)
+    c.p(34, 29, ink)
+    # Roof deck with a parapet and an air-conditioner box.
+    c.r(0, 36, W, 8, (44, 28, 62))
+    c.r(0, 34, W, 2, (96, 56, 100))
+    c.r(0, 34, W, 1, (170, 96, 118))
+    _scenes2_dith(c, 0, 36, W, 1, (96, 56, 100), (44, 28, 62))
+    for x in range(0, W, 6):
+        c.r(x, 34, 1, 2, (70, 40, 84))
+    c.r(1, 37, 7, 4, (88, 66, 96))
+    c.r(1, 37, 7, 1, (140, 110, 130))
+    for x in (2, 4, 6):
+        c.r(x, 39, 1, 2, (56, 40, 76))
+    _scenes2_dith(c, 0, 41, W, 3, (44, 28, 62), (36, 22, 54))
+    c.r(34, 38, 4, 3, (70, 50, 80))
+    c.r(34, 38, 4, 1, (120, 90, 110))
 
 
 # ---- the stores: pieces drawn elsewhere -----------------------------------------
