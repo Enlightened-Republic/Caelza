@@ -2,8 +2,9 @@ Simple and Advanced: two layouts over the same dashboard.
 
 Simple (the default, kept in localStorage `caelza.layout`, overlay
 lib/simple.logic.ts and lib/simple.ts) is for someone with no coding or AI
-background: the sidebar is seven places in plain words (Home, Chat, Diary,
-Skills, Where I live, Style, Dashboard). /where and /style are the combined
+background: the sidebar is eight places in plain words (Home, Chat, Ether
+Hollow, Diary, Skills, Where I live, Style, Dashboard); Ether Hollow shows
+even before an agent lives there, its page offering the move-in card. /where and /style are the combined
 places (overlay pages/Place.tsx: Bodies + Pairing + Connect, Looks + Shop +
 Make, each the existing page under a row of tabs). The Dashboard shows the
 agent's brain in plain words and the plain stats, with uptime, port and RAM
@@ -37,11 +38,11 @@ layout and the agent's name and pronoun (window.caelzaShell).
    );
 --- a/web/src/components/layout/Sidebar.tsx
 +++ b/web/src/components/layout/Sidebar.tsx
-@@ -41,18 +41,44 @@ import { useVersionCheck } from '@/hooks/useVersionCheck';
+@@ -41,18 +41,45 @@ import { useVersionCheck } from '@/hooks/useVersionCheck';
  import { UpgradeDialog } from '@/components/UpgradeDialog';
  import { Attribution, Wordmark } from '@/components/brand/CaelzaLockup';
  import type { StatusResponse } from '@/types/api';
-+// Simple / Advanced (lib/simple.logic.ts): Simple is seven places in plain words.
++// Simple / Advanced (lib/simple.logic.ts): Simple is eight places in plain words.
 +import { BookHeart } from 'lucide-react';
 +import { useSimple } from '@/lib/simple';
 +import { SIMPLE_PLACES, type SimplePlace } from '@/lib/simple.logic';
@@ -63,6 +64,7 @@ layout and the agent's name and pronoun (window.caelzaShell).
 +const SIMPLE_ICONS: Record<SimplePlace['icon'], typeof LayoutDashboard> = {
 +  home: House,
 +  chat: MessageSquare,
++  town: MapPin,
 +  diary: BookHeart,
 +  skills: Sparkles,
 +  where: TabletSmartphone,
@@ -82,7 +84,7 @@ layout and the agent's name and pronoun (window.caelzaShell).
  // Grouped navigation. Every existing route/link is preserved — the flat list
  // is just organized under four clusters so the rail reads top-down by task:
  // Home → Chat → Configure → Operations. On the desktop rail the cluster
-@@ -151,7 +177,7 @@ function RailNavItem({
+@@ -151,7 +178,7 @@ function RailNavItem({
    onClick: () => void;
  }) {
    const { to, icon: Icon, labelKey } = item;
@@ -91,7 +93,7 @@ layout and the agent's name and pronoun (window.caelzaShell).
    const linkRef = useRef<HTMLAnchorElement>(null);
    // Tooltip anchor in viewport coords, derived from the DOM: `tooltipTop`
    // is the vertical center of the NavLink (so the popover visually aligns
-@@ -283,7 +309,7 @@ function DrawerNavItem({
+@@ -283,7 +310,7 @@ function DrawerNavItem({
    onClick: () => void;
  }) {
    const { to, icon: Icon, labelKey } = item;
@@ -100,7 +102,7 @@ layout and the agent's name and pronoun (window.caelzaShell).
    return (
      <SidebarNavLink
        to={to}
-@@ -328,7 +354,7 @@ function DrawerGroup({ group, index, activePath, onClick }: {
+@@ -328,7 +355,7 @@ function DrawerGroup({ group, index, activePath, onClick }: {
    activePath: string | null;
    onClick: () => void;
  }) {
@@ -109,7 +111,7 @@ layout and the agent's name and pronoun (window.caelzaShell).
    const headingId = `nav-group-${index}`;
    return (
      <div role="group" aria-labelledby={headingId} className="space-y-0.5">
-@@ -358,9 +384,11 @@ interface SidebarProps {
+@@ -358,9 +385,12 @@ interface SidebarProps {
  
  export default function Sidebar({ open, onClose }: SidebarProps) {
    const { pathname } = useLocation();
@@ -118,12 +120,13 @@ layout and the agent's name and pronoun (window.caelzaShell).
 +  const activePath = findActiveNavPath(pathname, simple ? simplePaths : navPaths);
    const townShown = useTownTabShown();
 -  const groups = navGroups.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown) }));
-+  // Simple: the seven places; Advanced: every page, as it always was.
-+  const groups = (simple ? simpleGroups : navGroups).map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown) }));
++  // Simple: the eight places, Ether Hollow always among them (its page offers the move-in
++  // card until an agent lives there); Advanced: every page, Town once a resident is registered.
++  const groups = (simple ? simpleGroups : navGroups).map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown || simple) }));
    const [status, setStatus] = useState<StatusResponse | null>(null);
    useEffect(() => {
      getStatus()
-@@ -400,7 +428,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
+@@ -400,7 +430,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
          <RailLogo />
          <nav className={railNavClassName} aria-label={t('nav.aria.primary')}>
            {groups.map((group, index) => (
