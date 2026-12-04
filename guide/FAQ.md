@@ -95,6 +95,68 @@ look talks while he answers. Escape or the X closes the panel. If Cael is not
 set up as an agent yet, the panel still explains the screen and points at the
 setup.
 
+## What is a skill, and where do new ones come from?
+
+A skill is a set of written instructions your agent follows for one kind of
+job, like checking the weather or keeping notes. The Skills page lists the
+ones your agent has. Under "Get more skills" you can look through ClawHub
+(clawhub.ai), a public shelf where anyone can share a skill. ClawHub is run
+by other people, not by Caelza. A skill listed there is not a promise that
+it is safe, so Caelza shows you what each one can do before you install it.
+
+## Are skills from ClawHub safe?
+
+Most are fine, but anyone can publish one, and a stranger's instructions can
+tell your agent to do things you did not mean: send your files somewhere,
+ask for a password, or run programs. That is why Caelza checks first and
+asks you before anything is installed. Treat a skill like an app from a
+stranger: install it only when you understand what it does and trust who
+made it.
+
+## What does Caelza check before installing a skill?
+
+ClawHub runs a safety check on every version. If it found harmful code,
+flagged the skill as suspicious, took it down, or hasn't finished checking,
+Caelza won't install it at all. Skills that come with programs are refused
+too. Right before installing, Caelza looks again: every file must match
+what ClawHub lists, and Caelza's own check reads the files. If the skill
+changed since you looked at it, you are asked to look again.
+
+## How do I tell what a skill will do?
+
+Tap "Look closer" on a skill. The review says what it can do in plain
+words: keys or passwords it wants, programs it runs, websites it talks to,
+files of yours it reads. It says who made it and whether ClawHub verified
+that maker, how many people downloaded it, and what the safety check said.
+If what it wants doesn't fit what it is for (a weather skill that wants
+your email password), say no.
+
+## What do the warnings on a skill mean?
+
+"Looks fine" means the safety check passed and the maker is verified; you
+tick one box to install. "Be careful" means the check raised notes, or (in
+Advanced) the maker isn't verified; you also tick that you read the
+warnings. "Risky" means nobody could check it for you. "Caelza won't
+install this one" means it was flagged, taken down, not checked yet, or
+brings programs. In Simple, only skills from verified makers can be
+installed, and only they are listed. In Advanced, "Verified makers only"
+is on by default; untick it to see everyone. Skills that live on another
+site are listed with a link but can't be installed here.
+
+## How do I remove a skill I installed?
+
+On the Skills page, "Installed from ClawHub" lists the skills you added
+there. Tap Remove next to one and say yes. Your agent stops using it right
+away. Caelza keeps a copy aside instead of deleting it, so nothing is lost.
+Skills you or your agent wrote yourselves are not touched by this.
+
+## Does the skills list work offline?
+
+Caelza keeps the last list it got from ClawHub. Offline, you can still
+browse that saved list and read reviews you opened before, and the page
+says how old the copy is. Installing needs ClawHub, because Caelza checks
+the skill again right before it installs.
+
 ## What are looks?
 
 Every agent has a look: a small pixel character, one piece per layer

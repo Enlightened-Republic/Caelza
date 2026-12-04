@@ -1,0 +1,59 @@
+Skills from ClawHub: the Skills page's catalog, each skill behind a review.
+
+The gateway gets api_clawhub.rs (overlay) and its routes: GET
+/api/clawhub/browse (ClawHub's public catalog, cached on disk, the saved copy
+when offline), GET /api/clawhub/review (what one skill can do, who made it,
+ClawHub's safety check, the gate's verdict and a token naming exactly what
+was reviewed), POST /api/clawhub/install (refused without the owner's yes on
+that review; flagged, malicious, unfinished, taken-down and program-bearing
+skills never install; every file's sha256 checked; Caelza's own skill audit
+run; into the agent's workspace skills), GET and DELETE
+/api/clawhub/installed (what this page installed; Remove keeps a copy aside).
+The Skills page renders components/SkillsHub.tsx above the agent's skills:
+the shelf, the review, and Cael's safety talk the first time (and from
+"What should I know?"). clawhub.logic.test.ts runs from
+tests/test_skills_clawhub.py, so web/package.json is left alone.
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -11,6 +11,7 @@ pub mod agent_owned_state;
+ pub mod api;
+ pub mod api_bodies;
+ pub mod api_browse;
++pub mod api_clawhub;
+ pub mod api_config;
+ pub mod api_connect;
+ pub mod api_logs;
+@@ -2336,6 +2337,14 @@ pub async fn run_gateway_with_plugin_webhooks(
+                 .put(api_skills::handle_write_skill)
+                 .delete(api_skills::handle_delete_skill),
+         )
++        // Skills from ClawHub on the Skills page, behind a review (api_clawhub.rs).
++        .route("/api/clawhub/browse", get(api_clawhub::handle_browse))
++        .route("/api/clawhub/review", get(api_clawhub::handle_review))
++        .route("/api/clawhub/install", post(api_clawhub::handle_install))
++        .route(
++            "/api/clawhub/installed",
++            get(api_clawhub::handle_installed).delete(api_clawhub::handle_remove),
++        )
+         .route("/api/openapi.json", get(openapi::handle_openapi_json))
+         .route("/api/docs", get(openapi::handle_docs))
+         .route("/api/tools", get(api::handle_api_tools))
+--- a/web/src/pages/Skills.tsx
++++ b/web/src/pages/Skills.tsx
+@@ -1,4 +1,5 @@
+ import { SkillCard } from '@/components/SkillCard';
++import { SkillsHub } from '@/components/SkillsHub';
+ import { getAgentOptions, listAgentSkills, readSkill } from '@/lib/api';
+ import { t } from '@/lib/i18n';
+ import { useAgentNames } from '@/lib/agentName';
+@@ -177,6 +178,9 @@ export default function Skills() {
+         </button>
+       </div>
+ 
++      {/* Caelza: more skills from ClawHub, each behind a review and the owner's yes (SkillsHub.tsx). */}
++      {selectedAlias && <SkillsHub agent={selectedAlias} onChanged={handleReload} />}
++
+       {/* Section header */}
+       <div className="flex items-center gap-2">
+         <BookOpen className="h-5 w-5" style={{ color: 'var(--pc-accent)' }} />
