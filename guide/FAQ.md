@@ -120,17 +120,18 @@ it on the neck now, looking the same.
 ## Who is Cael, and what happens when I first talk to him?
 
 Cael is the guide inside Caelza: the small, warm character who explains what a
-key is, why an approval appeared, what the next step is. He is also the first
-one you meet. When your agent is new, Cael leads the first conversation: he
-says who he is, asks your name, asks what brought you here and what you want
-your AI to do for you, and how it should talk to you; then he offers a name,
-and once you agree he gives your agent who it is (its name, its soul in a few
-paragraphs from what you told him, and what it knows about you). That is the
-one thing Cael does besides talk; he runs no other tools and changes no
-settings. Say hello to your agent afterwards: it knows you from its first
-reply. You can rename it on the Looks page, and **Let it be itself** there lets
-it keep shaping itself. If you would rather skip the questions, tell him; a
-name is enough.
+key is, why an approval appeared, what a screen does and what the next step
+is. He only explains: he runs no tools and changes nothing himself, so he never
+makes or renames an agent, adds a key or changes a setting. When you want
+something done, he gives you the steps with the exact buttons to tap, and
+often a button that opens the right screen. The questions most people ask
+(what Caelza is, what it can do, how to add a key, how to make a new agent,
+whether it is private, why it is slow) he answers at once; anything else he
+thinks over on this device's own model, which can take a little while on a
+phone. Your agent is the one who does things, and it meets you itself on its
+first wake. To name it or make another, open Set up (**Dashboard**, then
+**Change the brain**): **Meet your agent** has its name, and **Add another
+agent**.
 
 ## Can I name or rename my agent?
 

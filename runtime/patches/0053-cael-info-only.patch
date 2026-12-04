@@ -1,0 +1,138 @@
+Cael only explains, and the chat never shows a model's thinking (Hailey's
+Revvl, 2026-12-03: asked "tell me about Caelza", Cael replied ten minutes later
+with a stray "</think>", said he had tried to "shape the agent with the name
+caelza" and stopped at the tool limit, without ever answering).
+
+The chat page (web/src/pages/AgentChat.tsx):
+- An agent's reply is shown without its thinking: a `<think>...</think>` block
+  or a lone `</think>` (a chat template opened the block for the model) is
+  dropped, as the reply streams and once it is whole (lib/think.logic.ts).
+- In Cael's own chat, the common questions (what is Caelza, what can it do,
+  how do I add a key, make a new agent, change the brain, is it private, why
+  is it slow, what is Ether Hollow, are skills safe) are answered at once from
+  guide/instant.logic.ts with no model call: the question and the answer are
+  added here (AgentContext.addLocalExchange) and nothing is sent.
+- A link to an app route (`/setup`, at the end of those answers) opens that
+  screen in place; other links still open a new tab.
+The web suite runs think.logic.test.ts and instant.logic.test.ts through
+guide.logic.test.ts.
+diff --git a/web/src/contexts/AgentContext.tsx b/web/src/contexts/AgentContext.tsx
+index bf2b8c6..e10e55b 100644
+--- a/web/src/contexts/AgentContext.tsx
++++ b/web/src/contexts/AgentContext.tsx
+@@ -118,6 +118,11 @@ export interface AgentContextValue {
+    * See #7137.
+    */
+   addLocalMessage: (content: string) => void;
++  /**
++   * A question and its answer, both made here and never sent (Cael's instant answers,
++   * guide/instant.logic.ts): shown like any exchange, kept out of the saved history.
++   */
++  addLocalExchange: (question: string, answer: string) => void;
+   abortSession: () => Promise<void>;
+   /**
+    * Pending supervised-mode tool-approval prompt, or null. Populated when the
+@@ -1111,6 +1116,16 @@ export function AgentProvider({
+     ]);
+   }, []);
+ 
++  const addLocalExchange = useCallback((question: string, answer: string) => {
++    localMessageMutationVersionRef.current += 1;
++    const now = new Date();
++    setMessages((prev) => [
++      ...prev,
++      { id: generateUUID(), role: 'user', content: question, timestamp: now, local: true, ephemeral: true },
++      { id: generateUUID(), role: 'agent', content: answer, markdown: true, timestamp: now, ephemeral: true },
++    ]);
++  }, []);
++
+   /**
+    * Point this agent at `nextSessionId`. The socket effect tears down the old
+    * connection and reconnects with the new id, and the hydration effect pulls
+@@ -1249,6 +1264,7 @@ export function AgentProvider({
+     removeSession,
+     renameConversation,
+     addLocalMessage,
++    addLocalExchange,
+     abortSession: async () => {
+       // Clear local approval state immediately — the in-flight request_id
+       // belongs to the turn we're cancelling and will be rejected by the
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 4fe6cc1..a0446c8 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -27,17 +27,23 @@ import { useAgentName } from '@/lib/agentName';
+ import { emptyChatLine, withAgentName } from '@/lib/activeChat.logic';
+ import { SpeakToggle, useSpeech } from '@/lib/speech';
+ import Waiting from '@/components/Waiting';
++import { stripThink } from '@/lib/think.logic';
++import { instantAnswer, instantMarkdown } from '@/guide/instant.logic';
++import { GUIDE } from '@/lib/cael.logic';
+ 
+ const DRAFT_KEY_PREFIX = 'agent-chat';
+ 
+ // Open chat links in a new tab so navigation never replaces the live chat
+-// page. In-page anchors (e.g. GFM footnote refs) keep default navigation.
++// page. In-page anchors (e.g. GFM footnote refs) keep default navigation; an
++// app route (`/setup`, in Cael's answers) opens that screen here.
+ const markdownComponents: Components = {
+-  a: ({ node: _node, href, ...props }) =>
+-    href?.startsWith('#') ? (
+-      <a {...props} href={href} />
++  a: ({ node: _node, href, children, ...props }) =>
++    href?.startsWith('/') && !href.startsWith('//') ? (
++      <Link to={href} className="underline">{children}</Link>
++    ) : href?.startsWith('#') ? (
++      <a {...props} href={href}>{children}</a>
+     ) : (
+-      <a {...props} href={href} target="_blank" rel="noopener noreferrer" />
++      <a {...props} href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+     ),
+ };
+ 
+@@ -126,6 +132,7 @@ export function AgentChatInner({
+     sessionId,
+     hydrated,
+     addLocalMessage,
++    addLocalExchange,
+     abortSession,
+     pendingApproval,
+     respondToApproval,
+@@ -324,7 +331,11 @@ export function AgentChatInner({
+     // local commands like /help still work during transient disconnects.
+     // Network-dependent commands (/clear, /model) self-recover via their own
+     // reconnect paths inside the context. #7137
+-    if (isSlashCommand(trimmed)) {
++    // Cael's common questions are answered here at once, with no model call (guide/instant.logic.ts).
++    const instant = agentAlias === GUIDE && !isSlashCommand(trimmed) ? instantAnswer(trimmed) : null;
++    if (instant) {
++      addLocalExchange(trimmed, instantMarkdown(instant));
++    } else if (isSlashCommand(trimmed)) {
+       runCommand(trimmed);
+     } else {
+       if (!connected) return;
+@@ -726,7 +737,8 @@ export function AgentChatInner({
+                     <pre className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed overflow-auto max-h-60 p-2 rounded-[var(--radius-sm)] text-pc-text-muted bg-pc-code">{streamingThinking}</pre>
+                   </details>
+                 )}
+-                {streamingContent && <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{streamingContent}</p>}
++                {/* The answer as it comes, never the model's thinking (a stray </think> included). */}
++                {streamingContent && <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{stripThink(streamingContent)}</p>}
+               </div>
+             ) : (
+               // Before the first word: the dots, then the seconds, and for a model on this device why it is slow.
+@@ -911,7 +923,13 @@ const MessageItem = memo(function MessageItem({
+   // verbatim and never carry the gateway's `[timestamp]` prefix, so don't strip
+   // them (that would clip a message starting with a bracketed datetime). Only
+   // server-sourced messages can be prefixed.
+-  const cleanContent = msg.local || msg.ephemeral ? msg.content : stripServerTimestamp(msg.content);
++  // An agent's reply never shows its thinking: a `<think>` block or a stray `</think>` (think.logic.ts).
++  const cleanContent =
++    msg.local || msg.ephemeral
++      ? msg.content
++      : msg.role === 'agent'
++        ? stripThink(stripServerTimestamp(msg.content))
++        : stripServerTimestamp(msg.content);
+ 
+   return (
+     <div

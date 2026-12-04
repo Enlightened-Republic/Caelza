@@ -68,10 +68,11 @@ class FirstRunTest {
                 "agents.main.runtime_profile" to "phone_chat",
                 "agents.cael.model_provider" to "llamacpp.guide",
                 "agents.cael.risk_profile" to "guide",
-                "risk_profiles.guide.level" to "supervised",
-                "risk_profiles.guide.deny_all_tools" to "false",
-                "risk_profiles.guide.allowed_tools" to "[\"shape_agent\"]",
-                "risk_profiles.guide.auto_approve" to "[\"shape_agent\"]",
+                // Cael only explains: read-only, every tool denied.
+                "risk_profiles.guide.level" to "readonly",
+                "risk_profiles.guide.deny_all_tools" to "true",
+                "risk_profiles.guide.allowed_tools" to "[]",
+                "risk_profiles.guide.auto_approve" to "[]",
             ),
             FirstRun.localConfig(pick),
         )
@@ -93,8 +94,9 @@ class FirstRunTest {
         assertEquals("agents.main.risk_profile" to "phone", entries[3])
         assertEquals("agents.main.runtime_profile" to "phone", entries[4])
         assertEquals("agents.cael.model_provider" to "anthropic.default", entries[5])
-        assertTrue(entries.any { it.first == "risk_profiles.guide.allowed_tools" && it.second == "[\"shape_agent\"]" })
-        assertTrue(entries.any { it.first == "risk_profiles.guide.deny_all_tools" && it.second == "false" })
+        assertTrue(entries.any { it.first == "risk_profiles.guide.allowed_tools" && it.second == "[]" })
+        assertTrue(entries.any { it.first == "risk_profiles.guide.deny_all_tools" && it.second == "true" })
+        assertTrue(entries.none { it.second.contains("shape_agent") })
         val openrouter = providers.first { it.id == "openrouter" }
         assertEquals(
             "providers.models.openrouter.default.model" to "google/gemini-2.5-pro",

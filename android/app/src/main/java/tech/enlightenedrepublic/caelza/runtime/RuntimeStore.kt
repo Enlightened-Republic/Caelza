@@ -348,32 +348,46 @@ class RuntimeStore(val home: File) {
         }
 
         private val RISK_GUIDE = Regex("""^\s*\[risk_profiles\.guide]""", RegexOption.MULTILINE)
-        private val GUIDE_DENY_ALL = Regex("""^(\s*)deny_all_tools\s*=\s*true[ \t]*$""", RegexOption.MULTILINE)
-        private val GUIDE_READONLY = Regex("""^(\s*)level\s*=\s*"readonly"[ \t]*$""", RegexOption.MULTILINE)
-        private val KEY_ALLOWED = Regex("""^\s*allowed_tools\s*=""", RegexOption.MULTILINE)
-        private val KEY_AUTO = Regex("""^\s*auto_approve\s*=""", RegexOption.MULTILINE)
-        /** Cael's one tool: he gives the owner's agent who it is when they first meet. */
-        const val GUIDE_TOOL = "shape_agent"
+        private val GUIDE_DENY_ALL = Regex("""^(\s*)deny_all_tools\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_LEVEL = Regex("""^(\s*)level\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_ALLOWED = Regex("""^(\s*)allowed_tools\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_AUTO = Regex("""^(\s*)auto_approve\s*=.*$""", RegexOption.MULTILINE)
 
         /**
-         * Cael's profile from before he had a tool (`readonly`, `deny_all_tools = true`, v0.6.1 and
-         * earlier) becomes the one that lets him shape the owner's agent and nothing else:
-         * supervised, `allowed_tools` and `auto_approve` both naming [GUIDE_TOOL]. Only the
-         * `[risk_profiles.guide]` section changes.
+         * Cael only explains: his profile is read-only with every tool denied, whatever an earlier
+         * version wrote (v0.7.0 to v0.8.7 gave him `shape_agent`, supervised and auto-approved).
+         * `level`, `deny_all_tools`, `allowed_tools` and `auto_approve` are set (added when missing,
+         * one line each); everything else, in this section and the rest of the file, stays.
          */
         fun repairGuideProfile(text: String): String {
             val header = RISK_GUIDE.find(text) ?: return text
             val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
             val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
             var section = text.substring(lineEnd, sectionEnd)
-            section = GUIDE_DENY_ALL.replace(section) { "${it.groupValues[1]}deny_all_tools = false" }
-            section = GUIDE_READONLY.replace(section) { "${it.groupValues[1]}level = \"supervised\"" }
             val missing = StringBuilder()
-            if (!KEY_ALLOWED.containsMatchIn(section)) missing.append("\nallowed_tools = [\"$GUIDE_TOOL\"]")
-            if (!KEY_AUTO.containsMatchIn(section)) missing.append("\nauto_approve = [\"$GUIDE_TOOL\"]")
-            val repaired = text.substring(0, lineEnd) + missing + section + text.substring(sectionEnd)
-            return repaired
+            for ((key, value) in GUIDE_LINES) {
+                val re = when (key) {
+                    "level" -> GUIDE_LEVEL
+                    "deny_all_tools" -> GUIDE_DENY_ALL
+                    "allowed_tools" -> GUIDE_ALLOWED
+                    else -> GUIDE_AUTO
+                }
+                if (re.containsMatchIn(section)) {
+                    section = re.replace(section) { "${it.groupValues[1]}$key = $value" }
+                } else {
+                    missing.append("\n$key = $value")
+                }
+            }
+            return text.substring(0, lineEnd) + missing + section + text.substring(sectionEnd)
         }
+
+        /** Cael's profile, line by line: read-only, every tool denied, nothing pre-approved. */
+        private val GUIDE_LINES = listOf(
+            "level" to "\"readonly\"",
+            "deny_all_tools" to "true",
+            "allowed_tools" to "[]",
+            "auto_approve" to "[]",
+        )
 
         fun bodyServerBlock(token: String, port: Int = BODY_PORT): String = """
             |
