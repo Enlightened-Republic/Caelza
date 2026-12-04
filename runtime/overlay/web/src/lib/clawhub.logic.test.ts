@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import {
   CAEL_SKILLS_SEEN,
   CAEL_SKILLS_TALK,
+  SIMPLE_UNVERIFIED,
   ago,
   caelTalkDue,
   count,
+  gateFor,
   installBody,
   installGate,
   levelWords,
@@ -116,21 +118,55 @@ test("no install without the owner's yes", () => {
   assert.equal(installGate(null, { understood: true, acceptRisk: true }).ok, false);
   assert.equal(installBody(r, "main", { understood: false, acceptRisk: false }).confirm, false);
   const body = installBody(r, "main", { understood: true, acceptRisk: true });
-  assert.deepEqual(body, { owner: "steipete", slug: "weather", agent: "main", token: r.token, confirm: true, accept_risk: false });
+  assert.deepEqual(body, { owner: "steipete", slug: "weather", agent: "main", token: r.token, confirm: true, accept_risk: false, layout: "simple" });
+  assert.equal(installBody(r, "main", { understood: true, acceptRisk: true }, "advanced").layout, "advanced");
 });
 
 test("warned skills need the second tick; blocked ones never get a button", () => {
-  for (const level of ["caution", "danger"] as const) {
-    const r = review({}, level);
-    assert.equal(installGate(r, { understood: true, acceptRisk: false }).ok, false, level);
-    assert.match(installGate(r, { understood: true, acceptRisk: false }).why, /warnings/);
-    assert.equal(installGate(r, { understood: true, acceptRisk: true }).ok, true, level);
-    assert.equal(installBody(r, "main", { understood: true, acceptRisk: true }).accept_risk, true);
+  for (const layout of ["simple", "advanced"] as const) {
+    for (const level of ["caution", "danger"] as const) {
+      const r = review({}, level);
+      assert.equal(installGate(r, { understood: true, acceptRisk: false }, layout).ok, false, level);
+      assert.match(installGate(r, { understood: true, acceptRisk: false }, layout).why, /warnings/);
+      assert.equal(installGate(r, { understood: true, acceptRisk: true }, layout).ok, true, level);
+      assert.equal(installBody(r, "main", { understood: true, acceptRisk: true }, layout).accept_risk, true);
+    }
   }
   const blocked = review({}, "blocked");
   const g = installGate(blocked, { understood: true, acceptRisk: true });
   assert.equal(g.ok, false);
   assert.match(g.why, /suspicious/);
+});
+
+test("Simple blocks unverified makers; Advanced keeps \"Be careful\" and the extra tick", () => {
+  const unverified = review({ official: false, gate: { level: "caution", reasons: ["The maker isn't verified by ClawHub. Anyone can publish there."], needs_extra_ok: true } });
+  // Simple (and the default when no layout is named): no button, even with both ticks, and the plain reason.
+  for (const g of [installGate(unverified, { understood: true, acceptRisk: true }, "simple"), installGate(unverified, { understood: true, acceptRisk: true })]) {
+    assert.equal(g.ok, false);
+    assert.equal(g.why, SIMPLE_UNVERIFIED);
+  }
+  const simpleGate = gateFor(unverified, "simple");
+  assert.equal(simpleGate.level, "blocked");
+  assert.equal(simpleGate.needs_extra_ok, false);
+  assert.match(SIMPLE_UNVERIFIED, /verified/);
+  assert.match(SIMPLE_UNVERIFIED, /Advanced/);
+  // The gateway already blocked it for Simple: said once, not twice.
+  assert.deepEqual(gateFor({ ...unverified, gate: simpleGate }, "simple").reasons, [SIMPLE_UNVERIFIED]);
+  // Already blocked for another reason: both reasons.
+  assert.equal(gateFor(review({ official: false }, "blocked"), "simple").reasons.length, 2);
+  // Advanced: unchanged, the second tick still needed.
+  assert.equal(gateFor(unverified, "advanced"), unverified.gate);
+  assert.equal(installGate(unverified, { understood: true, acceptRisk: false }, "advanced").ok, false);
+  assert.equal(installGate(unverified, { understood: true, acceptRisk: true }, "advanced").ok, true);
+  // Verified makers are the same in both.
+  assert.deepEqual(gateFor(review(), "simple"), review().gate);
+  assert.equal(installGate(review(), { understood: true, acceptRisk: false }, "simple").ok, true);
+});
+
+test("listings that live on another site stay listed, with a link, not installable", () => {
+  const mirrored = item({ installable: false, url: "https://skills.sh/x/y" });
+  assert.deepEqual(visible([mirrored]).map((i) => i.slug), ["weather"]);
+  assert.ok(trustBadges(mirrored).some((b) => b.text === "Lives on another site"));
 });
 
 test("a saved copy can be read but not installed", () => {
@@ -156,4 +192,5 @@ test("Cael keeps it short and plain", () => {
   assert.doesNotMatch(all, /\b(LLM|sha256|frontmatter|API|CSP|registry)\b/);
   assert.match(all, /won't install/);
   assert.match(all, /Verified maker/);
+  assert.match(all, /In Simple, Caelza only installs skills from verified makers/);
 });

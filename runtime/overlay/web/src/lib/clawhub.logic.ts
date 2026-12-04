@@ -96,6 +96,26 @@ export interface Installed {
 
 export type Tone = "ok" | "warn" | "error" | "neutral";
 
+/** The dashboard's layout as the gateway hears it (lib/simple.logic.ts's LayoutMode). */
+export type Layout = "simple" | "advanced";
+
+/** What Simple says when it won't install a skill from an unverified maker (the gateway's SIMPLE_UNVERIFIED). */
+export const SIMPLE_UNVERIFIED =
+  "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (gear, Appearance) if you want to decide for yourself.";
+
+/**
+ * The gate as the owner's layout sees it. The gateway already answers the
+ * review for the layout the page named; this keeps the page right even with
+ * an older gateway or a saved review: in Simple an unverified maker is
+ * blocked (no button, no tick), Advanced keeps "Be careful" and the extra tick.
+ */
+export function gateFor(review: Review, layout: Layout): Gate {
+  if (layout !== "simple" || review.official) return review.gate;
+  if (review.gate.level === "blocked" && review.gate.reasons.includes(SIMPLE_UNVERIFIED)) return review.gate;
+  const reasons = [SIMPLE_UNVERIFIED, ...(review.gate.level === "blocked" ? review.gate.reasons : [])];
+  return { level: "blocked", reasons, needs_extra_ok: false };
+}
+
 /** 175194 -> "175k", 1200 -> "1.2k", 950 -> "950". */
 export function count(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "0";
@@ -189,17 +209,18 @@ export interface Consent {
 }
 
 /** Whether the install button may be pressed, and if not, why. The gateway checks the same again. */
-export function installGate(review: Review | null, consent: Consent): { ok: boolean; why: string } {
+export function installGate(review: Review | null, consent: Consent, layout: Layout = "simple"): { ok: boolean; why: string } {
   if (!review) return { ok: false, why: "Open a skill's review first." };
-  if (review.gate.level === "blocked") return { ok: false, why: review.gate.reasons.join(" ") || "Caelza won't install this one." };
+  const gate = gateFor(review, layout);
+  if (gate.level === "blocked") return { ok: false, why: gate.reasons.join(" ") || "Caelza won't install this one." };
   if (review.offline) return { ok: false, why: "You're offline. This is a saved copy; you can read it but not install it." };
   if (!consent.understood) return { ok: false, why: "Tick that you understand what it can do." };
-  if (review.gate.needs_extra_ok && !consent.acceptRisk) return { ok: false, why: "Tick that you read the warnings." };
+  if (gate.needs_extra_ok && !consent.acceptRisk) return { ok: false, why: "Tick that you read the warnings." };
   return { ok: true, why: "" };
 }
 
-/** The install request; `confirm` is only true from the review's button. */
-export function installBody(review: Review, agent: string, consent: Consent) {
+/** The install request; `confirm` is only true from the review's button. The gateway checks `layout` again. */
+export function installBody(review: Review, agent: string, consent: Consent, layout: Layout = "simple") {
   return {
     owner: review.owner,
     slug: review.slug,
@@ -207,6 +228,7 @@ export function installBody(review: Review, agent: string, consent: Consent) {
     token: review.token,
     confirm: consent.understood,
     accept_risk: review.gate.needs_extra_ok ? consent.acceptRisk : false,
+    layout,
   };
 }
 
@@ -257,7 +279,8 @@ export const CAEL_SKILLS_TALK: { title: string; lines: string[] }[] = [
   {
     title: "What you check",
     lines: [
-      "Look for \"Verified maker\". Unverified makers can still be fine, but ask yourself if you trust them.",
+      "Look for \"Verified maker\". In Simple, Caelza only installs skills from verified makers.",
+      "In Advanced you can add others after reading their warnings. Ask yourself if you trust the maker first.",
       "Read what it can do: keys it wants, programs it runs, websites it talks to. If a weather skill wants your email password, say no.",
       "Nothing installs until you say yes, and you can remove any skill here later.",
     ],

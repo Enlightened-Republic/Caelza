@@ -4,12 +4,16 @@
 // check, the gate's verdict), the owner's "I understand, install", and the
 // skills installed from here with a Remove button. Cael gives his safety talk
 // the first time the owner opens Skills, and again from "What should I know?".
+// In Simple only verified makers are listed and a skill from anyone else is
+// blocked with the reason (the gateway refuses it too); Advanced keeps the
+// "Verified makers only" switch and "Be careful" with the extra tick.
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Search, ShieldAlert, ShieldCheck, ShieldX, Store, Trash2, X } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui';
 import { AgentLook } from '@/looks/Look';
 import { askConfirm } from '@/lib/ask';
+import { useLayoutMode } from '@/lib/simple';
 import {
   browseClawHub,
   installClawHubSkill,
@@ -22,6 +26,7 @@ import {
   ago,
   caelTalkDue,
   count,
+  gateFor,
   installGate,
   levelWords,
   markCaelTalkSeen,
@@ -33,6 +38,7 @@ import {
   type Catalog,
   type CatalogItem,
   type Installed,
+  type Layout,
   type Review,
   type Tone,
 } from '@/lib/clawhub.logic';
@@ -67,7 +73,11 @@ const toneColor: Record<Tone, string> = {
 export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () => void }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [officialOnly, setOfficialOnly] = useState(true);
+  const layout: Layout = useLayoutMode();
+  const simple = layout === 'simple';
+  const [officialChoice, setOfficialOnly] = useState(true);
+  // Simple: verified makers only, no switch.
+  const officialOnly = simple || officialChoice;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +100,7 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
     let cancelled = false;
     setLoading(true);
     setError(null);
-    browseClawHub(query, officialOnly)
+    browseClawHub(query, officialOnly, layout)
       .then((c) => {
         if (!cancelled) setCatalog(c);
       })
@@ -103,7 +113,7 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
     return () => {
       cancelled = true;
     };
-  }, [query, officialOnly]);
+  }, [query, officialOnly, layout]);
 
   const loadInstalled = useCallback(() => {
     if (!agent) return;
@@ -171,11 +181,19 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
             />
           </div>
           <Button type="submit" size="sm">Search</Button>
-          <label className="flex items-center gap-2 text-xs text-pc-text-muted">
-            <input type="checkbox" checked={officialOnly} onChange={(e) => setOfficialOnly(e.target.checked)} />
-            Verified makers only
-          </label>
+          {!simple && (
+            <label className="flex items-center gap-2 text-xs text-pc-text-muted">
+              <input type="checkbox" checked={officialOnly} onChange={(e) => setOfficialOnly(e.target.checked)} />
+              Verified makers only
+            </label>
+          )}
         </form>
+        {simple && (
+          <p className="text-xs text-pc-text-muted" data-skills-simple-verified>
+            In Simple, only skills from makers ClawHub has verified can be installed. Switch to Advanced (gear,
+            Appearance) to see everyone.
+          </p>
+        )}
         {catalog?.offline && (
           <p className="text-xs" style={{ color: toneColor.warn }}>
             {catalog.note ?? "You're offline; this is the saved list."} Saved {ago(catalog.fetched_at, now)}.
@@ -209,7 +227,12 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
         <p className="text-sm text-pc-text-muted">Looking on ClawHub...</p>
       ) : items.length === 0 && catalog ? (
         <p className="text-sm text-pc-text-muted">
-          Nothing found{officialOnly ? ' from verified makers. Untick "Verified makers only" to see more.' : '.'}
+          Nothing found
+          {!officialOnly
+            ? '.'
+            : simple
+              ? ' from verified makers.'
+              : ' from verified makers. Untick "Verified makers only" to see more.'}
         </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -247,6 +270,7 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
             <ReviewPanel
               item={open}
               agent={agent}
+              layout={layout}
               onClose={() => setOpen(null)}
               onInstalled={(name) => {
                 setOpen(null);
@@ -263,7 +287,19 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
   );
 }
 
-function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem; agent: string; onClose: () => void; onInstalled: (name: string) => void }) {
+function ReviewPanel({
+  item,
+  agent,
+  layout,
+  onClose,
+  onInstalled,
+}: {
+  item: CatalogItem;
+  agent: string;
+  layout: Layout;
+  onClose: () => void;
+  onInstalled: (name: string) => void;
+}) {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [understood, setUnderstood] = useState(false);
@@ -272,7 +308,7 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
 
   useEffect(() => {
     let cancelled = false;
-    reviewClawHubSkill(item.owner, item.slug)
+    reviewClawHubSkill(item.owner, item.slug, layout)
       .then((r) => {
         if (!cancelled) setReview(r);
       })
@@ -282,7 +318,7 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
     return () => {
       cancelled = true;
     };
-  }, [item.owner, item.slug]);
+  }, [item.owner, item.slug, layout]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -293,17 +329,19 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
   }, [onClose]);
 
   const consent = { understood, acceptRisk };
-  const gate = installGate(review, consent);
-  const level = review ? levelWords(review.gate.level) : null;
+  const gate = installGate(review, consent, layout);
+  // The verdict for this layout: in Simple an unverified maker is blocked, with the reason.
+  const verdict = review ? gateFor(review, layout) : null;
+  const level = verdict ? levelWords(verdict.level) : null;
   const scan = review ? scanWords(review.scan) : null;
-  const LevelIcon = review?.gate.level === 'ok' ? ShieldCheck : review?.gate.level === 'blocked' ? ShieldX : ShieldAlert;
+  const LevelIcon = verdict?.level === 'ok' ? ShieldCheck : verdict?.level === 'blocked' ? ShieldX : ShieldAlert;
 
   const install = async () => {
     if (!review || !gate.ok || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await installClawHubSkill(review, agent, consent);
+      await installClawHubSkill(review, agent, consent, layout);
       onInstalled(review.name);
     } catch (e) {
       setError(errorText(e));
@@ -328,13 +366,13 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
         {!review && !error && <p className="cz-note">Checking it on ClawHub...</p>}
         {error && <p className="cz-guide-err">{error}</p>}
 
-        {review && level && scan && (
+        {review && verdict && level && scan && (
           <div className="space-y-3 text-sm" style={{ overflowY: 'auto' }}>
             <div className="flex items-start gap-2" style={{ color: toneColor[level.tone] }}>
               <LevelIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
               <div>
                 <div className="font-semibold">{level.title}</div>
-                {review.gate.reasons.map((r) => (
+                {verdict.reasons.map((r) => (
                   <div key={r}>{r}</div>
                 ))}
               </div>
@@ -375,13 +413,13 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
               </a>
             </div>
 
-            {review.gate.level !== 'blocked' && !review.offline && (
+            {verdict.level !== 'blocked' && !review.offline && (
               <div className="space-y-2">
                 <label className="flex items-start gap-2">
                   <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} data-skills-understood />
                   <span>I understand what this skill can do, and I want my agent ({agent}) to have it.</span>
                 </label>
-                {review.gate.needs_extra_ok && (
+                {verdict.needs_extra_ok && (
                   <label className="flex items-start gap-2" style={{ color: toneColor[level.tone] }}>
                     <input type="checkbox" checked={acceptRisk} onChange={(e) => setAcceptRisk(e.target.checked)} data-skills-accept-risk />
                     <span>I read the warnings above and still want it.</span>
@@ -390,16 +428,16 @@ function ReviewPanel({ item, agent, onClose, onInstalled }: { item: CatalogItem;
               </div>
             )}
 
-            {!gate.ok && review.gate.level !== 'blocked' && <p className="cz-note">{gate.why}</p>}
+            {!gate.ok && verdict.level !== 'blocked' && <p className="cz-note">{gate.why}</p>}
 
             <div className="flex flex-wrap gap-2">
-              {review.gate.level !== 'blocked' && (
-                <Button onClick={() => void install()} disabled={!gate.ok || busy} variant={review.gate.level === 'ok' ? 'primary' : 'danger'} data-skills-install>
+              {verdict.level !== 'blocked' && (
+                <Button onClick={() => void install()} disabled={!gate.ok || busy} variant={verdict.level === 'ok' ? 'primary' : 'danger'} data-skills-install>
                   {busy ? 'Installing...' : 'I understand, install'}
                 </Button>
               )}
               <Button variant="ghost" onClick={onClose}>
-                {review.gate.level === 'blocked' ? 'Close' : 'Not now'}
+                {verdict.level === 'blocked' ? 'Close' : 'Not now'}
               </Button>
             </div>
           </div>

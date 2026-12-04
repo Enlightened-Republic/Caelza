@@ -9,13 +9,19 @@
 //! review of exactly that version and the owner's explicit yes.
 //!
 //! Routes (behind the dashboard's pairing auth):
-//! - `GET    /api/clawhub/browse?q=&official=`  the catalog (search, or what is
+//! Every route but the installed list takes the page's `layout` (`simple` |
+//! `advanced`; missing means Simple). In Simple a skill from a maker ClawHub
+//! hasn't verified is blocked (the review says why, the install is refused)
+//! and the catalog is verified makers only; Advanced keeps "Be careful" with
+//! the extra tick.
+//!
+//! - `GET    /api/clawhub/browse?q=&official=&layout=`  the catalog (search, or what is
 //!   popular this week when `q` is empty), cached on disk; offline answers the
 //!   last copy with `offline: true`
-//! - `GET    /api/clawhub/review?owner=&slug=`   what one skill can do, who made
+//! - `GET    /api/clawhub/review?owner=&slug=&layout=`   what one skill can do, who made
 //!   it, its scan, the gate's verdict and the `token` naming what was reviewed
 //! - `POST   /api/clawhub/install`               `{owner, slug, agent, token,
-//!   confirm, accept_risk}`: fetched again, checked again, every file's
+//!   confirm, accept_risk, layout}`: fetched again, checked again, every file's
 //!   sha256 checked against ClawHub's listing, Caelza's own skill audit run,
 //!   then moved into `<agent workspace>/skills/<slug>/`
 //! - `GET    /api/clawhub/installed?agent=`      the skills this page installed
@@ -601,6 +607,32 @@ pub fn gate(scan: &Scan, moderation: &Moderation, official: bool, files: &[FileE
     Gate { level, reasons, needs_extra_ok }
 }
 
+/// The dashboard's layout, as the page sends it (`layout=simple|advanced`).
+/// Anything but an explicit "advanced" is Simple, the same rule as the page's
+/// own `parseLayout`: an old page or a request that names no layout gets the
+/// stricter gate.
+pub fn is_simple(layout: Option<&str>) -> bool {
+    !layout.map(str::trim).is_some_and(|l| l.eq_ignore_ascii_case("advanced"))
+}
+
+/// What Simple says when it won't install a skill from an unverified maker.
+pub const SIMPLE_UNVERIFIED: &str =
+    "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (gear, Appearance) if you want to decide for yourself.";
+
+/// The gate as the owner's layout sees it: in Simple an unverified maker is
+/// blocked outright (no button, no tick); Advanced keeps "Be careful" and the
+/// extra tick.
+pub fn gate_for_layout(gate: Gate, official: bool, simple: bool) -> Gate {
+    if !simple || official {
+        return gate;
+    }
+    let mut reasons = vec![SIMPLE_UNVERIFIED.to_string()];
+    if gate.level == Level::Blocked {
+        reasons.extend(gate.reasons);
+    }
+    Gate { level: Level::Blocked, reasons, needs_extra_ok: false }
+}
+
 /// What was reviewed, in one hash: the skill, its version and every file's
 /// hash. The install must name the same token, so a version published after
 /// the review can never slip in under the owner's yes.
@@ -625,14 +657,19 @@ pub struct InstallRequest {
     pub confirm: bool,
     #[serde(default)]
     pub accept_risk: bool,
+    /// The page's layout (`simple` | `advanced`); missing means Simple.
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
-/// The gate applied to the owner's request. `Err` is the status and the
-/// sentence the page shows; nothing is fetched or written before `Ok`.
-pub fn check_install(req: &InstallRequest, current_token: &str, gate: &Gate) -> Result<(), (StatusCode, String)> {
+/// The gate applied to the owner's request, for the layout the request came
+/// from. `Err` is the status and the sentence the page shows; nothing is
+/// fetched or written before `Ok`.
+pub fn check_install(req: &InstallRequest, current_token: &str, gate: &Gate, official: bool) -> Result<(), (StatusCode, String)> {
     if !req.confirm {
         return Err((StatusCode::BAD_REQUEST, "Nothing was installed: the install needs your OK on the review first.".into()));
     }
+    let gate = &gate_for_layout(gate.clone(), official, is_simple(req.layout.as_deref()));
     if gate.level == Level::Blocked {
         return Err((StatusCode::FORBIDDEN, format!("Caelza won't install this skill. {}", gate.reasons.join(" "))));
     }
@@ -795,9 +832,11 @@ fn cache_write(path: &Path, data: &Value) {
 pub struct BrowseQuery {
     #[serde(default)]
     pub q: String,
-    /// `1`/`true` (the default): official makers only.
+    /// `1`/`true` (the default): official makers only. Always on in Simple.
     #[serde(default)]
     pub official: Option<String>,
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
 /// `GET /api/clawhub/browse`
@@ -806,7 +845,7 @@ pub async fn handle_browse(State(state): State<AppState>, headers: HeaderMap, Qu
         return e.into_response();
     }
     let query: String = q.q.trim().chars().take(100).collect();
-    let official_only = !matches!(q.official.as_deref(), Some("0") | Some("false"));
+    let official_only = is_simple(q.layout.as_deref()) || !matches!(q.official.as_deref(), Some("0") | Some("false"));
     let url = if query.is_empty() {
         format!("{CLAWHUB}/api/v1/trending?kind=skills&limit=100")
     } else {
@@ -853,6 +892,8 @@ pub async fn handle_browse(State(state): State<AppState>, headers: HeaderMap, Qu
 pub struct SkillQuery {
     pub owner: String,
     pub slug: String,
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
 /// Whether ClawHub calls this publisher official: the search row carries it,
@@ -896,14 +937,18 @@ pub async fn handle_review(State(state): State<AppState>, headers: HeaderMap, Qu
     }
     let allow_scripts = state.config.read().skills.allow_scripts;
     let path = cache_path(&clawhub_dir(&state), &format!("review:{}/{}", q.owner, q.slug));
+    // The cache keeps the layout-free review; the owner's layout is applied on the way out.
+    let simple = is_simple(q.layout.as_deref());
     match live_review(&q.owner, &q.slug, allow_scripts).await {
-        Ok((review, _)) => {
+        Ok((mut review, _)) => {
             cache_write(&path, &serde_json::to_value(&review).unwrap_or(Value::Null));
+            review.gate = gate_for_layout(review.gate, review.official, simple);
             Json(review).into_response()
         }
         Err(e) => match cache_read(&path).and_then(|(_, v)| serde_json::from_value::<Review>(v).ok()) {
             Some(mut saved) => {
                 saved.offline = true;
+                saved.gate = gate_for_layout(saved.gate, saved.official, simple);
                 Json(saved).into_response()
             }
             None => error_response(StatusCode::SERVICE_UNAVAILABLE, format!("Can't look this skill up right now. ({e})")),
@@ -948,7 +993,7 @@ pub async fn handle_install(State(state): State<AppState>, headers: HeaderMap, J
         Ok(r) => r,
         Err(e) => return error_response(StatusCode::SERVICE_UNAVAILABLE, format!("Nothing was installed: can't reach ClawHub to check it again. ({e})")),
     };
-    if let Err((status, msg)) = check_install(&req, &review.token, &review.gate) {
+    if let Err((status, msg)) = check_install(&req, &review.token, &review.gate, review.official) {
         return error_response(status, msg);
     }
     let target = skills_dir.join(&req.slug);
@@ -1259,32 +1304,89 @@ mod tests {
         assert_eq!(gate(&clean(), &Moderation::default(), true, &big, false).level, Level::Blocked);
     }
 
+    /// A request from the Advanced layout (Simple has its own tests below).
     fn req(confirm: bool, accept_risk: bool, token: &str) -> InstallRequest {
-        InstallRequest { owner: "o".into(), slug: "s".into(), agent: "main".into(), token: token.into(), confirm, accept_risk }
+        req_from(confirm, accept_risk, token, Some("advanced"))
+    }
+
+    fn req_from(confirm: bool, accept_risk: bool, token: &str, layout: Option<&str>) -> InstallRequest {
+        InstallRequest {
+            owner: "o".into(),
+            slug: "s".into(),
+            agent: "main".into(),
+            token: token.into(),
+            confirm,
+            accept_risk,
+            layout: layout.map(str::to_string),
+        }
     }
 
     #[test]
     fn no_install_without_the_owners_yes() {
         let ok = gate(&clean(), &Moderation::default(), true, &files(&["SKILL.md"]), false);
-        let e = check_install(&req(false, true, "t"), "t", &ok).unwrap_err();
+        let e = check_install(&req(false, true, "t"), "t", &ok, true).unwrap_err();
         assert_eq!(e.0, StatusCode::BAD_REQUEST);
-        assert!(check_install(&req(true, false, "t"), "t", &ok).is_ok());
+        assert!(check_install(&req(true, false, "t"), "t", &ok, true).is_ok());
     }
 
     #[test]
     fn warned_skills_need_the_tick_and_blocked_ones_never_install() {
         let caution = gate(&clean(), &Moderation::default(), false, &files(&["SKILL.md"]), false);
-        assert!(check_install(&req(true, false, "t"), "t", &caution).is_err());
-        assert!(check_install(&req(true, true, "t"), "t", &caution).is_ok());
+        assert!(check_install(&req(true, false, "t"), "t", &caution, false).is_err());
+        assert!(check_install(&req(true, true, "t"), "t", &caution, false).is_ok());
         let blocked = gate(&Scan { status: "malicious".into(), ..Scan::default() }, &Moderation::default(), true, &files(&["SKILL.md"]), false);
-        let e = check_install(&req(true, true, "t"), "t", &blocked).unwrap_err();
+        let e = check_install(&req(true, true, "t"), "t", &blocked, true).unwrap_err();
         assert_eq!(e.0, StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn only_an_explicit_advanced_is_advanced() {
+        assert!(is_simple(None));
+        assert!(is_simple(Some("simple")));
+        assert!(is_simple(Some("")));
+        assert!(is_simple(Some("anything")));
+        assert!(!is_simple(Some("advanced")));
+        assert!(!is_simple(Some(" Advanced ")));
+    }
+
+    #[test]
+    fn simple_blocks_unverified_makers_and_advanced_keeps_the_tick() {
+        let caution = gate(&clean(), &Moderation::default(), false, &files(&["SKILL.md"]), false);
+        // Simple (or a request naming no layout): refused even with both ticks.
+        for layout in [Some("simple"), None] {
+            let e = check_install(&req_from(true, true, "t", layout), "t", &caution, false).unwrap_err();
+            assert_eq!(e.0, StatusCode::FORBIDDEN, "{layout:?}");
+            assert!(e.1.contains("only installs skills from makers ClawHub has verified"), "{}", e.1);
+        }
+        // Advanced: "Be careful" with the extra tick, as before.
+        assert!(check_install(&req_from(true, false, "t", Some("advanced")), "t", &caution, false).is_err());
+        assert!(check_install(&req_from(true, true, "t", Some("advanced")), "t", &caution, false).is_ok());
+        // A verified maker installs in Simple the same as before.
+        let ok = gate(&clean(), &Moderation::default(), true, &files(&["SKILL.md"]), false);
+        assert!(check_install(&req_from(true, false, "t", Some("simple")), "t", &ok, true).is_ok());
+        let warned = gate(&Scan { has_warnings: true, ..clean() }, &Moderation::default(), true, &files(&["SKILL.md"]), false);
+        assert!(check_install(&req_from(true, true, "t", Some("simple")), "t", &warned, true).is_ok());
+    }
+
+    #[test]
+    fn the_review_shows_simple_its_block_with_no_button() {
+        let caution = gate(&clean(), &Moderation::default(), false, &files(&["SKILL.md"]), false);
+        let g = gate_for_layout(caution.clone(), false, true);
+        assert_eq!(g.level, Level::Blocked);
+        assert!(!g.needs_extra_ok);
+        assert_eq!(g.reasons[0], SIMPLE_UNVERIFIED);
+        assert_eq!(gate_for_layout(caution.clone(), false, false), caution, "Advanced is unchanged");
+        let ok = gate(&clean(), &Moderation::default(), true, &files(&["SKILL.md"]), false);
+        assert_eq!(gate_for_layout(ok.clone(), true, true), ok, "verified makers are unchanged");
+        // Already blocked for another reason: both reasons are said.
+        let bad = gate(&Scan { status: "malicious".into(), ..Scan::default() }, &Moderation::default(), false, &files(&["SKILL.md"]), false);
+        assert_eq!(gate_for_layout(bad, false, true).reasons.len(), 2);
     }
 
     #[test]
     fn a_skill_that_changed_since_the_review_is_refused() {
         let ok = gate(&clean(), &Moderation::default(), true, &files(&["SKILL.md"]), false);
-        assert_eq!(check_install(&req(true, true, "old"), "new", &ok).unwrap_err().0, StatusCode::CONFLICT);
+        assert_eq!(check_install(&req(true, true, "old"), "new", &ok, true).unwrap_err().0, StatusCode::CONFLICT);
         let a = review_token("o", "s", "1.0.0", &files(&["SKILL.md"]));
         let b = review_token("o", "s", "1.0.1", &files(&["SKILL.md"]));
         assert_ne!(a, b);

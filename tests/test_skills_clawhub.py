@@ -55,7 +55,7 @@ def test_the_install_is_refused_without_the_owners_yes_before_anything_is_fetche
     body = GATEWAY.split("pub async fn handle_install(", 1)[1].split("\npub ", 1)[0]
     refuse = body.index("if !req.confirm {")
     assert refuse < body.index("live_review("), "the yes is checked before ClawHub is asked"
-    assert body.index("check_install(&req, &review.token, &review.gate)") < body.index("std::fs::write(&dest")
+    assert body.index("check_install(&req, &review.token, &review.gate, review.official)") < body.index("std::fs::write(&dest")
     # What was reviewed is what installs: fetched again, the token compared, every file's hash checked.
     assert "if sha256_hex(&bytes) != f.sha256" in body
     assert "audit_skill_directory_with_options(&staging, opts)" in body
@@ -73,6 +73,33 @@ def test_flagged_skills_are_blocked_and_unverified_ones_need_the_extra_tick():
     check = GATEWAY.split("pub fn check_install(", 1)[1].split("\n}\n", 1)[0]
     assert "if gate.needs_extra_ok && !req.accept_risk" in check
     assert "StatusCode::FORBIDDEN" in check and "StatusCode::CONFLICT" in check
+
+
+def test_simple_blocks_unverified_makers_on_the_gateway_and_the_page():
+    # The gateway decides from the layout the request names; anything but "advanced" is Simple.
+    assert '!layout.map(str::trim).is_some_and(|l| l.eq_ignore_ascii_case("advanced"))' in GATEWAY
+    check = GATEWAY.split("pub fn check_install(", 1)[1].split("\n}\n", 1)[0]
+    assert "gate_for_layout(gate.clone(), official, is_simple(req.layout.as_deref()))" in check
+    assert check.index("gate_for_layout(") < check.index("if gate.level == Level::Blocked")
+    assert "pub layout: Option<String>," in GATEWAY.split("pub struct InstallRequest", 1)[1].split("}", 1)[0]
+    # The review shows Simple its block (fresh and saved copies), and Simple's catalog is verified only.
+    review = GATEWAY.split("pub async fn handle_review(", 1)[1].split("\npub ", 1)[0]
+    assert review.count("gate_for_layout(") == 2
+    assert "let official_only = is_simple(q.layout.as_deref()) ||" in GATEWAY
+    # The page names its layout on every call and hides the switch in Simple.
+    for call in ("browseClawHub(query, officialOnly, layout)", "reviewClawHubSkill(item.owner, item.slug, layout)",
+                 "installClawHubSkill(review, agent, consent, layout)", "installGate(review, consent, layout)",
+                 "gateFor(review, layout)"):
+        assert call in HUB, call
+    assert "const officialOnly = simple || officialChoice;" in HUB
+    switch = HUB.index("Verified makers only\n")
+    assert HUB.rfind("{!simple && (", 0, switch) > HUB.rfind("</Button>", 0, switch)
+    assert "layout," in LOGIC.split("export function installBody(", 1)[1].split("\n}\n", 1)[0]
+    # Cael and the FAQ say the same.
+    assert "In Simple, Caelza only installs skills from verified makers." in LOGIC
+    assert "In Simple, only skills from verified makers can be\ninstalled" in FAQ
+    # Listings that live on another site stay listed (a link, not installable).
+    assert "Lives on another site" in LOGIC and "it.installable ?" in HUB
 
 
 def test_the_catalog_is_cached_respects_clawhub_and_links_back():

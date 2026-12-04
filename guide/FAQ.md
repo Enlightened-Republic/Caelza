@@ -134,11 +134,14 @@ your email password), say no.
 ## What do the warnings on a skill mean?
 
 "Looks fine" means the safety check passed and the maker is verified; you
-tick one box to install. "Be careful" means the maker isn't verified or the
-check raised notes; you also tick that you read the warnings. "Risky"
-means nobody could check it for you. "Caelza won't install this one" means
-it was flagged, taken down, not checked yet, or brings programs. "Verified
-makers only" is on by default; untick it to see everyone.
+tick one box to install. "Be careful" means the check raised notes, or (in
+Advanced) the maker isn't verified; you also tick that you read the
+warnings. "Risky" means nobody could check it for you. "Caelza won't
+install this one" means it was flagged, taken down, not checked yet, or
+brings programs. In Simple, only skills from verified makers can be
+installed, and only they are listed. In Advanced, "Verified makers only"
+is on by default; untick it to see everyone. Skills that live on another
+site are listed with a link but can't be installed here.
 
 ## How do I remove a skill I installed?
 
