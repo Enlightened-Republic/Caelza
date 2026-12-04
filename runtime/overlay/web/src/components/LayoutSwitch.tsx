@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import { setLayoutMode, useLayoutMode, type LayoutMode } from "@/lib/simple";
 
 const CHOICES: ReadonlyArray<{ mode: LayoutMode; label: string; line: string }> = [
-  { mode: "simple", label: "Simple", line: "Seven places in plain words. Start here." },
+  { mode: "simple", label: "Simple", line: "Nine places in plain words. Start here." },
   { mode: "advanced", label: "Advanced", line: "Every page and setting, for people who like the details." },
 ];
 
@@ -16,7 +16,7 @@ export function LayoutSwitch({ compact = false }: { compact?: boolean }) {
       <p className={compact ? "text-xs text-pc-text-secondary" : "cz-bubble-text"}>
         {mode === "simple"
           ? "You're on the Simple layout: just the places you need. Like the details? Switch to Advanced any time, and back."
-          : "You're on the Advanced layout: every page there is. Simple shows just seven places, in plain words."}
+          : "You're on the Advanced layout: every page there is. Simple shows just nine places, in plain words."}
       </p>
       <div role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-2">
         {CHOICES.map((c) => {

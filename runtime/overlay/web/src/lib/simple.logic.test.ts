@@ -29,14 +29,14 @@ test("Simple is the default; only an explicit advanced is Advanced", () => {
   assert.equal(parseLayout("simple"), "simple");
 });
 
-test("the Simple menu is seven places in plain words", () => {
+test("the Simple menu is nine places in plain words, Ether Hollow and Connections among them", () => {
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.label),
-    ["Home", "Chat", "Diary", "Skills", "Where I live", "Style", "Connections", "Dashboard"],
+    ["Home", "Chat", "Ether Hollow", "Diary", "Skills", "Where I live", "Style", "Connections", "Dashboard"],
   );
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.to),
-    ["/", "/agents", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
+    ["/", "/agents", "/town", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
   );
   for (const p of SIMPLE_PLACES) {
     assert.doesNotMatch(p.label + " " + p.hint, /\b(SOP|runtime|config|gateway|backend|model|provider|MCP)\b/i, p.label);
@@ -45,7 +45,8 @@ test("the Simple menu is seven places in plain words", () => {
 
 test("a page lights up the place it lives in", () => {
   assert.equal(simplePlaceFor("/")?.label, "Home");
-  assert.equal(simplePlaceFor("/town")?.label, "Home");
+  assert.equal(simplePlaceFor("/town")?.label, "Ether Hollow");
+  assert.equal(simplePlaceFor("/townx"), null);
   assert.equal(simplePlaceFor("/agent/main")?.label, "Chat");
   assert.equal(simplePlaceFor("/agents")?.label, "Chat");
   assert.equal(simplePlaceFor("/bodies")?.label, "Where I live");
