@@ -52,9 +52,12 @@ test("relay addresses: https only (http only on this machine), no credentials, n
   assert.equal(activeRelay("https://try.example/v1"), "https://try.example/v1");
 });
 
-test("the local model stays the default: nothing is built in until the relay is switched on", () => {
-  assert.equal(FREE_RELAY_DEFAULT, "");
-  assert.equal(activeRelay(null), null);
+test("the built-in relay is ER's, but the local model stays the default until the owner turns Caelza Free on", () => {
+  assert.equal(FREE_RELAY_DEFAULT, "https://caelza-free-relay.vercel.app/v1");
+  assert.equal(activeRelay(null), "https://caelza-free-relay.vercel.app/v1");
+  assert.equal(activeRelay(null, ""), null);
+  assert.equal(freeBlock({ relay: activeRelay(null), errorReports: false, accepted: false }), "needs_reports");
+  assert.equal(freeBlock({ relay: activeRelay(null), errorReports: true, accepted: false }), "needs_accept");
 });
 
 test("turning it off goes back to the brain it had", () => {

@@ -100,7 +100,7 @@ def test_a_model_change_goes_to_the_agent_that_is_there():
 
 
 def test_caelza_free_is_gated_on_error_reports_and_off_by_default():
-    assert 'export const FREE_RELAY_DEFAULT = "";' in FREE_LOGIC
+    assert 'export const FREE_RELAY_DEFAULT = "https://caelza-free-relay.vercel.app/v1";' in FREE_LOGIC
     assert "freeBlock({ relay, errorReports: reports, accepted })" in PAGE
     assert "disabled={busy || block !== null || !st}" in PAGE
     assert "{FREE_DISCLAIMER}" in PAGE

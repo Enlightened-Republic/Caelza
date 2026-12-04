@@ -19,8 +19,8 @@
 /** The exact words shown before turning it on (Hailey, 2026-12-03). */
 export const FREE_DISCLAIMER = "While we're testing, free credits are a shared, limited pool, first come first served.";
 
-/** Where the relay lives once it is switched on. Empty: not deployed yet, so the card says "almost here". */
-export const FREE_RELAY_DEFAULT = "";
+/** Where ER's relay lives (relay/ in this repo, on Vercel). Having it doesn't turn Caelza Free on: the owner still says yes to error reports and the shared-pool line first. */
+export const FREE_RELAY_DEFAULT = "https://caelza-free-relay.vercel.app/v1";
 
 /** A test relay's address, kept on this device (the card's "Relay address" box, for trying a deployment). */
 export const FREE_RELAY_KEY = "caelza.free.relay";
