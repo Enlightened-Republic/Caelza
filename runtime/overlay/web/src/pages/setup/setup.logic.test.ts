@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 // The key box's echo and label, and the keyboard helper (lib/keyboard.logic.ts), run with this suite.
 import "../../lib/keyboard.logic.test.ts";
+// Changing the brain of the agent that is there (lib/brain.logic.ts), and the Simple Dashboard's cards, run with this suite.
+import "../../lib/brain.logic.test.ts";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 

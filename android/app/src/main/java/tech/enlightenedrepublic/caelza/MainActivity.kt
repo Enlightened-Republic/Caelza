@@ -85,7 +85,8 @@ class MainActivity : AppCompatActivity() {
             WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             // The WebView has no speechSynthesis; the dashboard speaks through the phone's engine instead.
             voiceBridge = VoiceBridge(this@MainActivity, this).also { addJavascriptInterface(it, VoiceBridge.JS_NAME) }
-            shell = ShellBridge(this@MainActivity) { renderStrip() }.also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
+            shell = ShellBridge(this@MainActivity, onOpenSetup = { door -> openSetup(door) }) { renderStrip() }
+                .also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
         }
         onBackPressedDispatcher.addCallback(this) {
             if (binding.dashboard.visibility == View.VISIBLE && binding.dashboard.canGoBack()) binding.dashboard.goBack() else finish()
@@ -239,6 +240,11 @@ class MainActivity : AppCompatActivity() {
         binding.logsAction.visibility = if (state.phase == RuntimeService.Phase.HALTED) View.VISIBLE else View.GONE
         if (!running && dashboardShown) showDashboard(false)
         renderSimple()
+    }
+
+    /** Set up with Cael at one door (the dashboard's brain cards): change the brain of the agent that is there. */
+    private fun openSetup(door: String) {
+        startActivity(Intent(this, FirstRunActivity::class.java).putExtra(FirstRun.EXTRA_DOOR, door))
     }
 
     /** Everything in the strip again: the layout or the agent's name changed. */
