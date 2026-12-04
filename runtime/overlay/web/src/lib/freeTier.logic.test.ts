@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  FREE_ALIAS,
+  FREE_DISCLAIMER,
+  FREE_PROVIDER_TYPE,
+  FREE_REF,
+  FREE_RELAY_DEFAULT,
+  activeRelay,
+  caelMayUseFree,
+  canTurnOnFree,
+  freeBlock,
+  freeStaged,
+  isFree,
+  relayUrl,
+  restoreOps,
+} from "./freeTier.logic.ts";
+import { brainOps } from "./brain.logic.ts";
+
+test("the disclaimer is Hailey's words, exactly", () => {
+  assert.equal(FREE_DISCLAIMER, "While we're testing, free credits are a shared, limited pool, first come first served.");
+});
+
+test("turning it on is gated on crash and error reports, then the disclaimer", () => {
+  const relay = "https://relay.example/v1";
+  assert.equal(freeBlock({ relay: null, errorReports: true, accepted: true }), "no_relay");
+  assert.equal(freeBlock({ relay, errorReports: false, accepted: true }), "needs_reports");
+  assert.equal(freeBlock({ relay, errorReports: true, accepted: false }), "needs_accept");
+  assert.equal(canTurnOnFree({ relay, errorReports: false, accepted: true }), false);
+  assert.equal(canTurnOnFree({ relay, errorReports: true, accepted: true }), true);
+});
+
+test("the app never needs a key for the relay: the provider is an address and nothing else", () => {
+  const s = freeStaged("https://relay.example/v1/");
+  assert.equal(s.provider_type, FREE_PROVIDER_TYPE);
+  assert.equal(s.alias, FREE_ALIAS);
+  assert.deepEqual(s.fields, { uri: "https://relay.example/v1" });
+  assert.ok(!brainOps("main", s).some((o) => /api_key|token|secret/i.test(o.path)));
+  assert.equal(s.model, "auto");
+  assert.equal(FREE_REF, `${FREE_PROVIDER_TYPE}.${FREE_ALIAS}`);
+});
+
+test("relay addresses: https only (http only on this machine), no credentials, no query", () => {
+  assert.equal(relayUrl("https://relay.example/v1/"), "https://relay.example/v1");
+  assert.equal(relayUrl("http://relay.example/v1"), null);
+  assert.equal(relayUrl("http://127.0.0.1:8787/v1"), "http://127.0.0.1:8787/v1");
+  assert.equal(relayUrl("https://user:pw@relay.example/v1"), null);
+  assert.equal(relayUrl("https://relay.example/v1?key=x"), null);
+  assert.equal(relayUrl("not a url"), null);
+  assert.equal(activeRelay(null), relayUrl(FREE_RELAY_DEFAULT));
+  assert.equal(activeRelay("https://try.example/v1"), "https://try.example/v1");
+});
+
+test("the built-in relay is ER's, but the local model stays the default until the owner turns Caelza Free on", () => {
+  assert.equal(FREE_RELAY_DEFAULT, "https://caelza-free-relay.vercel.app/v1");
+  assert.equal(activeRelay(null), "https://caelza-free-relay.vercel.app/v1");
+  assert.equal(activeRelay(null, ""), null);
+  assert.equal(freeBlock({ relay: activeRelay(null), errorReports: false, accepted: false }), "needs_reports");
+  assert.equal(freeBlock({ relay: activeRelay(null), errorReports: true, accepted: false }), "needs_accept");
+});
+
+test("turning it off goes back to the brain it had", () => {
+  assert.deepEqual(restoreOps("main", "llamacpp.local"), [{ op: "replace", path: "agents.main.model_provider", value: "llamacpp.local" }]);
+  assert.deepEqual(restoreOps("main", FREE_REF), []);
+  assert.deepEqual(restoreOps("main", null), []);
+  assert.deepEqual(restoreOps("main", "bad ref"), []);
+  assert.throws(() => restoreOps("main.x", "a.b"));
+  assert.equal(isFree(FREE_REF), true);
+  assert.equal(isFree("openrouter.default"), false);
+});
+
+test("Cael may use it only when the owner has it on and said yes", () => {
+  assert.equal(caelMayUseFree(true, true), true);
+  assert.equal(caelMayUseFree(false, true), false);
+  assert.equal(caelMayUseFree(true, false), false);
+});

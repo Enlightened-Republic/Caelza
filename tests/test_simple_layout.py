@@ -1,8 +1,8 @@
 """Simple and Advanced: two layouts over the same dashboard.
 
-Simple is the default, for someone with no coding or AI background: eight places
+Simple is the default, for someone with no coding or AI background: nine places
 in plain words (Home, Chat, Ether Hollow, Diary, Skills, Where I live, Style,
-Dashboard), the
+Connections, Dashboard), the
 agent's face on Home, the Diary instead of the Mind's setup, the brain in plain
 words on the Dashboard, and no "disabled" / "not active" notices. Advanced is
 every page, as it always was. The choice lives in lib/simple.logic.ts (its rules,
@@ -65,11 +65,11 @@ def test_simple_is_the_default_and_the_storage_key_is_shared():
     assert 'const val ADVANCED = "advanced"' in STRIP and "else SIMPLE" in STRIP
 
 
-def test_the_simple_menu_is_the_eight_places_and_advanced_keeps_every_page():
+def test_the_simple_menu_is_the_nine_places_and_advanced_keeps_every_page():
     labels = re.findall(r'\{ to: "([^"]+)", label: "([^"]+)"', LOGIC)
     assert labels == [
         ("/", "Home"), ("/agents", "Chat"), ("/town", "Ether Hollow"), ("/memory", "Diary"), ("/skills", "Skills"),
-        ("/where", "Where I live"), ("/style", "Style"), ("/dashboard", "Dashboard"),
+        ("/where", "Where I live"), ("/style", "Style"), ("/connections", "Connections"), ("/dashboard", "Dashboard"),
     ], labels
     side = _added("web/src/components/layout/Sidebar.tsx")
     assert "(simple ? simpleGroups : navGroups)" in side

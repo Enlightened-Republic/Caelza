@@ -1,0 +1,73 @@
+Connections: every key in one spot, Caelza Free and the model picker.
+
+The Simple menu gets an eighth place, Connections (overlay
+lib/simple.logic.ts SIMPLE_PLACES; pages/connections/Connections.tsx): one
+card per key (the brain, Maton, ElevenLabs), each with Save, Test and Remove,
+Caelza Free behind the crash-and-error-report opt-in, and the model picker.
+This patch only wires it: the lazy page, its route, the menu icon, and the
+crash and error report listener in main.tsx (overlay lib/errorReports.ts,
+which sends nothing until the owner turns reports on).
+
+diff --git a/web/src/components/layout/Sidebar.tsx b/web/src/components/layout/Sidebar.tsx
+--- a/web/src/components/layout/Sidebar.tsx
++++ b/web/src/components/layout/Sidebar.tsx
+@@ -45,6 +45,8 @@ import type { StatusResponse } from '@/types/api';
+ import { BookHeart } from 'lucide-react';
+ import { useSimple } from '@/lib/simple';
+ import { SIMPLE_PLACES, type SimplePlace } from '@/lib/simple.logic';
++// Connections (overlay pages/connections/Connections.tsx): every key in one spot.
++import { KeyRound } from 'lucide-react';
+ 
+ interface NavItem {
+   to: string;
+@@ -67,6 +69,7 @@ const SIMPLE_ICONS: Record<SimplePlace['icon'], typeof LayoutDashboard> = {
+   skills: Sparkles,
+   where: TabletSmartphone,
+   style: Shirt,
++  connections: KeyRound,
+   dashboard: LayoutDashboard,
+ };
+ 
+diff --git a/web/src/main.tsx b/web/src/main.tsx
+--- a/web/src/main.tsx
++++ b/web/src/main.tsx
+@@ -5,6 +5,10 @@ import App from './App';
+ import { basePath } from './lib/basePath';
+ import { registerServiceWorker } from './pwa';
+ import './index.css';
++// Crash and error reports, only once the owner says yes (overlay lib/errorReports.ts).
++import { installErrorReports } from './lib/errorReports';
++
++installErrorReports();
+ 
+ const unsupportedBrowser =
+   document.documentElement.getAttribute('data-unsupported-browser') === '1';
+diff --git a/web/src/router/lazyPages.tsx b/web/src/router/lazyPages.tsx
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -37,3 +37,5 @@ export const Connect = lazy(() => import('../pages/connect/Connect'));
+ // The Simple layout's combined places (pages/Place.tsx): Where I live, Style.
+ export const WhereILive = lazy(() => import('../pages/Place').then((m) => ({ default: m.WhereILive })));
+ export const Style = lazy(() => import('../pages/Place').then((m) => ({ default: m.Style })));
++// Connections: every key in one spot (overlay pages/connections/Connections.tsx).
++export const Connections = lazy(() => import('../pages/connections/Connections'));
+diff --git a/web/src/router/router.tsx b/web/src/router/router.tsx
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -36,6 +36,7 @@ import {
+   Tools,
+   WhereILive,
+   Style,
++  Connections,
+ } from './lazyPages';
+ 
+ function RouteFallback() {
+@@ -81,6 +82,8 @@ export const Router = () => (
+         {/* The Simple layout's combined places: Bodies + Pairing + Connect, Looks + Shop + Make. */}
+         <Route path="/where" element={<WhereILive />} />
+         <Route path="/style" element={<Style />} />
++        {/* Connections: every key in one spot, Caelza Free and the model picker. */}
++        <Route path="/connections" element={<Connections />} />
+         <Route path="/tools" element={<Tools />} />
+         <Route path="/cron" element={<Cron />} />
+         <Route path="/skills" element={<Skills />} />

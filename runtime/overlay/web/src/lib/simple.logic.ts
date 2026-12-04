@@ -1,8 +1,8 @@
 // Simple and Advanced: two layouts over the same dashboard.
 //
 // Simple (the default) is for someone who has never touched code or an AI:
-// eight places in plain words (Home, Chat, Ether Hollow, Diary, Skills, Where I
-// live, Style, Dashboard), the agent called by its name, and nothing that only says a
+// nine places in plain words (Home, Chat, Ether Hollow, Diary, Skills, Where I
+// live, Style, Connections, Dashboard), the agent called by its name, and nothing that only says a
 // feature is switched off. Advanced is every page as it always was (Config,
 // Tools, SOPs, Runs, Integrations, Automations, Logs, Doctor, Canvas, ACP...).
 // The choice is the owner's, kept on this device (localStorage), switched from
@@ -31,13 +31,13 @@ export interface SimplePlace {
   /** One line under the label, in plain words. */
   hint: string;
   /** The lucide icon's name; Sidebar.tsx maps it. */
-  icon: "home" | "chat" | "town" | "diary" | "skills" | "where" | "style" | "dashboard";
+  icon: "home" | "chat" | "town" | "diary" | "skills" | "where" | "style" | "connections" | "dashboard";
   /** Other paths that light this place up in the menu. */
   also?: string[];
 }
 
 /**
- * The eight places of the Simple menu, in order. Ether Hollow is always there,
+ * The nine places of the Simple menu, in order. Ether Hollow is always there,
  * even before the agent lives in town: the Town page then shows the move-in
  * card (pages/Town.tsx), so the way in is never only behind "Where I live".
  */
@@ -49,6 +49,7 @@ export const SIMPLE_PLACES: ReadonlyArray<SimplePlace> = [
   { to: "/skills", label: "Skills", hint: "things they can do", icon: "skills" },
   { to: "/where", label: "Where I live", hint: "this phone, other devices, your apps", icon: "where", also: ["/bodies", "/pairing", "/connect"] },
   { to: "/style", label: "Style", hint: "looks, shop and make", icon: "style", also: ["/looks", "/shop", "/make"] },
+  { to: "/connections", label: "Connections", hint: "your keys and services, in one spot", icon: "connections" },
   { to: "/dashboard", label: "Dashboard", hint: "their brain and a few numbers", icon: "dashboard" },
 ];
 

@@ -29,14 +29,14 @@ test("Simple is the default; only an explicit advanced is Advanced", () => {
   assert.equal(parseLayout("simple"), "simple");
 });
 
-test("the Simple menu is eight places in plain words, Ether Hollow among them", () => {
+test("the Simple menu is nine places in plain words, Ether Hollow and Connections among them", () => {
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.label),
-    ["Home", "Chat", "Ether Hollow", "Diary", "Skills", "Where I live", "Style", "Dashboard"],
+    ["Home", "Chat", "Ether Hollow", "Diary", "Skills", "Where I live", "Style", "Connections", "Dashboard"],
   );
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.to),
-    ["/", "/agents", "/town", "/memory", "/skills", "/where", "/style", "/dashboard"],
+    ["/", "/agents", "/town", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
   );
   for (const p of SIMPLE_PLACES) {
     assert.doesNotMatch(p.label + " " + p.hint, /\b(SOP|runtime|config|gateway|backend|model|provider|MCP)\b/i, p.label);
