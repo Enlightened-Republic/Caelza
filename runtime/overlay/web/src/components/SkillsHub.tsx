@@ -450,7 +450,7 @@ function ReviewPanel({
 function CaelTalk({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState(0);
   const last = page >= CAEL_SKILLS_TALK.length - 1;
-  const part = CAEL_SKILLS_TALK[Math.min(page, CAEL_SKILLS_TALK.length - 1)];
+  const part = CAEL_SKILLS_TALK[Math.min(page, CAEL_SKILLS_TALK.length - 1)]!;
   return (
     <div className="cz-guide-backdrop" onClick={onClose} role="presentation">
       <div className="cz-guide-panel" role="dialog" aria-modal="true" aria-label="Cael on skills" onClick={(e) => e.stopPropagation()} data-skills-cael-talk>
