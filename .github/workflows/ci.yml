@@ -101,3 +101,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-runtime --lib diary::"
+      # Skills from ClawHub (runtime/overlay/crates/caelza-gateway/src/api_clawhub.rs): the
+      # catalog parsing, the frontmatter reader and the install gate (no install without the
+      # owner's yes; flagged, malicious and unfinished skills never install).
+      - name: The ClawHub skills gate's tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-gateway --lib api_clawhub::"
