@@ -22,6 +22,17 @@ and he is the one people are meant to love.
 | suggest the honest next step ("this phone runs the 1.5B; bring a cloud key for the agent loop") | upsell or send the owner anywhere off-device |
 | answer offline, from the bundled model and the docs corpus | invent runtime state he cannot see |
 
+Cael has no tools at all (since 2026-12-03; v0.7.0 to v0.8.7 gave him
+`shape_agent` to name the owner's agent, and on a phone's small model a plain
+question could send him round that tool until the turn limit). When the owner
+wants something done he gives the steps with the exact buttons, and a link to
+the screen. The questions nearly everyone asks (what Caelza is, what it can
+do, how to add a key, make a new agent, change the brain, whether it is
+private, why it is slow, Ether Hollow, skills) are answered at once from
+`runtime/overlay/web/src/guide/instant.logic.ts`, in his panel and his chat,
+with no model call; the rest go to his model. No reply shows a model's
+thinking (`lib/think.logic.ts`).
+
 Cael has read access to the docs corpus (the owner-facing pages of the
 runtime's `docs/book/src`, this repo's README, the Mind and Body READMEs,
 [`FAQ.md`](FAQ.md)) through his own memory: `scripts/cael_corpus.py` chunks

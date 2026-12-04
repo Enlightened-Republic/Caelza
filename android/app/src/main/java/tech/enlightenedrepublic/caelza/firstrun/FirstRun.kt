@@ -53,20 +53,18 @@ object FirstRun {
     fun afterShizuku(step: Step, ready: Boolean, wentAway: Boolean): Step =
         if (step == Step.SHIZUKU && ready && wentAway) next(step) ?: step else step
 
-    /** Cael's one tool: he gives the owner's agent who it is when they first meet (RuntimeStore.GUIDE_TOOL). */
-    const val GUIDE_TOOL = "shape_agent"
-
     /**
-     * Cael on the local guide model with the guide profile: supervised, and the one tool allowed and
-     * auto-approved (an empty allow-list would mean unrestricted; `deny_all_tools` would take it away).
+     * Cael on the local guide model with the guide profile: read-only, every tool denied. He only
+     * explains and shows the owner where to tap (`deny_all_tools` is what takes the tools away; an
+     * empty allow-list alone would mean unrestricted).
      */
     fun caelConfig(provider: String): List<Pair<String, String>> = listOf(
         "agents.cael.model_provider" to provider,
         "agents.cael.risk_profile" to "guide",
-        "risk_profiles.guide.level" to "supervised",
-        "risk_profiles.guide.deny_all_tools" to "false",
-        "risk_profiles.guide.allowed_tools" to "[\"$GUIDE_TOOL\"]",
-        "risk_profiles.guide.auto_approve" to "[\"$GUIDE_TOOL\"]",
+        "risk_profiles.guide.level" to "readonly",
+        "risk_profiles.guide.deny_all_tools" to "true",
+        "risk_profiles.guide.allowed_tools" to "[]",
+        "risk_profiles.guide.auto_approve" to "[]",
     )
 
     /** Longest answer on the phone's model, thinking included: a runaway reply stops instead of running for minutes. */

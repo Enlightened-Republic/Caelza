@@ -64,7 +64,7 @@ def test_the_panel_asks_cael_over_the_chat_socket_in_one_guide_conversation():
     assert "foldReply(current, msg)" in BUTTON
     assert "caelReady(agents)" in BUTTON and 'getQuickstartState()' in BUTTON, "no Cael, no ask box: the setup link instead"
     assert '<AgentLook alias="cael" size={56} talking={busy} />' in BUTTON, "Cael talks while he answers"
-    assert "ANSWER_TIMEOUT_MS = 90_000" in BUTTON
+    assert "ANSWER_TIMEOUT_MS = 300_000" in BUTTON, "a phone's own model can take a few minutes"
     assert 'case "chunk":' in LOGIC and 'case "done":' in LOGIC and 'case "error":' in LOGIC and 'case "chunk_reset":' in LOGIC
 
 
@@ -83,8 +83,10 @@ def test_a_top_bar_re_render_does_not_drop_a_streaming_answer():
 
 def test_the_answer_is_markdown_once_it_is_whole():
     assert 'import ReactMarkdown, { type Components } from "react-markdown";' in BUTTON and 'import remarkGfm from "remark-gfm";' in BUTTON
-    assert 'className={`cz-guide-a${reply?.done && reply.text ? " chat-markdown" : ""}`}' in BUTTON, "the chat's markdown styles, once whole"
-    assert "<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{reply.text}</ReactMarkdown>" in BUTTON
+    assert 'className={`cz-guide-a${reply?.done && shown ? " chat-markdown" : ""}`}' in BUTTON, "the chat's markdown styles, once whole"
+    assert "<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{shown}</ReactMarkdown>" in BUTTON
+    # What shows is the answer without the model's thinking.
+    assert 'const shown = reply ? stripThink(reply.text) : "";' in BUTTON
     assert 'target="_blank" rel="noopener noreferrer"' in BUTTON, "a link leaves the panel in a new tab; the page under it stays"
     rule = BRAND_CSS.split(".cz-guide-a.chat-markdown {")[1].split("}")[0]
     assert "white-space: normal;" in rule, "pre-wrap is for the words as they stream; markdown makes its own paragraphs"
@@ -106,4 +108,14 @@ def test_manifest_points_at_the_guide_button():
     assert rt["guide_patch"] == "runtime/patches/0012-cael-explain.patch"
     assert (REPO_ROOT / rt["guide_button"]).is_file() and (REPO_ROOT / rt["guide_patch"]).is_file()
     # The guide's own rules: he explains, he does not act.
-    assert "You do not run\nother tools" in SOUL and "You have one tool,\n`shape_agent`" in SOUL
+    assert "You only explain. You have no tools:" in SOUL and "shape_agent" not in SOUL
+
+
+def test_common_questions_are_answered_at_once_with_a_button_to_the_screen():
+    assert 'import { instantAnswer, type InstantLink } from "./instant.logic";' in BUTTON
+    ask = BUTTON.split("const ask = () => {")[1].split("const ws = new WebSocketClient")[0]
+    assert "const instant = instantAnswer(q);" in ask and "return;" in ask, "an instant answer never opens the socket"
+    assert "setAnswerLink(instant.link ?? null);" in ask
+    assert "data-guide-answer-link" in BUTTON and "<Link to={answerLink.to}" in BUTTON
+    # An app route in an answer opens that screen in place.
+    assert 'href?.startsWith("/") && !href.startsWith("//")' in BUTTON

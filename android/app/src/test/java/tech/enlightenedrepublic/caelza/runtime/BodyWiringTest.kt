@@ -76,14 +76,20 @@ class BodyWiringTest {
         assertEquals(text, File(store.configDir, "config.toml").readText())
     }
 
-    /** Cael's profile from v0.6.1 and before (readonly, no tools) becomes the one that allows his one tool. */
+    /** Cael only explains: the profile v0.7.0 to v0.8.7 wrote (supervised, his shaping tool) loses every tool. */
     @Test
-    fun caels_old_profile_gains_his_one_tool_and_nothing_else_changes() {
-        val old = "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
+    fun caels_tool_profile_becomes_readonly_with_no_tools_and_nothing_else_changes() {
+        val old = "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"supervised\"\ndeny_all_tools = false\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
         val fixed = RuntimeStore.repairGuideProfile(old)
         assertEquals(
-            "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\nlevel = \"supervised\"\ndeny_all_tools = false\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n",
+            "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\nallowed_tools = []\nauto_approve = []\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n",
             fixed,
+        )
+        // The oldest profile (v0.6.1: readonly, deny_all_tools, no lists) gains the two empty lists.
+        val oldest = "[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\n"
+        assertEquals(
+            "[risk_profiles.guide]\nallowed_tools = []\nauto_approve = []\nlevel = \"readonly\"\ndeny_all_tools = true\n",
+            RuntimeStore.repairGuideProfile(oldest),
         )
         assertEquals(fixed, RuntimeStore.repairGuideProfile(fixed))
         assertEquals("no guide", RuntimeStore.repairGuideProfile("no guide"))
@@ -93,7 +99,8 @@ class BodyWiringTest {
         File(store.configDir, "config.toml").writeText("schema_version = 3\n\n[agents.main]\nmcp_bundles = [\"body\"]\nrisk_profile = \"phone\"\n\n$old")
         assertTrue(store.ensureBodyWiring("abc"))
         val text = File(store.configDir, "config.toml").readText()
-        assertTrue(text, "[risk_profiles.guide]\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\nlevel = \"supervised\"\ndeny_all_tools = false\n" in text)
+        assertTrue(text, "[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\nallowed_tools = []\nauto_approve = []\n" in text)
+        assertFalse(text, "shape_agent" in text)
         assertFalse(store.ensureBodyWiring("abc"))
     }
 

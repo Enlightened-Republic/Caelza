@@ -108,7 +108,8 @@ def test_shape_agent_takes_traits_and_keeps_the_pick_without_them():
     assert "None => mind_traits::sync_from_workspace(root, &alias, &ws)" in SHAPE
     assert "mind_root: Some(mind_traits::service_root())" in SHAPE and "Self { agents, cael_workspace, mind_root: None }" in SHAPE
     assert "fn the_pick_reaches_the_mind_unless_cael_gives_traits()" in SHAPE
-    assert "three to five traits" in CAEL_SOUL and "leave them out to keep the\npersonality they picked" in CAEL_SOUL
+    # Cael no longer shapes agents (he only explains, 2026-12-03): his soul never asks him to give traits.
+    assert "shape_agent" not in CAEL_SOUL and "traits" not in CAEL_SOUL
 
 
 def test_the_patch_registers_the_module_and_the_route_only():

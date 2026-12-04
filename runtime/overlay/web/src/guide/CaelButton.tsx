@@ -4,8 +4,12 @@
 // below that the owner can ask him anything about it, and the answer streams
 // from the `cael` agent over the gateway's chat socket in one guide
 // conversation the browser keeps. Without Cael set up, the panel still
-// explains the screen and points at the setup.
-import { useCallback, useEffect, useRef, useState } from "react";
+// explains the screen and points at the setup. The common questions (what is
+// Caelza, how do I add a key, make a new agent...) are answered at once from
+// instant.logic.ts with no model call, with a button that opens the right
+// screen; Cael only explains, he never does it himself. A model's thinking
+// (`<think>`, a stray `</think>`) never shows.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { Send, X } from "lucide-react";
@@ -14,6 +18,7 @@ import remarkGfm from "remark-gfm";
 
 import { getQuickstartState } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { stripThink } from "@/lib/think.logic";
 import { WebSocketClient } from "@/lib/ws";
 import { AgentLook } from "@/looks/Look";
 import { TownLookSync } from "@/components/TownLookSync";
@@ -29,6 +34,7 @@ import {
   screenOf,
   type Reply,
 } from "./guide.logic";
+import { instantAnswer, type InstantLink } from "./instant.logic";
 
 /** The page's title string key per screen (the top bar's own table, by screen). */
 const TITLE_KEYS: Record<ReturnType<typeof screenOf>, string> = {
@@ -61,14 +67,31 @@ const TITLE_KEYS: Record<ReturnType<typeof screenOf>, string> = {
   other: "sidebar.brand",
 };
 
-/** How long a question may wait for the whole answer. */
-const ANSWER_TIMEOUT_MS = 90_000;
+/** How long a question may wait for the whole answer: a phone's own model can take a few minutes. */
+const ANSWER_TIMEOUT_MS = 300_000;
 
-/** Links in his answer open a new tab, so the page under the panel stays; in-page anchors keep theirs (the chat's rule). */
-const markdownComponents: Components = {
-  a: ({ node: _node, href, ...props }) =>
-    href?.startsWith("#") ? <a {...props} href={href} /> : <a {...props} href={href} target="_blank" rel="noopener noreferrer" />,
-};
+/**
+ * Links in his answer: an app route (`/setup`) opens that screen here and closes the panel; any
+ * other link opens a new tab, so the page under the panel stays; in-page anchors keep theirs.
+ */
+function answerLinks(onClose: () => void): Components {
+  return {
+    a: ({ node: _node, href, children, ...props }) =>
+      href?.startsWith("/") && !href.startsWith("//") ? (
+        <Link to={href} onClick={onClose} className="underline">
+          {children}
+        </Link>
+      ) : href?.startsWith("#") ? (
+        <a {...props} href={href}>
+          {children}
+        </a>
+      ) : (
+        <a {...props} href={href} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      ),
+  };
+}
 
 export function CaelButton() {
   const [open, setOpen] = useState(false);
@@ -107,6 +130,9 @@ function GuidePanel({ onClose }: { onClose: () => void }) {
   const [asked, setAsked] = useState<string | null>(null);
   const [reply, setReply] = useState<Reply | null>(null);
   const [busy, setBusy] = useState(false);
+  // The screen an instant answer points at, shown as a button under it.
+  const [answerLink, setAnswerLink] = useState<InstantLink | null>(null);
+  const markdownComponents = useMemo(() => answerLinks(onClose), [onClose]);
   const client = useRef<WebSocketClient | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -167,6 +193,14 @@ function GuidePanel({ onClose }: { onClose: () => void }) {
     const q = text.trim();
     setAsked(q);
     setText("");
+    // A common question: the written answer, at once, no model call.
+    const instant = instantAnswer(q);
+    if (instant) {
+      setReply({ text: instant.text, done: true, error: null });
+      setAnswerLink(instant.link ?? null);
+      return;
+    }
+    setAnswerLink(null);
     setReply(EMPTY_REPLY);
     setBusy(true);
     let storage: Storage | null = null;
@@ -218,6 +252,8 @@ function GuidePanel({ onClose }: { onClose: () => void }) {
   };
 
   const ready = agents === null ? null : caelReady(agents);
+  // What the owner reads: the answer, never the model's thinking.
+  const shown = reply ? stripThink(reply.text) : "";
 
   return (
     <div className="cz-guide-backdrop" onClick={onClose} role="presentation">
@@ -258,16 +294,23 @@ function GuidePanel({ onClose }: { onClose: () => void }) {
         {asked ? (
           <div className="cz-guide-thread" aria-live="polite">
             <div className="cz-guide-q">{asked}</div>
-            <div className={`cz-guide-a${reply?.done && reply.text ? " chat-markdown" : ""}`}>
-              {reply?.text ? (
-                reply.done ? (
+            <div className={`cz-guide-a${reply?.done && shown ? " chat-markdown" : ""}`}>
+              {shown ? (
+                reply?.done ? (
                   /* Whole: his answer as markdown, in the chat's styles. While it streams, the words as they come. */
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{reply.text}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{shown}</ReactMarkdown>
                 ) : (
-                  reply.text
+                  shown
                 )
               ) : busy ? (
                 t("guide.thinking")
+              ) : null}
+              {reply?.done && answerLink ? (
+                <p>
+                  <Link to={answerLink.to} className="cz-btn cz-btn-primary" onClick={onClose} data-guide-answer-link>
+                    {answerLink.label}
+                  </Link>
+                </p>
               ) : null}
               {reply?.error ? <div className="cz-guide-err">{reply.error}</div> : null}
             </div>

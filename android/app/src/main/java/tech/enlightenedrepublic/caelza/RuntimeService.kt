@@ -30,6 +30,7 @@ import tech.enlightenedrepublic.caelza.body.BodyTools
 import tech.enlightenedrepublic.caelza.body.BodyVoice
 import tech.enlightenedrepublic.caelza.body.ShizukuShell
 import tech.enlightenedrepublic.caelza.guide.CaelCorpus
+import tech.enlightenedrepublic.caelza.runtime.CaelzaCli
 import tech.enlightenedrepublic.caelza.model.LlamaRuntime
 import tech.enlightenedrepublic.caelza.model.ModelServe
 import tech.enlightenedrepublic.caelza.model.ModelStore
@@ -405,6 +406,7 @@ class RuntimeService : Service() {
             process = proc
             _state.value = RuntimeState(Phase.RUNNING, version)
             updateNotification(getString(R.string.status_running, version ?: ""))
+            refreshCaelPersona()
             corpusJob?.cancel()
             corpusJob = scope.launch { loadCaelCorpus() }
             scope.launch { promoteWhenStable(proc, version, myGeneration) }
@@ -433,6 +435,20 @@ class RuntimeService : Service() {
             Log.i(TAG, "$version held for ${STABLE_AFTER_MS / 60_000} minutes: now last-good")
         } catch (e: Exception) {
             Log.w(TAG, "could not promote $version to last-good", e)
+        }
+    }
+
+    /**
+     * Cael's own files (SOUL.md, IDENTITY.md, AGENTS.md...) from this version's texts, when they
+     * are still ours: an update reaches a Cael an earlier first run made (CaelzaCli.writeCaelPersona
+     * leaves a file the owner rewrote alone). Nothing happens before the first run has made him.
+     */
+    private fun refreshCaelPersona() {
+        if (!File(store.configDir, "agents/cael").isDirectory) return
+        try {
+            CaelzaCli.writeCaelPersona(store.configDir, assets.open(CaelzaCli.SOUL_ASSET).bufferedReader().readText())
+        } catch (e: Exception) {
+            Log.w(TAG, "Cael's files not refreshed", e)
         }
     }
 

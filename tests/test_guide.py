@@ -34,18 +34,30 @@ def test_cael_is_he_and_lovable_everywhere():
     assert "never cute" not in DESIGN
 
 
-def test_cael_explains_and_acts_once_to_shape_the_owners_agent():
-    assert "You have one tool,\n`shape_agent`, and that is the only thing you do besides talk." in SOUL
-    assert "You do not run\nother tools, change settings, or act for the owner" in SOUL
-    # Meeting a new owner: one question at a time, then the one tool call, then "say hello".
-    for phrase in ("Meeting a new owner:", "One question at a time", "Ask their name.", "call `shape_agent` once", "say hello to it", "a name is enough"):
-        assert phrase in SOUL, phrase
-    assert "gives the owner's agent who it is" in identity_card()
-    # The runtime side of the same promise: a profile that allows his one tool and nothing else.
-    assert "cset risk_profiles.guide.level supervised" in SETUP
-    assert "cset risk_profiles.guide.deny_all_tools false" in SETUP
-    assert 'cset risk_profiles.guide.allowed_tools' in SETUP and 'cset risk_profiles.guide.auto_approve' in SETUP
-    assert "readonly" not in SETUP.split("# --- configure the Runtime")[1].split("# --- Cael's persona")[0]
+def test_cael_only_explains_and_has_no_tools():
+    # Hailey, 2026-12-03: asked "tell me about Caelza", Cael looped his shaping tool ten times and
+    # never answered. He is informational only: no tools, steps for the owner to tap instead.
+    assert "You only explain. You have no tools:" in SOUL
+    assert "never make or rename an agent, change a setting, add a key or act for the owner" in SOUL
+    assert "short numbered steps with the exact button\nnames" in SOUL
+    assert "Never pretend you did something." in SOUL
+    assert "shape_agent" not in SOUL
+    for gone in ("Meeting a new owner:", "call `shape_agent` once", "Ask their name."):
+        assert gone not in SOUL, gone
+    assert "does nothing for them" in identity_card()
+    assert "shape_agent" not in identity_card()
+    # The runtime side of the same promise: read-only, every tool denied, nothing pre-approved.
+    runtime = SETUP.split("# --- configure the Runtime")[1].split("# --- Cael's persona")[0]
+    assert "cset risk_profiles.guide.level readonly" in runtime
+    assert "cset risk_profiles.guide.deny_all_tools true" in runtime
+    assert "cset risk_profiles.guide.allowed_tools '[]'" in runtime
+    assert "cset risk_profiles.guide.auto_approve '[]'" in runtime
+    assert "shape_agent" not in runtime
+
+
+def test_caels_prompt_is_small_so_his_first_word_comes_soon():
+    # The phone's model reads every character before its first word: the soul stays short.
+    assert len(SOUL) < 2200, len(SOUL)
 
 
 def heredoc(name: str) -> str:
@@ -58,9 +70,9 @@ def heredoc(name: str) -> str:
 
 def test_cael_knows_the_owner_is_someone_and_never_says_user():
     # The soul: he asks the owner's name once and never calls anyone "User"; the owner's agent is theirs.
-    assert "never call anyone\n\"User\"" in SOUL
-    assert "ask it, warmly and once" in SOUL
-    assert "Their own agent is theirs, not\nyou" in SOUL
+    assert 'never call anyone "User"' in SOUL
+    assert "If the owner tells you their name,\nuse it" in SOUL
+    assert "Their agent is theirs, not you." in SOUL
     # His USER.md and AGENTS.md, so the Runtime's templates (which name the owner "User") never fill in.
     cli = (REPO_ROOT / "android" / "app" / "src" / "main" / "java" / "tech" / "enlightenedrepublic" / "caelza" / "runtime" / "CaelzaCli.kt").read_text()
     user = heredoc("USER.md")
@@ -68,7 +80,7 @@ def test_cael_knows_the_owner_is_someone_and_never_says_user():
     for line in ("# USER.md — the owner", "I don't know my owner's name yet.", "never \"User\"."):
         assert line in user, line
         assert line.replace('"', '\\"') in cli, line
-    for line in ("# AGENTS.md — how Cael works", "I run one tool, `shape_agent`, to give the owner's agent who it is when we first meet, and no other; I change no settings."):
+    for line in ("# AGENTS.md — how Cael works", "I use no tools and change nothing myself: I give the steps, with the exact buttons, and the owner taps them."):
         assert line in agents, line
         assert line in cli, line
     # A stock USER.md from an earlier install is replaced, on both installers.
