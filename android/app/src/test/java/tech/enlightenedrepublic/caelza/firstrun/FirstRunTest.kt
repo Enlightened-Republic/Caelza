@@ -125,4 +125,14 @@ class FirstRunTest {
         assertTrue(thinker, "one model, DeepSeek-R1-Distill-Qwen-7B-Q4_K_M (4466 MiB), for the agent and for me" in thinker)
         assertTrue(thinker, "every reply takes minutes on a phone" in thinker)
     }
+
+    @Test
+    fun the_dashboards_brain_cards_open_the_wizard_at_their_door() {
+        assertEquals(FirstRun.Door.KEY, FirstRun.doorFrom("key"))
+        assertEquals(FirstRun.Door.LOCAL, FirstRun.doorFrom(" Local "))
+        // "plus" is not offered yet, and no extra at all is the full first run.
+        assertNull(FirstRun.doorFrom("plus"))
+        assertNull(FirstRun.doorFrom(null))
+        assertEquals("door", FirstRun.EXTRA_DOOR)
+    }
 }

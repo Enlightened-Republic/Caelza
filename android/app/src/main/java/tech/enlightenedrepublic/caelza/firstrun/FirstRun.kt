@@ -21,6 +21,20 @@ object FirstRun {
 
     fun next(step: Step): Step? = Step.values().getOrNull(step.ordinal + 1)
 
+    /**
+     * Opened from the dashboard to change the brain (`window.caelzaShell.openSetup`, the Simple
+     * Dashboard's brain cards): this intent extra names the door, and the wizard opens on it for
+     * the agent that is there, saves, restarts the Runtime so it uses the new brain, and closes.
+     */
+    const val EXTRA_DOOR = "door"
+
+    /** `key` or `local` (any case) from the dashboard; anything else opens the wizard from the top. */
+    fun doorFrom(extra: String?): Door? = when (extra?.trim()?.lowercase()) {
+        "key" -> Door.KEY
+        "local" -> Door.LOCAL
+        else -> null
+    }
+
     /** Where the owner is in the first run, kept in [PREFS] so leaving for Shizuku (or Android killing the app meanwhile) never starts it over. */
     const val STEP = "first_run_step"
 

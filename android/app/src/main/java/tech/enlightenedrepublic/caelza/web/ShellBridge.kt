@@ -12,7 +12,11 @@ import android.webkit.JavascriptInterface
  * strip is right before the dashboard loads next time. Only the gateway's own
  * pages load in this WebView (MainActivity.TokenHandoff).
  */
-class ShellBridge(context: Context, private val onChange: () -> Unit) {
+class ShellBridge(
+    context: Context,
+    private val onOpenSetup: (door: String) -> Unit = {},
+    private val onChange: () -> Unit,
+) {
     private val prefs = context.applicationContext.getSharedPreferences(SimpleStrip.PREFS, Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
 
@@ -24,6 +28,16 @@ class ShellBridge(context: Context, private val onChange: () -> Unit) {
             .putString(SimpleStrip.KEY_PRONOUN, SimpleStrip.pronoun(pronoun))
             .apply()
         main.post(onChange)
+    }
+
+    /**
+     * The dashboard's brain cards (web lib/brain.ts): Set up with Cael straight at a door
+     * (`key` or `local`) for the agent that is there, on top of the dashboard.
+     */
+    @JavascriptInterface
+    fun openSetup(door: String?) {
+        val d = door?.trim()?.lowercase()?.takeIf { it == "key" || it == "local" } ?: return
+        main.post { onOpenSetup(d) }
     }
 
     val simple: Boolean get() = SimpleStrip.mode(prefs.getString(SimpleStrip.KEY_MODE, null)) == SimpleStrip.SIMPLE

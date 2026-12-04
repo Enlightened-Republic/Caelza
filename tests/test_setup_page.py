@@ -188,7 +188,7 @@ def test_the_local_door_on_a_pc_asks_ollama_itself():
     assert "href={OLLAMA_DOWNLOAD_PAGE}" in PAGE and 'target="_blank" rel="noreferrer"' in PAGE
     assert "setProbe((p) => p + 1)" in PAGE
     assert "await pullModel(name, (e) => setPull(at(e)), ctl.signal);" in PAGE
-    assert "await apply(stagedLocal(), pick.guide);" in PAGE, "the download ends in the same apply as Use this"
+    assert 'await apply(stagedLocal(), pick.guide, "local");' in PAGE, "the download ends in the same apply as Use this"
     assert "pullAbort.current?.abort()" in PAGE, "the download can be stopped"
     assert 'role="progressbar"' in PAGE and ".cz-progress {" in BRAND_CSS and ".cz-progress > span.is-busy {" in BRAND_CSS
     # Every ladder tag has a size the button can promise, and Cael's model is pulled too when it differs.

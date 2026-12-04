@@ -47,6 +47,8 @@ class FirstRunActivity : AppCompatActivity() {
     private lateinit var store: RuntimeStore
     private var step = FirstRun.Step.HELLO
     private var door: FirstRun.Door? = null
+    /** Opened from the dashboard for one door: save the brain, restart the Runtime, close; the rest of the wizard is not walked again. */
+    private var brainOnly = false
     private var busy = false
     private val lines = mutableListOf<String>()
     private var lastProgressAt = 0L
@@ -68,6 +70,14 @@ class FirstRunActivity : AppCompatActivity() {
         // Android dropped the app while the owner was in Shizuku: back to the step the owner was on.
         step = FirstRun.resume(savedInstanceState?.getString(STATE_STEP) ?: prefs().getString(FirstRun.STEP, null))
         savedInstanceState?.getString(STATE_DOOR)?.let { door = runCatching { FirstRun.Door.valueOf(it) }.getOrNull() }
+        brainOnly = savedInstanceState?.getBoolean(STATE_BRAIN_ONLY) ?: false
+        if (savedInstanceState == null) {
+            FirstRun.doorFrom(intent.getStringExtra(FirstRun.EXTRA_DOOR))?.let {
+                step = FirstRun.Step.BRAIN
+                door = it
+                brainOnly = true
+            }
+        }
         try {
             Shizuku.addRequestPermissionResultListener(shizukuAnswer)
         } catch (_: Throwable) {
@@ -83,6 +93,7 @@ class FirstRunActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_STEP, step.name)
         door?.let { outState.putString(STATE_DOOR, it.name) }
+        outState.putBoolean(STATE_BRAIN_ONLY, brainOnly)
     }
 
     override fun onResume() {
@@ -419,7 +430,7 @@ class FirstRunActivity : AppCompatActivity() {
             CaelzaCli(binary, filesDir, log = ::say).configure(FirstRun.localConfig(pick))
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             say(getString(R.string.fr_that_worked_local, pick.agent.name))
-            runOnUiThread { advance() }
+            runOnUiThread { afterBrain() }
         }
     }
 
@@ -447,8 +458,22 @@ class FirstRunActivity : AppCompatActivity() {
             ModelStore(File(store.configDir, ModelStore.DIR)).clearServe()
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             line(getString(R.string.fr_that_worked_key, p.label))
-            runOnUiThread { advance() }
+            runOnUiThread { afterBrain() }
         }
+    }
+
+    /**
+     * The brain is saved. From the dashboard's cards: the Runtime restarts on it (the config was
+     * written beside a running Runtime) and the dashboard comes back; in the full first run, on to
+     * the next step.
+     */
+    private fun afterBrain() {
+        if (!brainOnly) {
+            advance()
+            return
+        }
+        if (store.currentBinary != null) RuntimeService.restart(this)
+        finish()
     }
 
     private fun openShizuku() {
@@ -483,6 +508,7 @@ class FirstRunActivity : AppCompatActivity() {
     companion object {
         private const val STATE_STEP = "step"
         private const val STATE_DOOR = "door"
+        private const val STATE_BRAIN_ONLY = "brain_only"
         const val CAEL_SOUL = "cael.system.md"
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val SHIZUKU_SITE = "https://shizuku.rikka.app/"

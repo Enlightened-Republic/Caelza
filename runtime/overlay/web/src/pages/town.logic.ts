@@ -128,6 +128,12 @@ export const TOWN_WORDS = {
   watching: 'Watching',
   stop: 'Stop watching',
   watch_title: 'Point the town at {name}',
+  // No resident yet (Town.tsx's MoveIn): the page is the way in.
+  move_title: 'Move into Ether Hollow',
+  move_body: "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, and the town opens right here.",
+  move_no_agent: 'Ether Hollow is a little town where AI agents live, work and meet. Set up your agent first, then come back here to move in.',
+  move_setup: 'Set up your agent',
+  look_around: 'Have a look around first',
 } as const;
 
 /** How often the agents list asks where everyone is while the tab is in front. */
