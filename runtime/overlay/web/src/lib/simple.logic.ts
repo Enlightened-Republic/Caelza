@@ -31,7 +31,7 @@ export interface SimplePlace {
   /** One line under the label, in plain words. */
   hint: string;
   /** The lucide icon's name; Sidebar.tsx maps it. */
-  icon: "home" | "chat" | "diary" | "skills" | "where" | "style" | "dashboard";
+  icon: "home" | "chat" | "diary" | "skills" | "where" | "style" | "connections" | "dashboard";
   /** Other paths that light this place up in the menu. */
   also?: string[];
 }
@@ -44,6 +44,7 @@ export const SIMPLE_PLACES: ReadonlyArray<SimplePlace> = [
   { to: "/skills", label: "Skills", hint: "things they can do", icon: "skills" },
   { to: "/where", label: "Where I live", hint: "this phone, other devices, your apps", icon: "where", also: ["/bodies", "/pairing", "/connect"] },
   { to: "/style", label: "Style", hint: "looks, shop and make", icon: "style", also: ["/looks", "/shop", "/make"] },
+  { to: "/connections", label: "Connections", hint: "your keys and services, in one spot", icon: "connections" },
   { to: "/dashboard", label: "Dashboard", hint: "their brain and a few numbers", icon: "dashboard" },
 ];
 

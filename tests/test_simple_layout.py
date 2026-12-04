@@ -68,7 +68,7 @@ def test_the_simple_menu_is_the_seven_places_and_advanced_keeps_every_page():
     labels = re.findall(r'\{ to: "([^"]+)", label: "([^"]+)"', LOGIC)
     assert labels == [
         ("/", "Home"), ("/agents", "Chat"), ("/memory", "Diary"), ("/skills", "Skills"),
-        ("/where", "Where I live"), ("/style", "Style"), ("/dashboard", "Dashboard"),
+        ("/where", "Where I live"), ("/style", "Style"), ("/connections", "Connections"), ("/dashboard", "Dashboard"),
     ], labels
     side = _added("web/src/components/layout/Sidebar.tsx")
     assert "(simple ? simpleGroups : navGroups)" in side

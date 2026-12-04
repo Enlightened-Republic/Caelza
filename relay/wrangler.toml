@@ -1,0 +1,5 @@
+# Cloudflare Workers config for the Caelza Free relay (only if hosting it on Cloudflare instead of Vercel).
+# Keys are secrets, never written here: `npx wrangler secret put OPENROUTER_API_KEY` (and the others).
+name = "caelza-free-relay"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"

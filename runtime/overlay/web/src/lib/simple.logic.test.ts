@@ -32,11 +32,11 @@ test("Simple is the default; only an explicit advanced is Advanced", () => {
 test("the Simple menu is seven places in plain words", () => {
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.label),
-    ["Home", "Chat", "Diary", "Skills", "Where I live", "Style", "Dashboard"],
+    ["Home", "Chat", "Diary", "Skills", "Where I live", "Style", "Connections", "Dashboard"],
   );
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.to),
-    ["/", "/agents", "/memory", "/skills", "/where", "/style", "/dashboard"],
+    ["/", "/agents", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
   );
   for (const p of SIMPLE_PLACES) {
     assert.doesNotMatch(p.label + " " + p.hint, /\b(SOP|runtime|config|gateway|backend|model|provider|MCP)\b/i, p.label);
