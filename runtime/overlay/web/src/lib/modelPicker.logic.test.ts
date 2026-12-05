@@ -2,7 +2,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { brainOps } from "./brain.logic.ts";
-import { labelLine, labelsFor, modelIds, modelName, modelStaged, pickerOptions, sourceFor } from "./modelPicker.logic.ts";
+import { freeStaged, FREE_REF } from "./freeTier.logic.ts";
+import {
+  choiceValue,
+  freeVia,
+  keyGroupTitle,
+  labelLine,
+  labelsFor,
+  modelGroups,
+  modelIds,
+  modelName,
+  modelStaged,
+  parseChoice,
+  pickerOptions,
+  pickPlan,
+  sourceFor,
+} from "./modelPicker.logic.ts";
 
 test("labels: on this phone, free, fast, smart", () => {
   assert.deepEqual(labelsFor("Qwen_Qwen3-1.7B-Q4_0.gguf", "local", true), ["on this phone"]);
@@ -22,7 +37,7 @@ test("the list: each once, the current one first even when unlisted, then by nam
   );
   assert.equal(modelName("Qwen_Qwen3-1.7B-Q4_0.gguf"), "Qwen3 1.7B");
   assert.equal(modelName("meta-llama/llama-3.3-70b-instruct:free"), "llama 3.3 70b instruct");
-  assert.equal(modelName("auto"), "Best free model right now");
+  assert.equal(modelName("auto"), "Auto: best free model right now");
 });
 
 test("a model change writes onto the agent that is there, with no key in the write", () => {
@@ -48,4 +63,95 @@ test("where the list comes from", () => {
   assert.deepEqual(modelIds(["x", "y"]), ["x", "y"]);
   assert.deepEqual(modelIds({ models: [{ name: "q:1b" }] }), ["q:1b"]);
   assert.deepEqual(modelIds(null), []);
+});
+
+// The relay's own /models answer (caelza-free-relay, 2026-12-05): "auto", OpenRouter's free ones, NVIDIA NIM.
+const RELAY = [
+  "auto",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "baidu/ernie-5.5-flash-preview:free",
+  "nim/stepfun-ai/step-5-preview",
+  "google/gemma-4-31b-it:free",
+];
+
+test("one picker: every saved brain grouped, keys first, then Caelza Free (auto first, NIM included), then this device", () => {
+  const groups = modelGroups(
+    [
+      { provider: "llamacpp.local", source: "local", title: "On this phone", ids: ["Qwen_Qwen3-1.7B-Q4_0.gguf"], saved: "Qwen_Qwen3-1.7B-Q4_0.gguf" },
+      { provider: FREE_REF, source: "free", title: "Caelza Free", ids: RELAY, saved: null },
+      { provider: "openai.default", source: "key", title: "OpenAI (your key)", ids: ["gpt-4o-mini"], saved: null },
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-sonnet-4-5", "claude-haiku-4-5"], saved: "claude-sonnet-4-5" },
+    ],
+    true,
+  );
+  assert.deepEqual(groups.map((g) => g.provider), ["anthropic.default", "openai.default", FREE_REF, "llamacpp.local"]);
+  const free = groups[2]!;
+  assert.equal(free.options[0]!.id, "auto");
+  assert.equal(free.options[0]!.name, "Auto: best free model right now");
+  assert.equal(free.options.length, RELAY.length);
+  assert.ok(free.options.some((o) => o.id.startsWith("nim/") && o.via === "NVIDIA NIM"));
+  assert.ok(free.options.some((o) => o.id.endsWith(":free") && o.via === "OpenRouter"));
+  // The saved model on a key brain comes first in its group.
+  assert.equal(groups[0]!.options[0]!.id, "claude-sonnet-4-5");
+});
+
+test("a brain whose list can't be read still shows with the model saved on it; an empty one is dropped", () => {
+  const groups = modelGroups(
+    [
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: [], saved: "claude-opus-4-1" },
+      { provider: "openai.default", source: "key", title: "OpenAI (your key)", ids: [], saved: null },
+    ],
+    false,
+  );
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0]!.options[0]!.id, "claude-opus-4-1");
+});
+
+test("freeVia names who serves a Caelza Free model", () => {
+  assert.equal(freeVia("auto"), undefined);
+  assert.equal(freeVia("nim/stepfun-ai/step-5-preview"), "NVIDIA NIM");
+  assert.equal(freeVia("google/gemma-4-31b-it:free"), "OpenRouter");
+});
+
+test("a choice carries the provider and a model id with slashes and colons intact", () => {
+  const v = choiceValue(FREE_REF, "nvidia/nemotron-3.5-super-vl:free");
+  assert.deepEqual(parseChoice(v), { provider: FREE_REF, model: "nvidia/nemotron-3.5-super-vl:free" });
+  assert.equal(parseChoice("no-newline"), null);
+  assert.equal(parseChoice(""), null);
+});
+
+test("a pick: Caelza Free, a saved key, the local model, or nothing to do", () => {
+  const onFree = { provider: FREE_REF, model: "auto" };
+  assert.deepEqual(pickPlan({ provider: FREE_REF, model: "auto" }, onFree, FREE_REF), { kind: "same" });
+  assert.deepEqual(pickPlan({ provider: FREE_REF, model: "nim/stepfun-ai/step-5-preview" }, onFree, FREE_REF), { kind: "free", model: "nim/stepfun-ai/step-5-preview" });
+  assert.deepEqual(pickPlan({ provider: "anthropic.default", model: "claude-sonnet-4-5" }, onFree, FREE_REF), {
+    kind: "provider",
+    provider: "anthropic.default",
+    model: "claude-sonnet-4-5",
+    door: "key",
+  });
+  assert.equal((pickPlan({ provider: "llamacpp.local", model: "q.gguf" }, onFree, FREE_REF) as { door: string }).door, "local");
+});
+
+test("switching between brains only points the agent: no key written, nothing removed", () => {
+  // Back to the saved Anthropic key from Caelza Free: the model and the agent, nothing else.
+  const back = brainOps("main", modelStaged("anthropic.default", "claude-sonnet-4-5"));
+  assert.deepEqual(back, [
+    { op: "replace", path: "providers.models.anthropic.default.model", value: "claude-sonnet-4-5" },
+    { op: "replace", path: "agents.main.model_provider", value: "anthropic.default" },
+  ]);
+  // Onto Caelza Free with a picked model: only Caelza Free's own entry and the agent; the Anthropic entry is untouched.
+  const on = brainOps("main", freeStaged("https://caelza-free-relay.vercel.app/v1", "nim/stepfun-ai/step-5-preview"));
+  assert.ok(on.every((o) => o.op === "replace"));
+  assert.ok(on.every((o) => !o.path.startsWith("providers.models.anthropic")));
+  assert.ok(on.some((o) => o.path === "providers.models.custom.caelza_free.model" && o.value === "nim/stepfun-ai/step-5-preview"));
+});
+
+test("a key group's heading", () => {
+  assert.equal(keyGroupTitle("anthropic.default", "Anthropic"), "Anthropic (your key)");
+  assert.equal(keyGroupTitle("anthropic.work", "Anthropic"), "Anthropic (your key, work)");
+  assert.equal(keyGroupTitle("mystery.default", null), "mystery (your key)");
 });

@@ -125,6 +125,27 @@ export function restoreOps(agent: string, previous: string | null | undefined): 
   return [{ op: "replace", path: `agents.${agent}.model_provider`, value: prev }];
 }
 
+/**
+ * The writes that make Caelza Free's provider entry exist (or follow a new relay
+ * address) WITHOUT pointing any agent at it, so the Runtime can list the relay's
+ * models for the picker. The model is written only when there is none yet; an
+ * entry already right needs nothing.
+ */
+export function freeProviderOps(relay: string, have: { uri: string | null; model: string | null }): { op: "replace"; path: string; value: string }[] {
+  const base = relayUrl(relay);
+  if (!base) throw new Error("not a relay address");
+  const prefix = `providers.models.${FREE_PROVIDER_TYPE}.${FREE_ALIAS}`;
+  const ops: { op: "replace"; path: string; value: string }[] = [];
+  if ((have.uri ?? "").trim() !== base) ops.push({ op: "replace", path: `${prefix}.uri`, value: base });
+  if ((have.model ?? "").trim() === "") ops.push({ op: "replace", path: `${prefix}.model`, value: FREE_DEFAULT_MODEL });
+  return ops;
+}
+
+/** Caelza Free's models are offered only once the owner has said yes to it on this device (the card's gate). */
+export function freeOffered(g: FreeGate): boolean {
+  return canTurnOnFree(g);
+}
+
 /** Cael may use Caelza Free only once the owner has it on for their agent. */
 export function caelMayUseFree(ownerOnFree: boolean, ownerSaidYes: boolean): boolean {
   return ownerOnFree && ownerSaidYes;

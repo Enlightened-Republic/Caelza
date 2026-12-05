@@ -21,6 +21,8 @@ export interface ModelOption {
   /** The model in plain words (`Qwen3 1.7B`, `GPT-4o mini`). */
   name: string;
   labels: ModelLabel[];
+  /** Who serves it, for Caelza Free's models (`NVIDIA NIM`, `OpenRouter`); the same model can come from both. */
+  via?: string;
 }
 
 const FAST = /(?:mini|nano|flash|haiku|small|lite|instant|turbo|tiny|\b[0-9](?:\.[0-9])?b\b|-[0-9](?:\.[0-9])?b\b|8b|7b|3b|1b)/i;
@@ -30,7 +32,7 @@ const SMART = /(?:opus|sonnet|\bpro\b|-pro|large|ultra|\bo[1-9]\b|gpt-5|gpt-4\.?
 export function modelName(id: string): string {
   let m = id.trim();
   if (m === "") return "";
-  if (m === "auto") return "Best free model right now";
+  if (m === "auto") return "Auto: best free model right now";
   m = m.split("/").pop() ?? m;
   m = m.replace(/:free$/i, "").replace(/\.gguf$/i, "").replace(/[-_.](?:i?q\d[\w]*|f16|f32|bf16)$/i, "");
   m = m.includes("_") ? (m.split("_").pop() ?? m) : m;
@@ -106,6 +108,102 @@ export function modelStaged(provider: string, model: string): {
   const m = model.trim();
   if (m === "") throw new Error("no model chosen");
   return { provider_type: provider.slice(0, dot), alias: provider.slice(dot + 1), model: m, fields: {} };
+}
+
+// ---- The one picker over every brain (Connections) --------------------------
+//
+// Every saved brain at once, grouped by where it comes from: each provider with
+// a saved key (its models from the catalog behind Set up, plus the model it has
+// saved), Caelza Free (the relay's /models: OpenRouter's free ones and NVIDIA
+// NIM, with "auto" first) once the owner has said yes to it, and the local model
+// on this device. Picking one points the agent at that provider and model in one
+// write; nothing is ever removed, so going back is one more pick.
+
+/** One group's raw list, before it is labelled and sorted. */
+export interface GroupInput {
+  /** `<kind>.<alias>` of the provider. */
+  provider: string;
+  source: ModelSource;
+  /** The group's heading (`Anthropic (your key)`, `Caelza Free`, `On this phone`). */
+  title: string;
+  ids: ReadonlyArray<string>;
+  /** The model saved on that provider, kept in the list even when the source didn't list it. */
+  saved?: string | null;
+}
+
+export interface ModelGroup {
+  provider: string;
+  source: ModelSource;
+  title: string;
+  options: ModelOption[];
+}
+
+/** Who serves a Caelza Free model: the relay's ids start `nim/` for NVIDIA NIM; the rest are OpenRouter's. */
+export function freeVia(id: string): string | undefined {
+  if (id === "auto") return undefined;
+  return id.startsWith("nim/") ? "NVIDIA NIM" : "OpenRouter";
+}
+
+const SOURCE_ORDER: Record<ModelSource, number> = { key: 0, free: 1, local: 2 };
+
+/**
+ * The groups the picker shows: key brains first (by title), then Caelza Free,
+ * then the local model; empty groups dropped. In Caelza Free "auto" comes first.
+ */
+export function modelGroups(inputs: ReadonlyArray<GroupInput>, onPhone: boolean): ModelGroup[] {
+  const seen = new Set<string>();
+  const out: ModelGroup[] = [];
+  for (const g of inputs) {
+    if (seen.has(g.provider)) continue;
+    seen.add(g.provider);
+    let options = pickerOptions(g.ids, g.source, onPhone, g.saved ?? null);
+    if (g.source === "free") {
+      options = options.map((o) => ({ ...o, via: freeVia(o.id) }));
+      options.sort((a, b) => (a.id === "auto" ? -1 : b.id === "auto" ? 1 : 0));
+    }
+    if (options.length > 0) out.push({ provider: g.provider, source: g.source, title: g.title, options });
+  }
+  return out.sort((a, b) => SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source] || (a.source === "key" ? a.title.localeCompare(b.title) : 0));
+}
+
+/** One `<option>` value for a provider and a model (a model id may hold `/` and `:`, never a newline). */
+export function choiceValue(provider: string, model: string): string {
+  return `${provider}\n${model}`;
+}
+
+export function parseChoice(value: string): { provider: string; model: string } | null {
+  const i = value.indexOf("\n");
+  if (i <= 0 || i === value.length - 1) return null;
+  return { provider: value.slice(0, i), model: value.slice(i + 1) };
+}
+
+/** What a pick does. */
+export type PickPlan =
+  /** It's what the agent has now. */
+  | { kind: "same" }
+  /** Caelza Free (lib/freeTier.ts turnOnFree: it remembers the brain the agent had). */
+  | { kind: "free"; model: string }
+  /** A saved provider: the agent pointed at it with this model, no key in the write. */
+  | { kind: "provider"; provider: string; model: string; door: "key" | "local" };
+
+export function pickPlan(
+  pick: { provider: string; model: string },
+  now: { provider: string | null; model: string | null },
+  freeRef: string,
+): PickPlan {
+  if (pick.provider === (now.provider ?? "") && pick.model === (now.model ?? "")) return { kind: "same" };
+  if (pick.provider === freeRef) return { kind: "free", model: pick.model };
+  const source = sourceFor(pick.provider, freeRef);
+  return { kind: "provider", provider: pick.provider, model: pick.model, door: source === "local" ? "local" : "key" };
+}
+
+/** The heading for a provider with a saved key: its name from the catalog, else its kind; `(your key)` after it, and the alias when it isn't the default. */
+export function keyGroupTitle(provider: string, label: string | null | undefined): string {
+  const dot = provider.indexOf(".");
+  const kind = dot > 0 ? provider.slice(0, dot) : provider;
+  const alias = dot > 0 ? provider.slice(dot + 1) : "default";
+  const name = (label ?? "").trim() || kind;
+  return alias === "default" ? `${name} (your key)` : `${name} (your key, ${alias})`;
 }
 
 /** OpenAI-style `/models` (`{ data: [{ id }] }`) or a bare list of ids, as ids. */

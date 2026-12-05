@@ -168,6 +168,37 @@ export function isKeyRef(ref: string | null | undefined, freeRef: string): boole
   return r !== "" && r !== freeRef && !LOCAL_KIND.test(r);
 }
 
+/**
+ * Every key brain with a key saved, as `<kind>.<alias>`, from a `providers.models`
+ * listing (`populated` is all the Runtime says about a secret). Whichever brain
+ * the agent is on right now, these stay saved: switching never removes one.
+ */
+export function savedKeyRefs(entries: ReadonlyArray<{ path: string; populated?: boolean }>, freeRef: string): string[] {
+  const out: string[] = [];
+  for (const e of entries) {
+    const m = /^providers\.models\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.api_key$/.exec(e.path);
+    if (!m || e.populated !== true) continue;
+    const ref = `${m[1]}.${m[2]}`;
+    if (isKeyRef(ref, freeRef) && !out.includes(ref)) out.push(ref);
+  }
+  return out;
+}
+
+/** The saved key the brain card's Test and Remove act on: the chosen company's, else the one the agent is on, else the first. */
+export function keyRefFor(company: string | null | undefined, saved: ReadonlyArray<string>, current: string | null | undefined): string | null {
+  const kind = (company ?? "").trim();
+  if (kind !== "") {
+    const cur = (current ?? "").trim();
+    if (cur.startsWith(`${kind}.`) && saved.includes(cur)) return cur;
+    const hit = saved.find((r) => r.startsWith(`${kind}.`));
+    if (hit) return hit;
+    return null;
+  }
+  const cur = (current ?? "").trim();
+  if (saved.includes(cur)) return cur;
+  return saved[0] ?? null;
+}
+
 /** The key's own path in the secret store for a provider ref. */
 export function keyPath(ref: string): string {
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(ref)) throw new Error(`not a provider: ${JSON.stringify(ref)}`);

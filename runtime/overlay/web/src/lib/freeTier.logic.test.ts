@@ -11,6 +11,8 @@ import {
   caelMayUseFree,
   canTurnOnFree,
   freeBlock,
+  freeOffered,
+  freeProviderOps,
   freeStaged,
   isFree,
   relayUrl,
@@ -74,4 +76,23 @@ test("Cael may use it only when the owner has it on and said yes", () => {
   assert.equal(caelMayUseFree(true, true), true);
   assert.equal(caelMayUseFree(false, true), false);
   assert.equal(caelMayUseFree(true, false), false);
+});
+
+test("making Caelza Free listable writes only its own entry and moves no agent", () => {
+  const relay = "https://caelza-free-relay.vercel.app/v1";
+  const ops = freeProviderOps(relay, { uri: null, model: null });
+  assert.deepEqual(ops, [
+    { op: "replace", path: "providers.models.custom.caelza_free.uri", value: relay },
+    { op: "replace", path: "providers.models.custom.caelza_free.model", value: "auto" },
+  ]);
+  assert.ok(ops.every((o) => !o.path.startsWith("agents.")));
+  // Already right: nothing to write; a model the owner picked is kept.
+  assert.deepEqual(freeProviderOps(relay + "/", { uri: relay, model: "nim/stepfun-ai/step-5-preview" }), []);
+  assert.throws(() => freeProviderOps("ftp://x", { uri: null, model: null }));
+});
+
+test("Caelza Free's models are offered only behind the same yes as turning it on", () => {
+  assert.equal(freeOffered({ relay: "https://r/v1", errorReports: true, accepted: true }), true);
+  assert.equal(freeOffered({ relay: "https://r/v1", errorReports: false, accepted: true }), false);
+  assert.equal(freeOffered({ relay: "https://r/v1", errorReports: true, accepted: false }), false);
 });

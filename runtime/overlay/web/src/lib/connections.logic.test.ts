@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CONNECTIONS, canTest, connectionById, isKeyRef, keyPath, keyStatus, localRef, matonRemoveOps, matonTools, pastedLine, pasteOk, plainError, providerRefs, scrub, statusOf, testLine } from "./connections.logic.ts";
+import { CONNECTIONS, canTest, connectionById, isKeyRef, keyPath, keyRefFor, savedKeyRefs, keyStatus, localRef, matonRemoveOps, matonTools, pastedLine, pasteOk, plainError, providerRefs, scrub, statusOf, testLine } from "./connections.logic.ts";
 
 // A made-up key shape for the tests; not a key to anything.
 const FAKE = "sk-test-0000000000000000000000FAKE";
@@ -90,4 +90,26 @@ test("Maton off keeps the agent's other bundles; Maton works when its tools are 
   ]);
   assert.equal(matonTools(["maton__gmail_send", "shell", "maton__calendar_list"]), 2);
   assert.equal(matonTools(["shell"]), 0);
+});
+test("saved keys: every key brain with a key in the store, whichever brain the agent is on", () => {
+  const entries = [
+    { path: "providers.models.anthropic.default.api_key", populated: true },
+    { path: "providers.models.anthropic.default.model", populated: false },
+    { path: "providers.models.openai.default.api_key", populated: false },
+    { path: "providers.models.custom.caelza_free.uri", populated: false },
+    { path: "providers.models.llamacpp.local.model", populated: false },
+    { path: "providers.models.openrouter.default.api_key", populated: true },
+  ];
+  assert.deepEqual(savedKeyRefs(entries, "custom.caelza_free"), ["anthropic.default", "openrouter.default"]);
+  assert.deepEqual(savedKeyRefs([], "custom.caelza_free"), []);
+});
+
+test("the brain card's Test and Remove act on the chosen company's saved key", () => {
+  const saved = ["anthropic.default", "openrouter.default"];
+  // On Caelza Free, Anthropic chosen: its key, still saved.
+  assert.equal(keyRefFor("anthropic", saved, "custom.caelza_free"), "anthropic.default");
+  assert.equal(keyRefFor("openai", saved, "anthropic.default"), null);
+  assert.equal(keyRefFor("anthropic", ["anthropic.default", "anthropic.work"], "anthropic.work"), "anthropic.work");
+  assert.equal(keyRefFor(null, saved, "openrouter.default"), "openrouter.default");
+  assert.equal(keyRefFor("", saved, "custom.caelza_free"), "anthropic.default");
 });
