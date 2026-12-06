@@ -6,7 +6,9 @@
 // not even part of it: the card only says that one is saved. Cael explains
 // each card from words written here (no model call; Cael only explains).
 // Below them: Caelza Free (one tap, off by default, needs crash and error
-// reports on), and the model picker for the brain the agent has now.
+// reports on), and ONE model picker over every saved brain (each key, Caelza
+// Free, the local model). Turning Caelza Free on or off, or picking a model,
+// only moves the agent: every saved key stays saved.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Eye, EyeOff, KeyRound, MessageCircleQuestion } from "lucide-react";
@@ -16,6 +18,7 @@ import { keepFocusedFieldInView } from "@/lib/keyboard";
 import {
   CONNECTIONS,
   canTest,
+  keyRefFor,
   keyStatus,
   pastedLine,
   pasteOk,
@@ -65,6 +68,8 @@ function KeyCard({
   extra,
   saveExtra,
   removeNote,
+  isSetOverride,
+  target,
 }: {
   c: Connection;
   st: ConnectionsState | null;
@@ -72,13 +77,17 @@ function KeyCard({
   extra?: ReactNode;
   saveExtra?: () => { kind: string; model: string } | undefined;
   removeNote?: string | null;
+  /** The brain card: whether the chosen company's key is saved (not just the brain the agent is on). */
+  isSetOverride?: boolean;
+  /** The brain card: which saved key Test and Remove act on. */
+  target?: string | null;
 }) {
   const [key, setKey] = useState("");
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [test, setTest] = useState<TestState>({ kind: "idle" });
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const isSet = st ? st.set[c.id] : null;
+  const isSet = st ? (isSetOverride ?? st.set[c.id]) : null;
 
   const save = async () => {
     if (!st || busy || !pasteOk(key)) return;
@@ -104,7 +113,7 @@ function KeyCard({
     if (!st || !canTest(isSet, test)) return;
     setTest({ kind: "testing" });
     try {
-      await testKey(c.id, st);
+      await testKey(c.id, st, target);
       setTest({ kind: "ok" });
     } catch (e) {
       setTest({ kind: "error", message: words(e) });
@@ -117,7 +126,7 @@ function KeyCard({
     setNote(null);
     setTest({ kind: "idle" });
     try {
-      await removeKey(c.id, st);
+      await removeKey(c.id, st, target);
       setNote({ tone: "ok", text: "Removed." });
       onChanged();
     } catch (e) {
@@ -196,7 +205,7 @@ function KeyCard({
   );
 }
 
-function FreeCard({ st, onChanged }: { st: ConnectionsState | null; onChanged: () => void }) {
+function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onChanged: () => void; onGate: () => void }) {
   const [reports, setReports] = useState(errorReportsOn());
   const [accepted, setAccepted] = useState(freeAccepted());
   const [relay, setRelay] = useState(freeRelay());
@@ -210,6 +219,7 @@ function FreeCard({ st, onChanged }: { st: ConnectionsState | null; onChanged: (
   const toggleReports = (v: boolean) => {
     setErrorReports(v);
     setReports(v);
+    onGate();
   };
 
   const turnOn = async () => {
@@ -235,7 +245,7 @@ function FreeCard({ st, onChanged }: { st: ConnectionsState | null; onChanged: (
     try {
       const back = await turnOffFree(st.agent);
       await turnOffFree("cael").catch(() => false);
-      setNote(back ? { tone: "ok", text: "Back on the brain it had before." } : { tone: "error", text: "There was no brain to go back to. Pick one on the Dashboard." });
+      setNote(back ? { tone: "ok", text: "Back on the brain it had before." } : { tone: "error", text: "There was no brain to go back to. Pick one in the Model list below." });
       onChanged();
     } catch (e) {
       setNote({ tone: "error", text: words(e) });
@@ -268,6 +278,7 @@ function FreeCard({ st, onChanged }: { st: ConnectionsState | null; onChanged: (
           onChange={(e) => {
             setFreeAccepted(e.target.checked);
             setAccepted(e.target.checked);
+            onGate();
           }}
           data-free-accept
         />
@@ -310,6 +321,7 @@ function FreeCard({ st, onChanged }: { st: ConnectionsState | null; onChanged: (
               setRelayOverride(tryRelay.trim() === "" ? null : relayUrl(tryRelay));
               setRelay(freeRelay());
               setTryRelay("");
+              onGate();
             }}
           >
             {tryRelay.trim() === "" ? "Clear" : "Use"}
@@ -324,6 +336,7 @@ export default function Connections() {
   const [st, setSt] = useState<ConnectionsState | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const [freeTick, setFreeTick] = useState(0);
   const [company, setCompany] = useState(catalog.providers[0]?.id ?? "openrouter");
 
   useEffect(() => keepFocusedFieldInView(), []);
@@ -334,7 +347,8 @@ export default function Connections() {
         if (!cancelled) {
           setSt(s);
           setFailed(null);
-          const kind = s.provider?.split(".")[0];
+          // The company of the key the agent is on, else of the first saved key (on Caelza Free, the key it had).
+          const kind = (s.provider && s.keys.includes(s.provider) ? s.provider : s.keys[0])?.split(".")[0];
           if (kind && providerById(catalog, kind)) setCompany(kind);
         }
       })
@@ -353,12 +367,22 @@ export default function Connections() {
     return provider ? { ...c, keyUrl: provider.key_page || c.keyUrl, keyLink: `Get a ${provider.label} key` } : c;
   }, [provider]);
 
+  const companyRef = st ? keyRefFor(company, st.keys, st.provider) : null;
+  const label = (ref: string) => {
+    const kind = ref.split(".")[0] ?? ref;
+    return providerById(catalog, kind)?.label ?? kind;
+  };
   const brainNow = st?.provider
     ? isFree(st.provider)
-      ? "Your agent is on Caelza Free."
-      : st.set.brain
-        ? `Your agent thinks with your ${st.provider.split(".")[0]} key${st.model ? ` (${brainName(st.model)})` : ""}.`
+      ? `Your agent is on Caelza Free${st.model ? ` (${brainName(st.model)})` : ""}.`
+      : st.keys.includes(st.provider)
+        ? `Your agent thinks with your ${label(st.provider)} key${st.model ? ` (${brainName(st.model)})` : ""}.`
         : `Your agent thinks on this device${st.model ? ` with ${brainName(st.model)}` : ""}.`
+    : null;
+  // Keys saved but not in use right now: still there, one pick away in the Model list.
+  const idle = st ? st.keys.filter((r) => r !== st.provider) : [];
+  const keptLine = idle.length
+    ? `Still saved: your ${idle.map(label).join(", ")} key${idle.length > 1 ? "s" : ""}. Pick ${idle.length > 1 ? "one" : "it"} in the Model list to switch back.`
     : null;
 
   return (
@@ -377,6 +401,8 @@ export default function Connections() {
           Your agent has no brain yet. <Link className="cz-link" to="/setup">Set it up first</Link>.
         </p>
       ) : null}
+      {/* One list of every brain, first: what the agent thinks with is the first thing to change here. */}
+      <ModelPicker st={st} onChanged={refresh} freeTick={freeTick} />
       {CONNECTIONS.map((c) =>
         c.id === "brain" ? (
           <KeyCard
@@ -384,11 +410,18 @@ export default function Connections() {
             c={brainCard}
             st={st}
             onChanged={refresh}
-            removeNote="Remove puts your agent back on the free brain on this device."
+            removeNote={companyRef && companyRef === st?.provider ? "Remove puts your agent back on the free brain on this device." : "Remove deletes only this company's key."}
+            isSetOverride={st ? companyRef !== null : undefined}
+            target={companyRef}
             saveExtra={() => (provider ? { kind: provider.id, model: defaultModel(modelRows(provider, null)) } : undefined)}
             extra={
               <div className="mt-2 space-y-2">
                 {brainNow ? <p className="text-sm text-pc-text" data-brain-now>{brainNow}</p> : null}
+                {keptLine ? (
+                  <p className="text-sm" style={MUTED} data-brain-kept>
+                    {keptLine}
+                  </p>
+                ) : null}
                 <label className="block text-sm">
                   <span className="cz-kicker">Company</span>
                   <select className="cz-input" value={company} onChange={(e) => setCompany(e.target.value)} data-brain-company>
@@ -406,8 +439,7 @@ export default function Connections() {
           <KeyCard key={c.id} c={c} st={st} onChanged={refresh} />
         ),
       )}
-      <FreeCard st={st} onChanged={refresh} />
-      <ModelPicker st={st} onChanged={refresh} />
+      <FreeCard st={st} onChanged={refresh} onGate={() => setFreeTick((n) => n + 1)} />
     </div>
   );
 }

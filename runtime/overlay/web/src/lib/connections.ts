@@ -23,6 +23,7 @@ import {
   matonTools,
   plainError,
   providerRefs,
+  savedKeyRefs,
   statusOf,
   type ConnectionId,
 } from "@/lib/connections.logic";
@@ -38,6 +39,10 @@ export interface ConnectionsState {
   model: string | null;
   /** Every provider in the config. */
   refs: string[];
+  /** Every key brain with a key saved (`<kind>.<alias>`), whichever brain the agent is on now. */
+  keys: string[];
+  /** The model saved on each provider, by `<kind>.<alias>`. */
+  models: Record<string, string | null>;
   /** Whether each card's key is saved (never the key). */
   set: Record<ConnectionId, boolean>;
   /** The agent's MCP bundles (kept when Maton is added or removed). */
@@ -70,21 +75,21 @@ export async function readConnections(): Promise<ConnectionsState> {
     getProp(`${ELEVEN_SECTION}.default.api_key`).then((p) => p.populated === true).catch(() => false),
   ]);
   const refs = providerRefs(providers.map((e) => e.path));
-  let model: string | null = null;
-  let brainSet = false;
-  if (provider) {
-    const m = providers.find((e) => e.path === `providers.models.${provider}.model`);
-    model = str(m?.value);
-    if (isKeyRef(provider, FREE_REF)) brainSet = providers.find((e) => e.path === keyPath(provider))?.populated === true;
-  }
+  const keys = savedKeyRefs(providers, FREE_REF);
+  const models: Record<string, string | null> = {};
+  for (const r of refs) models[r] = str(providers.find((e) => e.path === `providers.models.${r}.model`)?.value);
+  const model = provider ? (models[provider] ?? null) : null;
   return {
     agent,
     provider,
     model,
     refs,
+    keys,
+    models,
     bundles,
     set: {
-      brain: brainSet,
+      // A key brain stays saved while the agent is on Caelza Free or the local model.
+      brain: keys.length > 0,
       maton: serverConnected(servers, MATON.name) && bundles.includes(MATON.name),
       elevenlabs: eleven,
     },
@@ -124,13 +129,14 @@ export async function saveKey(id: ConnectionId, key: string, st: ConnectionsStat
   }
 }
 
-/** Test the saved key; resolves when it works, rejects with plain words when it doesn't. */
-export async function testKey(id: ConnectionId, st: ConnectionsState): Promise<void> {
+/** Test the saved key (`target`: which key brain, default the one the agent is on); resolves when it works, rejects with plain words when it doesn't. */
+export async function testKey(id: ConnectionId, st: ConnectionsState, target?: string | null): Promise<void> {
   try {
     if (id === "brain") {
-      if (!st.provider) throw new Error("API 404: no brain");
-      const dot = st.provider.indexOf(".");
-      await getCatalogModels(st.provider.slice(0, dot), st.provider.slice(dot + 1));
+      const ref = target ?? (st.provider && st.keys.includes(st.provider) ? st.provider : null);
+      if (!ref) throw new Error("API 404: no brain");
+      const dot = ref.indexOf(".");
+      await getCatalogModels(ref.slice(0, dot), ref.slice(dot + 1));
       return;
     }
     if (id === "maton") {
@@ -148,14 +154,21 @@ export async function testKey(id: ConnectionId, st: ConnectionsState): Promise<v
   }
 }
 
-/** Remove the key. The brain first goes back to the local brain; without one there is nothing to go back to, so it refuses. */
-export async function removeKey(id: ConnectionId, st: ConnectionsState): Promise<void> {
+/**
+ * Remove a key (`target`: which key brain, default the one the agent is on).
+ * Only that key goes. When the agent is thinking with it, the agent first goes
+ * back to the local brain; without one there is nothing to go back to, so it refuses.
+ */
+export async function removeKey(id: ConnectionId, st: ConnectionsState, target?: string | null): Promise<void> {
   if (id === "brain") {
-    if (!st.provider || !isKeyRef(st.provider, FREE_REF)) return;
-    const local = localRef(st.refs);
-    if (!local) throw new Error("Set up the free brain on this device first, so your agent still has a brain without the key.");
-    await patchConfig([{ op: "replace", path: `agents.${st.agent}.model_provider`, value: local }]);
-    await deleteProp(keyPath(st.provider));
+    const ref = target ?? st.provider;
+    if (!ref || !isKeyRef(ref, FREE_REF)) return;
+    if (st.provider === ref) {
+      const local = localRef(st.refs);
+      if (!local) throw new Error("Set up the free brain on this device first, so your agent still has a brain without the key.");
+      await patchConfig([{ op: "replace", path: `agents.${st.agent}.model_provider`, value: local }]);
+    }
+    await deleteProp(keyPath(ref));
     await reloadDaemon().catch(() => undefined);
     return;
   }

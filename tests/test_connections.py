@@ -94,9 +94,11 @@ def test_the_test_button_states():
 
 
 def test_a_model_change_goes_to_the_agent_that_is_there():
-    assert "giveBrain(st.agent, source === \"local\" ? \"local\" : \"key\", modelStaged(provider, picked))" in PICKER
+    assert "giveBrain(st.agent, plan.door, modelStaged(plan.provider, plan.model))" in PICKER
     assert "quickstartApply" not in PICKER
-    assert "getCatalogModels(provider.slice(0, dot), provider.slice(dot + 1))" in PICKER
+    assert "getCatalogModels(kind, alias)" in PICKER
+    model_logic = read(LIB / "modelPicker.logic.ts")
+    assert 'door: source === "local" ? "local" : "key"' in model_logic
 
 
 def test_caelza_free_is_gated_on_error_reports_and_off_by_default():
