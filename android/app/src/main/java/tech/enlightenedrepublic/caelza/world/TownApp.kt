@@ -22,7 +22,7 @@ object TownApp {
     const val ACTIVITY = "com.godot.game.GodotApp"
     /** The town app's APK (a GitHub release asset); the same address as web TOWN_APP_URL. */
     const val DOWNLOAD_URL =
-        "https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-v0.1.0-test/ether-hollow-town-debug.apk"
+        "https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-latest/ether-hollow-town.apk"
 
     /** Intent extras: who to watch (its name in town) and which plot to stand at. The town may read them. */
     const val EXTRA_FOLLOW = "follow"

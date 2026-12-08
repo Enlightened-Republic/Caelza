@@ -180,7 +180,7 @@ export function residentLine(r: TownTabResident | null): string {
 export const TOWN_APP_PACKAGE = 'online.enlightenedrepublic.etherhollow';
 /** The town app's APK (a GitHub release asset; Android's own installer takes it from the browser). */
 export const TOWN_APP_URL =
-  'https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-v0.1.0-test/ether-hollow-town-debug.apk';
+  'https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-latest/ether-hollow-town.apk';
 
 /** What the Caelza Android app gives the dashboard for the town app (all optional: older apps have none). */
 export interface TownAppBridge {
