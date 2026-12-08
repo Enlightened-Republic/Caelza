@@ -71,6 +71,14 @@ test("upgrade: anything the owner or the agent wrote stays, and so do current st
   assert.ok(!isCurrentStarter("AGENTS.md", seeded("AGENTS.md", "upstream", "Bob")));
 });
 
+test("upgrade: a TOOLS.md with the tool guide is not a starter (the Runtime keeps the guide)", () => {
+  // agent/tools_guide.rs puts its guide between markers above 0046's notes; the dashboard leaves it be.
+  const [title, ...rest] = STARTERS["TOOLS.md"]!.split("\n\n");
+  const guided = `${title}\n\n## My tools, and when I reach for them\n<!-- caelza:tools-guide 0123456789abcdef (Caelza keeps this current; notes go below) -->\nOne promise first: I ask before buying, sending, posting or deleting anything.\n<!-- /caelza:tools-guide -->\n\n## My notes\n\n${rest.join("\n\n")}`;
+  assert.equal(upgradedText("TOOLS.md", guided, "main"), null);
+  assert.ok(!isCurrentStarter("TOOLS.md", guided));
+});
+
 test("matchTemplate: a placeholder is one line, the same value each time it appears", () => {
   assert.deepEqual(matchTemplate("Hi {agent}. Bye {agent}.", "Hi Bo. Bye Bo."), { agent: "Bo" });
   assert.equal(matchTemplate("Hi {agent}. Bye {agent}.", "Hi Bo. Bye Al."), null);
