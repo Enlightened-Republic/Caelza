@@ -20,6 +20,14 @@ import {
   townOrigin,
   townResidents,
   townSrc,
+  getTownApp,
+  openTownApp,
+  TOWN_APP_PACKAGE,
+  TOWN_APP_URL,
+  TOWN_APP_WORDS,
+  townAppInstalled,
+  townBridge,
+  townMode,
   type TownConfigSlice,
   type TownTabResident,
 } from './town.logic.ts';
@@ -132,4 +140,47 @@ test('the frame may run the town but not navigate the dashboard', () => {
   }
   assert.ok(!TOWN_SANDBOX.includes('allow-top-navigation'));
   assert.equal(TOWN_ALLOW, 'fullscreen; autoplay; gamepad');
+});
+
+test('phones get the town app, desktop keeps the frame', () => {
+  const android = 'Mozilla/5.0 (Linux; Android 13; REVVL 7 5G) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36';
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+  const bridge = { open: () => true, installed: () => true, getApp: () => undefined };
+  assert.equal(townMode(bridge, windows), 'app', 'the Caelza app says so with its bridge');
+  assert.equal(townMode(null, android), 'app', 'an Android browser cannot hold the web town either');
+  assert.equal(townMode(undefined, windows), 'web');
+  assert.equal(townMode({}, windows), 'web', 'an object without open is not the bridge');
+  assert.equal(townMode(null, ''), 'web');
+  assert.equal(townBridge('caelzaTown'), null);
+});
+
+test('the bridge opens the town app, or says it could not', () => {
+  const calls: Array<[string, string]> = [];
+  const bridge = { open: (f: string, v: string) => (calls.push([f, v]), true), installed: () => true };
+  assert.equal(openTownApp(bridge, '  Tripp  ', null), true);
+  assert.equal(openTownApp(bridge, null, 'B'), true);
+  assert.equal(openTownApp(bridge, 'x'.repeat(40), 'ABCD'), true);
+  assert.deepEqual(calls, [['Tripp', ''], ['', 'B'], ['x'.repeat(24), 'ABC']]);
+  assert.equal(openTownApp(null, 'Tripp', null), false);
+  assert.equal(openTownApp({ open: () => false }, null, null), false, 'not installed');
+  assert.equal(openTownApp({ open: () => { throw new Error('gone'); } }, null, null), false);
+  assert.equal(townAppInstalled(bridge), true);
+  assert.equal(townAppInstalled({ open: () => true }), false, 'an older app cannot say: offer the download');
+  assert.equal(townAppInstalled({ open: () => true, installed: () => { throw new Error('x'); } }), false);
+  assert.equal(townAppInstalled(null), false);
+  let got = 0;
+  assert.equal(getTownApp({ open: () => true, getApp: () => { got += 1; } }), true);
+  assert.equal(got, 1);
+  assert.equal(getTownApp(null), false, 'no bridge: the link itself opens the download');
+});
+
+test('the phone card says what to do in plain words', () => {
+  assert.equal(TOWN_APP_PACKAGE, 'online.enlightenedrepublic.etherhollow');
+  assert.ok(TOWN_APP_URL.startsWith('https://github.com/Enlightened-Republic/Caelza/releases/download/'));
+  assert.ok(TOWN_APP_URL.endsWith('.apk'));
+  assert.equal(TOWN_APP_WORDS.title, 'Ether Hollow runs as its own app on phones');
+  assert.equal(TOWN_APP_WORDS.open, 'Open Ether Hollow');
+  assert.equal(TOWN_APP_WORDS.get, 'Get the town app');
+  assert.ok(TOWN_APP_WORDS.get_body.includes('Allow from this source'));
+  assert.ok(!/WebGL|APK|intent|sideload/i.test(Object.values(TOWN_APP_WORDS).join(' ')), 'no jargon');
 });
