@@ -1,0 +1,106 @@
+The tool guide (Hailey, 2026-12-05): an agent's TOOLS.md opens with a short,
+plain-language map of the tools Caelza ships, grouped by what they are for (my
+phone/Body, memory and diary, my look and voice and the files about us, Ether
+Hollow and RC, the web, files and shell, asking/sending/reminders), one line
+each on WHEN to reach for them. The tool schemas already say how. It starts
+with the one promise: ask before buying, sending, posting or deleting.
+
+It is built from the tools the agent really has, every time its tools are put
+together for the owner's own session (Agent::from_config for the dashboard
+chat, assemble_channel_agent_tools for Telegram and the other channels), so a
+phone with the Body, a PC without it and an agent whose memory is off each get
+their own, and it follows tools as they come and go. MCP tools are matched by
+their bare name (`body__sensors_battery` is `sensors_battery`); MCP tools that
+load on demand behind `tool_search` count too. Sessions that see fewer tools
+(a narrowed principal, an isolated or IDE session, MCP not connected) never
+write it, so a narrower view cannot shrink the guide. A tool Caelza does not
+describe gets one line, "Other tools describe themselves."
+
+On a phone (built-ins + the app's Body) the whole TOOLS.md is about 2,200
+characters; with the Mind's brain tools and the Termux Body's web tools too it
+stays under 2,800.
+
+Nothing an owner or an agent wrote is overwritten (agent/tools_guide.rs, in the overlay):
+
+- The guide sits between two markers; the start marker carries a fingerprint
+  of the lines Caelza wrote. A guide still exactly Caelza's is refreshed in
+  place; one anybody edited is theirs and is left alone.
+- TOOLS.md still word for word a starter (0046's, or upstream's cheat sheet
+  that 0.8.5 and older seeded) becomes 0046's starter with the guide above a
+  "## My notes" heading and the notes paragraph.
+- A TOOLS.md anyone wrote in gets the guide appended once, at the end. A
+  marker file beside it (`.caelza-tools-guide`) records that a guide went in,
+  so one the owner deleted stays deleted.
+
+Existing agents (Lio and the rest) get it the same way at their next start.
+The dashboard's starter upgrade (lib/starter.logic.ts) leaves a TOOLS.md with
+the guide alone, since it is no longer word for word a starter.
+
+diff --git a/crates/caelza-channels/src/orchestrator/mod.rs b/crates/caelza-channels/src/orchestrator/mod.rs
+index 62a3464..f5e27e0 100644
+--- a/crates/caelza-channels/src/orchestrator/mod.rs
++++ b/crates/caelza-channels/src/orchestrator/mod.rs
+@@ -16360,8 +16360,19 @@ async fn assemble_channel_agent_tools(
+         escalate_handle,
+         channel_room_handle,
+         activated_handle,
++        mcp_tool_names,
+         ..
+     } = assembled;
++    // Caelza: the channel agent is the owner's full session too, so TOOLS.md's tool
++    // guide follows what it has (agent::tools_guide).
++    caelza_runtime::agent::tools_guide::refresh_for_agent(
++        &config.agent_workspace_dir(agent_alias),
++        agent_alias,
++        &caelza_runtime::agent::tools_guide::guide_tool_names(
++            registry.iter().map(|t| t.name()),
++            mcp_tool_names.iter().map(String::as_str),
++        ),
++    );
+     ChannelAssembledTools {
+         // Keep the registry SEALED out to `start_channels` (no `into_inner()`):
+         // it flows into `ChannelRuntimeContext.tools_registry` and then the
+diff --git a/crates/caelza-runtime/src/agent/agent.rs b/crates/caelza-runtime/src/agent/agent.rs
+index fc7ecd0..3398cb7 100644
+--- a/crates/caelza-runtime/src/agent/agent.rs
++++ b/crates/caelza-runtime/src/agent/agent.rs
+@@ -3033,8 +3033,8 @@ impl Agent {
+             activated_handle,
+             tool_search_handle,
+             // from_config performs no per-turn tool_filter_groups filtering
+-            // itself, so mcp_tool_names is dropped here along with `registry`'s
+-            // already-consumed sibling fields via `..`.
++            // itself; Caelza reads mcp_tool_names only for TOOLS.md's tool guide.
++            mcp_tool_names,
+             ..
+         } = assembled;
+         // Nested delegation has no principal-agent ceiling parameter yet. A
+@@ -3044,6 +3044,16 @@ impl Agent {
+         if principal_allowed_tools.is_some() {
+             registry.retain(|tool| !tool.requires_unrestricted_principal());
+         }
++        // Caelza: TOOLS.md's tool guide follows the tools this agent really has. Only
++        // the owner's own full session writes it (no narrowed principal, no isolated or
++        // IDE session, MCP connected), so a narrower view never shrinks the guide.
++        if principal_allowed_tools.is_none() && !exclude_memory && session_cwd.is_none() && initialize_mcp {
++            let names = crate::agent::tools_guide::guide_tool_names(
++                registry.iter().map(|t| t.name()),
++                mcp_tool_names.iter().map(String::as_str),
++            );
++            crate::agent::tools_guide::refresh_for_agent(&agent_workspace, agent_alias, &names);
++        }
+         // Thread the sealed registry straight to the builder - `.tools(...)` now
+         // takes a `ScopedToolRegistry`, so no `into_inner()` unwrap here.
+         let tools = registry;
+diff --git a/crates/caelza-runtime/src/agent/mod.rs b/crates/caelza-runtime/src/agent/mod.rs
+index 953f386..2af4877 100644
+--- a/crates/caelza-runtime/src/agent/mod.rs
++++ b/crates/caelza-runtime/src/agent/mod.rs
+@@ -22,6 +22,7 @@ pub mod system_prompt;
+ pub mod thinking;
+ pub(crate) mod tool_call_format;
+ pub mod tool_execution;
++pub mod tools_guide;
+ pub mod tool_receipts;
+ pub(crate) mod turn;
+ 

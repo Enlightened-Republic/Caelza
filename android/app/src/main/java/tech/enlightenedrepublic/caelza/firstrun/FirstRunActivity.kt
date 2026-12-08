@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import tech.enlightenedrepublic.caelza.R
 import tech.enlightenedrepublic.caelza.RuntimeService
 import tech.enlightenedrepublic.caelza.body.SensorPermissions
@@ -46,21 +47,42 @@ class FirstRunActivity : AppCompatActivity() {
     private lateinit var store: RuntimeStore
     private var step = FirstRun.Step.HELLO
     private var door: FirstRun.Door? = null
+    /** Opened from the dashboard for one door: save the brain, restart the Runtime, close; the rest of the wizard is not walked again. */
+    private var brainOnly = false
     private var busy = false
     private val lines = mutableListOf<String>()
     private var lastProgressAt = 0L
-    private val pick: ModelLadder.Pick by lazy { ModelLadder.pick(ModelLadder.ramMb(totalRam())) }
+    /** The local door's model: the quick chat model, or DeepSeek R1 once the owner asks for the thinker. */
+    private var thinker = false
+    private val ramMb: Int by lazy { ModelLadder.ramMb(totalRam()) }
+    private val pick: ModelLadder.Pick get() = ModelLadder.pick(ramMb, thinker)
     /** The key door's wheels: the curated providers and their picks (bundle/models.json, bundled). */
     private val providers: List<ModelCatalog.Provider> by lazy { ModelCatalog.load { assets.open(it) } }
+    /** Shizuku's own prompt answers here (it does not always pause this screen): the wizard moves on once it is granted. */
+    private val shizukuAnswer = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { backFromShizuku() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityFirstRunBinding.inflate(layoutInflater)
         setContentView(b.root)
         store = RuntimeStore(filesDir)
-        // Recreated (not a rotation, which the manifest keeps in place): back to the step the owner was on.
-        savedInstanceState?.getString(STATE_STEP)?.let { step = runCatching { FirstRun.Step.valueOf(it) }.getOrDefault(step) }
+        // Recreated (not a rotation, which the manifest keeps in place), or opened again after
+        // Android dropped the app while the owner was in Shizuku: back to the step the owner was on.
+        step = FirstRun.resume(savedInstanceState?.getString(STATE_STEP) ?: prefs().getString(FirstRun.STEP, null))
         savedInstanceState?.getString(STATE_DOOR)?.let { door = runCatching { FirstRun.Door.valueOf(it) }.getOrNull() }
+        brainOnly = savedInstanceState?.getBoolean(STATE_BRAIN_ONLY) ?: false
+        if (savedInstanceState == null) {
+            FirstRun.doorFrom(intent.getStringExtra(FirstRun.EXTRA_DOOR))?.let {
+                step = FirstRun.Step.BRAIN
+                door = it
+                brainOnly = true
+            }
+        }
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuAnswer)
+        } catch (_: Throwable) {
+            // Shizuku not installed: its step says so.
+        }
         b.primary.setOnClickListener { onPrimary() }
         b.secondary.setOnClickListener { onSecondary() }
         b.tertiary.setOnClickListener { onTertiary() }
@@ -71,11 +93,43 @@ class FirstRunActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_STEP, step.name)
         door?.let { outState.putString(STATE_DOOR, it.name) }
+        outState.putBoolean(STATE_BRAIN_ONLY, brainOnly)
     }
 
     override fun onResume() {
         super.onResume()
-        if (!busy) render()
+        if (!busy) backFromShizuku()
+    }
+
+    override fun onDestroy() {
+        try {
+            Shizuku.removeRequestPermissionResultListener(shizukuAnswer)
+        } catch (_: Throwable) {
+        }
+        super.onDestroy()
+    }
+
+    /** Where the wizard is, saved at once: the owner may leave for Shizuku and Android may drop this app meanwhile. */
+    private fun goTo(next: FirstRun.Step) {
+        step = next
+        prefs().edit().putString(FirstRun.STEP, next.name).putBoolean(FirstRun.SHIZUKU_AWAY, false).apply()
+    }
+
+    /** Back on screen: past the Shizuku step once it is ready (when the owner went there from it), else the same step. */
+    private fun backFromShizuku() {
+        if (busy) return
+        val away = prefs().getBoolean(FirstRun.SHIZUKU_AWAY, false)
+        val ready = runCatching { ShizukuStatus.state() == ShizukuStatus.State.READY }.getOrDefault(false)
+        val next = FirstRun.afterShizuku(step, ready, away)
+        if (next != step) {
+            lines.clear()
+            goTo(next)
+        }
+        render()
+    }
+
+    private fun markShizukuAway() {
+        prefs().edit().putString(FirstRun.STEP, step.name).putBoolean(FirstRun.SHIZUKU_AWAY, true).apply()
     }
 
     @Deprecated("Deprecated in Java")
@@ -143,6 +197,7 @@ class FirstRunActivity : AppCompatActivity() {
                 FirstRun.Door.LOCAL -> {
                     val mib = (pick.downloadBytes + LlamaPin.CURRENT.bytes) / 1024 / 1024
                     show(R.string.fr_local_title, FirstRun.pickLine(pick) + "\n\n" + getString(R.string.fr_local_more), getString(R.string.fr_download, mib))
+                    secondary(if (thinker) R.string.fr_local_quick else R.string.fr_local_thinker)
                     tertiary(R.string.fr_back)
                 }
                 FirstRun.Door.KEY -> {
@@ -254,10 +309,12 @@ class FirstRunActivity : AppCompatActivity() {
         if (busy) return
         when (step) {
             FirstRun.Step.BRAIN -> {
-                door = FirstRun.Door.KEY
+                // On the local door's screen the second button swaps the chat model and the thinker.
+                if (door == FirstRun.Door.LOCAL) thinker = !thinker else door = FirstRun.Door.KEY
                 render()
             }
             FirstRun.Step.SHIZUKU -> {
+                markShizukuAway()
                 if (!ShizukuStatus.request()) render()
             }
             else -> Unit
@@ -283,7 +340,7 @@ class FirstRunActivity : AppCompatActivity() {
             finishSetup()
             return
         }
-        step = next
+        goTo(next)
         render()
     }
 
@@ -349,12 +406,13 @@ class FirstRunActivity : AppCompatActivity() {
         val binary = store.currentBinary
         if (binary == null) {
             line(getString(R.string.fr_needs_runtime))
-            step = FirstRun.Step.RUNTIME
+            goTo(FirstRun.Step.RUNTIME)
             door = null
             render()
             return
         }
         work {
+            val pick = pick
             BugReport.append(installLog, "== the local door from the first run (${pick.ramMb} MiB RAM: ${pick.agent.name})")
             val downloader = HttpDownloader()
             val llama = LlamaRuntime(filesDir)
@@ -366,11 +424,13 @@ class FirstRunActivity : AppCompatActivity() {
                 models.download(g, downloader, ::progress)
                 say(getString(R.string.fr_verified, g.file))
             }
-            models.writeServe(ModelServe(pick.agent.file))
+            models.writeServe(ModelServe.of(pick))
+            // The profiles the agent is pointed at must exist first: the Runtime refuses a name with no section.
+            store.ensureLocalProfiles()
             CaelzaCli(binary, filesDir, log = ::say).configure(FirstRun.localConfig(pick))
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             say(getString(R.string.fr_that_worked_local, pick.agent.name))
-            runOnUiThread { advance() }
+            runOnUiThread { afterBrain() }
         }
     }
 
@@ -379,7 +439,7 @@ class FirstRunActivity : AppCompatActivity() {
         val binary = store.currentBinary
         if (binary == null) {
             line(getString(R.string.fr_needs_runtime))
-            step = FirstRun.Step.RUNTIME
+            goTo(FirstRun.Step.RUNTIME)
             door = null
             render()
             return
@@ -393,15 +453,31 @@ class FirstRunActivity : AppCompatActivity() {
             return
         }
         work {
+            store.ensureLocalProfiles()
             CaelzaCli(binary, filesDir, log = ::line).configure(FirstRun.keyConfig(p, model, key))
             ModelStore(File(store.configDir, ModelStore.DIR)).clearServe()
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             line(getString(R.string.fr_that_worked_key, p.label))
-            runOnUiThread { advance() }
+            runOnUiThread { afterBrain() }
         }
     }
 
+    /**
+     * The brain is saved. From the dashboard's cards: the Runtime restarts on it (the config was
+     * written beside a running Runtime) and the dashboard comes back; in the full first run, on to
+     * the next step.
+     */
+    private fun afterBrain() {
+        if (!brainOnly) {
+            advance()
+            return
+        }
+        if (store.currentBinary != null) RuntimeService.restart(this)
+        finish()
+    }
+
     private fun openShizuku() {
+        markShizukuAway()
         val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
         try {
             startActivity(launch ?: Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_SITE)))
@@ -423,7 +499,8 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun finishSetup() {
-        prefs().edit().putBoolean(FirstRun.DONE, true).apply()
+        // Done: the next "Set up with Cael" starts from the top; the dashboard then asks the owner to meet the agent.
+        prefs().edit().putBoolean(FirstRun.DONE, true).remove(FirstRun.STEP).remove(FirstRun.SHIZUKU_AWAY).apply()
         if (store.currentBinary != null) RuntimeService.start(this)
         finish()
     }
@@ -431,6 +508,7 @@ class FirstRunActivity : AppCompatActivity() {
     companion object {
         private const val STATE_STEP = "step"
         private const val STATE_DOOR = "door"
+        private const val STATE_BRAIN_ONLY = "brain_only"
         const val CAEL_SOUL = "cael.system.md"
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val SHIZUKU_SITE = "https://shizuku.rikka.app/"

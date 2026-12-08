@@ -281,9 +281,10 @@ export function recentSessions<T extends SessionSlice>(sessions: T[], now = Date
     .slice(0, limit);
 }
 
-export function sessionLabel(session: SessionSlice): string {
+/** A chat's line on Home: its own name, else who it was with (the agent's name when known, never just the alias). */
+export function sessionLabel(session: SessionSlice, agentName?: string): string {
   if (session.name) return session.name;
-  const who = session.agent_alias ?? 'agent';
+  const who = agentName || session.agent_alias || 'agent';
   const where = session.channel_id ? ` on ${session.channel_id}` : '';
   return `${who}${where}`;
 }

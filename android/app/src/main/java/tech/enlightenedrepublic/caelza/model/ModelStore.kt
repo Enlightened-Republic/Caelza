@@ -169,19 +169,42 @@ object VerifiedDownload {
     }
 }
 
-/** What llama-server serves, the app's `serve.sh`: written by the first run, read by the service. */
-data class ModelServe(val model: String, val port: Int = ModelLadder.SERVER_PORT, val ctx: Int = ModelLadder.CONTEXT) {
-    fun toJson(): JSONObject = JSONObject().put("model", model).put("port", port).put("ctx", ctx)
+/**
+ * What llama-server serves, the app's `serve.sh`: written by the first run, read by the service.
+ * [thinker] is DeepSeek R1 (its thinking capped), else the chat model (its thinking off).
+ */
+data class ModelServe(
+    val model: String,
+    val port: Int = ModelLadder.SERVER_PORT,
+    val thinker: Boolean = ModelLadder.byFile(model)?.thinker ?: false,
+    val ctx: Int = if (thinker) ModelLadder.CONTEXT_THINKER else ModelLadder.CONTEXT,
+) {
+    fun toJson(): JSONObject = JSONObject().put("model", model).put("port", port).put("ctx", ctx).put("thinker", thinker)
 
     companion object {
         const val FILE = "serve.json"
 
+        /**
+         * A file from before the ladder said what it serves (no `thinker`: v0.8.5 and earlier,
+         * always R1 at `-c 4096`) gets its kind from the pin, or from the name, and that
+         * kind's context: 4096 leaves R1 no room to think past a phone-sized prompt.
+         */
         fun fromJson(text: String): ModelServe? = try {
             val o = JSONObject(text)
-            ModelServe(o.getString("model"), o.optInt("port", ModelLadder.SERVER_PORT), o.optInt("ctx", ModelLadder.CONTEXT))
+            val model = o.getString("model")
+            val port = o.optInt("port", ModelLadder.SERVER_PORT)
+            if (o.has("thinker")) {
+                val thinker = o.getBoolean("thinker")
+                ModelServe(model, port, thinker, o.optInt("ctx", if (thinker) ModelLadder.CONTEXT_THINKER else ModelLadder.CONTEXT))
+            } else {
+                ModelServe(model, port, ModelLadder.byFile(model)?.thinker ?: model.contains("-R1-"))
+            }
         } catch (_: Exception) {
             null
         }
+
+        /** What the first run writes for a pick. */
+        fun of(pick: ModelLadder.Pick): ModelServe = ModelServe(pick.agent.file, ModelLadder.SERVER_PORT, pick.thinker, pick.ctx)
     }
 }
 

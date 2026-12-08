@@ -34,7 +34,7 @@ android/
         ├── body/CaelzaNotificationListener.kt, body/SensorPermissions.kt  the status-bar listener; what is granted and how to ask
         ├── body/BodyHome.kt        files/.caelza-body: run/http-token, logs/device-actions.log, snapshots/, tmp/
         ├── firstrun/FirstRunActivity.kt, firstrun/FirstRun.kt  Cael's first run: the steps, the two doors, what each writes
-        ├── model/ModelLadder.kt    scripts/model_ladder.py's phone branch: the DeepSeek R1 GGUF pins by RAM
+        ├── model/ModelLadder.kt    scripts/model_ladder.py's phone branch: the chat model and the R1 thinker, pinned
         ├── model/ModelStore.kt     files/.caelza/models: resumable, verified downloads; serve.json
         ├── model/LlamaRuntime.kt   llama.cpp's Android build, pinned by tag + sha256, under files/runtime/llama/<tag>/
         └── runtime/CaelzaCli.kt    `caelza config set --no-interactive` through the installed Runtime; Cael's workspace
@@ -135,10 +135,12 @@ doors, and the contract against the Python server's `list-tools`
    installed, a brain chosen, Shizuku, the permissions with their reasons,
    the battery exemption, a word about hubs, start. The brain has two doors.
    *Free and local* downloads llama.cpp's prebuilt Android build (pinned by
-   tag and sha256) and the DeepSeek R1 GGUF the phone's RAM allows (the 1.5B
-   under 6 GB, the 7B above, Cael always on the 1.5B), verified against the
-   ladder's pins, then runs `llama-server` on `127.0.0.1:8080` beside the
-   Runtime, which is where the Runtime's `llamacpp` provider looks. *Bring
+   tag and sha256) and one GGUF for the agent and Cael: Qwen3 1.7B with its
+   thinking off, or with "Use the thinker" DeepSeek R1 by RAM (the 1.5B under
+   6 GB, the 7B above), verified against the ladder's pins, then runs
+   `llama-server` on `127.0.0.1:8080` beside the Runtime (thinking off or
+   capped, one slot, the prompt cache in RAM, the performance cores only),
+   which is where the Runtime's `llamacpp` provider looks. *Bring
    your own key* takes an Anthropic, OpenAI or OpenRouter key and model. Both
    doors write the config through the installed Runtime's own `caelza config
    set`, create Cael as `agents.cael` on the guide profile and give him his

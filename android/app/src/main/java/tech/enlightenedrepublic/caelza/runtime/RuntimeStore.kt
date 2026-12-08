@@ -146,7 +146,8 @@ class RuntimeStore(val home: File) {
         // An `[agents.main]` another writer made first (the app's own first run sets its model with
         // `caelza config set` before the Body is wired) gets the two lines it lacks; without them the
         // Runtime refuses to start the agent ("risk_profile does not name a configured risk_profiles entry").
-        val repaired = repairGuideProfile(repairMainAgent(text))
+        // An agent the local door set up before the local profiles moves to them (appended below, same write).
+        val repaired = repairLocalRuntimeProfile(localDoorProfiles(repairGuideProfile(repairMainAgent(text))))
         if (repaired != text) {
             text = repaired
             changed = true
@@ -156,12 +157,28 @@ class RuntimeStore(val home: File) {
         if (!text.contains("[mcp_bundles.body]")) add.append(BODY_BUNDLE)
         if (!AGENTS_MAIN.containsMatchIn(text)) add.append(AGENT_MAIN)
         if (!RISK_PHONE.containsMatchIn(text)) add.append(riskProfileBlock())
+        add.append(missingLocalProfiles(text))
         if (add.isNotEmpty()) {
             text = text + (if (text.endsWith("\n") || text.isEmpty()) "" else "\n") + add
             changed = true
         }
         if (changed) config.writeText(text)
         return changed
+    }
+
+    /**
+     * The profiles the local door names ([LOCAL_PROFILE]) and the key door goes back to
+     * ([KEY_PROFILE]), appended when the config lacks them; the first run calls this before it
+     * points the agent at them, since the Runtime refuses a profile name with no section.
+     */
+    fun ensureLocalProfiles(): Boolean {
+        val config = ensureConfig()
+        val before = config.readText()
+        val text = repairLocalRuntimeProfile(before)
+        val add = missingLocalProfiles(text)
+        if (add.isEmpty() && text == before) return false
+        config.writeText(text + (if (add.isEmpty() || text.endsWith("\n") || text.isEmpty()) "" else "\n") + add)
+        return true
     }
 
     private fun read(pointer: File): String? =
@@ -216,33 +233,161 @@ class RuntimeStore(val home: File) {
                 "always_ask = [\n" + list(BodyTools.names(BodyTools.Safety.DESTRUCTIVE)) + "\n]\n"
         }
 
-        private val RISK_GUIDE = Regex("""^\s*\[risk_profiles\.guide]""", RegexOption.MULTILINE)
-        private val GUIDE_DENY_ALL = Regex("""^(\s*)deny_all_tools\s*=\s*true[ \t]*$""", RegexOption.MULTILINE)
-        private val GUIDE_READONLY = Regex("""^(\s*)level\s*=\s*"readonly"[ \t]*$""", RegexOption.MULTILINE)
-        private val KEY_ALLOWED = Regex("""^\s*allowed_tools\s*=""", RegexOption.MULTILINE)
-        private val KEY_AUTO = Regex("""^\s*auto_approve\s*=""", RegexOption.MULTILINE)
-        /** Cael's one tool: he gives the owner's agent who it is when they first meet. */
-        const val GUIDE_TOOL = "shape_agent"
+        /** The local door's profiles: a small model gets a small prompt. */
+        const val LOCAL_PROFILE = "phone_chat"
+        /** What the key door points the agent back at: the phone's own risk profile, and a runtime profile with the Runtime's defaults. */
+        const val KEY_PROFILE = "phone"
 
         /**
-         * Cael's profile from before he had a tool (`readonly`, `deny_all_tools = true`, v0.6.1 and
-         * earlier) becomes the one that lets him shape the owner's agent and nothing else:
-         * supervised, `allowed_tools` and `auto_approve` both naming [GUIDE_TOOL]. Only the
-         * `[risk_profiles.guide]` section changes.
+         * The built-in tools the owner's agent keeps on the phone's own model: its memory, its look
+         * and its identity. Every tool's schema is read again with each prompt on a phone's CPU;
+         * the Runtime's full set (47 tools) is about 17,000 tokens, which no phone model reads in
+         * reasonable time, and the Body's 25 tools are another 5,000. A provider key (the key
+         * door) gives the agent all of them back.
+         */
+        val LOCAL_TOOLS = listOf("memory_recall", "memory_store", "memory_forget", "look", "identity")
+
+        /** History kept per chat on the phone's model, and memories recalled per turn. */
+        const val LOCAL_HISTORY = 12
+        const val LOCAL_RECALL = 2
+
+        /**
+         * The longest tool result the phone's model reads back (characters). A tool's answer goes
+         * into the next prompt whole; one large answer (the look tool's whole wardrobe was about
+         * 12,000 characters) took a first hello past the 6,144-token window.
+         */
+        const val LOCAL_TOOL_RESULT_CHARS = 2000
+
+        /**
+         * The prompt budget the Runtime trims the history to on the phone's model: the window
+         * ([tech.enlightenedrepublic.caelza.model.ModelLadder.CONTEXT]) less the reply's
+         * `max_tokens` (1,024), so a long chat drops its oldest turns before llama.cpp runs out
+         * of room for the answer.
+         */
+        const val LOCAL_CONTEXT_TOKENS = 5120
+
+        private val RISK_LOCAL = Regex("""^\s*\[risk_profiles\.$LOCAL_PROFILE]""", RegexOption.MULTILINE)
+        private val RUNTIME_LOCAL = Regex("""^\s*\[runtime_profiles\.$LOCAL_PROFILE]""", RegexOption.MULTILINE)
+        private val RUNTIME_KEY = Regex("""^\s*\[runtime_profiles\.$KEY_PROFILE]""", RegexOption.MULTILINE)
+
+        /**
+         * `[risk_profiles.phone_chat]`: supervised like the phone's profile, the built-ins narrowed to
+         * [LOCAL_TOOLS] and the Body's tools left out (an allow-list lets every MCP tool through, so
+         * they are excluded by name; the denylist wins). `[runtime_profiles.phone_chat]`: a short
+         * history and two recalled memories per turn.
+         */
+        fun localRiskBlock(): String {
+            val body = BodyTools.Safety.values().flatMap { BodyTools.names(it) }.sorted().map { "body__$it" }
+            return "\n# The phone's own model reads its whole prompt on the CPU every turn: a few tools, a short history.\n" +
+                "[risk_profiles.$LOCAL_PROFILE]\nlevel = \"supervised\"\nrequire_approval_for_medium_risk = true\nblock_high_risk_commands = true\n" +
+                "allowed_tools = [${LOCAL_TOOLS.joinToString(", ") { "\"$it\"" }}]\n" +
+                "excluded_tools = [\n" + body.joinToString("\n") { "  \"$it\"," } + "\n]\n"
+        }
+
+        /** The lines of `[runtime_profiles.phone_chat]`, in the order they are written. */
+        private val LOCAL_RUNTIME_LINES = listOf(
+            "max_history_messages" to "$LOCAL_HISTORY",
+            "memory_recall_limit" to "$LOCAL_RECALL",
+            "max_tool_result_chars" to "$LOCAL_TOOL_RESULT_CHARS",
+            "max_context_tokens" to "$LOCAL_CONTEXT_TOKENS",
+        )
+
+        val LOCAL_RUNTIME_BLOCK = "\n[runtime_profiles.$LOCAL_PROFILE]\n" + LOCAL_RUNTIME_LINES.joinToString("") { (k, v) -> "$k = $v\n" }
+
+        /**
+         * A `[runtime_profiles.phone_chat]` written before a line existed (v0.8.6 and earlier had only
+         * the history and the recall) gets the lines it lacks, right under its header, on the next
+         * start; a value set by hand stays. Without the tool-result cap a first hello could fail
+         * with "This request exceeds the selected model's context window".
+         */
+        fun repairLocalRuntimeProfile(text: String): String {
+            val header = RUNTIME_LOCAL.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
+            val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
+            val section = text.substring(lineEnd, sectionEnd)
+            val missing = LOCAL_RUNTIME_LINES.filter { (k, _) ->
+                !Regex("""^[ \t]*${Regex.escape(k)}[ \t]*=""", RegexOption.MULTILINE).containsMatchIn(section)
+            }
+            if (missing.isEmpty()) return text
+            val add = missing.joinToString("") { (k, v) -> "\n$k = $v" }
+            return text.substring(0, lineEnd) + add + text.substring(lineEnd)
+        }
+
+        /** The Runtime's defaults under a name the key door can point at. */
+        val KEY_RUNTIME_BLOCK = "\n# A provider's model: the Runtime's defaults.\n[runtime_profiles.$KEY_PROFILE]\nmax_tool_iterations = 0\n"
+
+        /** What of [localRiskBlock], [LOCAL_RUNTIME_BLOCK] and [KEY_RUNTIME_BLOCK] the config lacks. */
+        fun missingLocalProfiles(text: String): String {
+            val add = StringBuilder()
+            if (!RISK_LOCAL.containsMatchIn(text)) add.append(localRiskBlock())
+            if (!RUNTIME_LOCAL.containsMatchIn(text)) add.append(LOCAL_RUNTIME_BLOCK)
+            if (!RUNTIME_KEY.containsMatchIn(text)) add.append(KEY_RUNTIME_BLOCK)
+            return add.toString()
+        }
+
+        // Horizontal space only around a line: `\s` would run over the blank line before the next table.
+        private val KEY_PROVIDER_LOCAL = Regex("""^[ \t]*model_provider[ \t]*=[ \t]*"llamacpp\.local"[ \t]*$""", RegexOption.MULTILINE)
+        private val KEY_RISK_PHONE = Regex("""^([ \t]*)risk_profile[ \t]*=[ \t]*"phone"[ \t]*$""", RegexOption.MULTILINE)
+        private val KEY_RUNTIME = Regex("""^\s*runtime_profile\s*=""", RegexOption.MULTILINE)
+
+        /**
+         * An agent the local door set up before the local profiles existed (v0.8.5 and earlier: on
+         * llama.cpp with the phone's profile and no runtime profile) moves to them, so its prompt
+         * shrinks on the next start without a new download (R1's chat template carried no tools
+         * anyway). The caller makes sure the sections exist ([missingLocalProfiles]). Anything set
+         * by hand, or on a key, stays.
+         */
+        fun localDoorProfiles(text: String): String {
+            val header = AGENTS_MAIN.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
+            val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
+            var section = text.substring(lineEnd, sectionEnd)
+            if (!KEY_PROVIDER_LOCAL.containsMatchIn(section) || !KEY_RISK_PHONE.containsMatchIn(section) || KEY_RUNTIME.containsMatchIn(section)) return text
+            section = KEY_RISK_PHONE.replace(section) { "${it.groupValues[1]}risk_profile = \"$LOCAL_PROFILE\"\nruntime_profile = \"$LOCAL_PROFILE\"" }
+            return text.substring(0, lineEnd) + section + text.substring(sectionEnd)
+        }
+
+        private val RISK_GUIDE = Regex("""^\s*\[risk_profiles\.guide]""", RegexOption.MULTILINE)
+        private val GUIDE_DENY_ALL = Regex("""^(\s*)deny_all_tools\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_LEVEL = Regex("""^(\s*)level\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_ALLOWED = Regex("""^(\s*)allowed_tools\s*=.*$""", RegexOption.MULTILINE)
+        private val GUIDE_AUTO = Regex("""^(\s*)auto_approve\s*=.*$""", RegexOption.MULTILINE)
+
+        /**
+         * Cael only explains: his profile is read-only with every tool denied, whatever an earlier
+         * version wrote (v0.7.0 to v0.8.7 gave him `shape_agent`, supervised and auto-approved).
+         * `level`, `deny_all_tools`, `allowed_tools` and `auto_approve` are set (added when missing,
+         * one line each); everything else, in this section and the rest of the file, stays.
          */
         fun repairGuideProfile(text: String): String {
             val header = RISK_GUIDE.find(text) ?: return text
             val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
             val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
             var section = text.substring(lineEnd, sectionEnd)
-            section = GUIDE_DENY_ALL.replace(section) { "${it.groupValues[1]}deny_all_tools = false" }
-            section = GUIDE_READONLY.replace(section) { "${it.groupValues[1]}level = \"supervised\"" }
             val missing = StringBuilder()
-            if (!KEY_ALLOWED.containsMatchIn(section)) missing.append("\nallowed_tools = [\"$GUIDE_TOOL\"]")
-            if (!KEY_AUTO.containsMatchIn(section)) missing.append("\nauto_approve = [\"$GUIDE_TOOL\"]")
-            val repaired = text.substring(0, lineEnd) + missing + section + text.substring(sectionEnd)
-            return repaired
+            for ((key, value) in GUIDE_LINES) {
+                val re = when (key) {
+                    "level" -> GUIDE_LEVEL
+                    "deny_all_tools" -> GUIDE_DENY_ALL
+                    "allowed_tools" -> GUIDE_ALLOWED
+                    else -> GUIDE_AUTO
+                }
+                if (re.containsMatchIn(section)) {
+                    section = re.replace(section) { "${it.groupValues[1]}$key = $value" }
+                } else {
+                    missing.append("\n$key = $value")
+                }
+            }
+            return text.substring(0, lineEnd) + missing + section + text.substring(sectionEnd)
         }
+
+        /** Cael's profile, line by line: read-only, every tool denied, nothing pre-approved. */
+        private val GUIDE_LINES = listOf(
+            "level" to "\"readonly\"",
+            "deny_all_tools" to "true",
+            "allowed_tools" to "[]",
+            "auto_approve" to "[]",
+        )
 
         fun bodyServerBlock(token: String, port: Int = BODY_PORT): String = """
             |

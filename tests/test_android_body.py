@@ -87,7 +87,7 @@ def test_ladder_fixture_matches_the_model_ladder():
     # The Kotlin pins are the Python pins, literally.
     for tier, g in model_ladder.GGUF.items():
         assert f'"{g["sha256"]}"' in LADDER_KT and g["file"] in LADDER_KT and str(g["bytes"]).replace("_", "") in LADDER_KT.replace("_", ""), tier
-    assert 'GUIDE_TIER = "1.5b"' in LADDER_KT and 'SERVER_PORT = 8080' in LADDER_KT and "CONTEXT = 4096" in LADDER_KT
+    assert 'GUIDE_TIER = "1.5b"' in LADDER_KT and 'SERVER_PORT = 8080' in LADDER_KT and "CONTEXT = 6144" in LADDER_KT
 
 
 def test_the_app_carries_caels_persona_as_the_installer_writes_it():

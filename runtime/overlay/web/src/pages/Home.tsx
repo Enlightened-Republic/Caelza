@@ -3,8 +3,8 @@
 // they were away. Phone-first: one column at 390 px. The upstream dashboard
 // (uptime, sessions, channels, health, cost) lives on at /dashboard, and the
 // old `/?tab=` deep links are forwarded there.
-import { useCallback, useState } from 'react';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Brain,
@@ -16,7 +16,12 @@ import {
   RefreshCw,
   Smartphone,
   TabletSmartphone,
+  BookHeart,
+  Shirt,
+  Sparkles,
 } from 'lucide-react';
+import { useSimple } from '@/lib/simple';
+import { lastTalk, moodFor, upToLine } from '@/lib/simple.logic';
 
 import ApprovalQueue from '@/components/ApprovalQueue';
 import { Badge, Button, Card, PageHeader, StatCard } from '@/components/ui';
@@ -29,7 +34,12 @@ import { listRuns, runStatusBadge, type SopRunSummary } from '@/lib/sops';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import TownCards from './HomeTown';
 import { AgentLook } from '@/looks/Look';
-import { useAgentName } from '@/lib/agentName';
+import { loadAgentName, useAgentName } from '@/lib/agentName';
+import { parseName } from '@/lib/identity.logic';
+import { getIdentity } from '@/lib/identity';
+import { GUIDE } from '@/lib/cael.logic';
+import { upgradeStarterFilesOnce } from '@/lib/starter';
+import { NOT_NOW_KEY, existingAgent, keptKey, meetPath, meetRedirect } from './setup/meet.logic';
 import type { Session, StatusResponse } from '@/types/api';
 import { usePolling } from '@/hooks/usePolling';
 import {
@@ -68,6 +78,7 @@ const EMPTY: Loaded<never> = { data: null, error: null };
 export default function Home() {
   const [params] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [runtime, setRuntime] = useState<Loaded<StatusResponse>>(EMPTY);
   const [mind, setMind] = useState<Loaded<MindStatus>>(EMPTY);
   const [digest, setDigest] = useState<Loaded<MindDigest>>(EMPTY);
@@ -116,6 +127,58 @@ export default function Home() {
     [reload],
   );
 
+  // The phone's app makes the agent (`main`) before the dashboard loads, so the
+  // fresh-install redirect to Setup never fires there: when the owner's only
+  // agent was never given a name, Home sends them to meet it (name, personality,
+  // look), unless they kept it as it is or said "not now" in this visit.
+  // Keyed by the list's contents: the 15 s poll hands a new array each time.
+  const agentKey = agents.data ? agents.data.join('\n') : null;
+  const asksTab = !!params.get('tab');
+  useEffect(() => {
+    if (agentKey === null || asksTab) return;
+    const agentList = agentKey === '' ? [] : agentKey.split('\n');
+    const only = existingAgent(agentList);
+    if (!only) return;
+    let cancelled = false;
+    // The file itself, not the name cache: the cache says the alias when the file could not be read.
+    getIdentity(only)
+      .then((f) => {
+        if (cancelled) return;
+        const store = (s: () => Storage, key: string) => {
+          try {
+            return s().getItem(key) === '1';
+          } catch {
+            return false;
+          }
+        };
+        const to = meetRedirect(
+          agentList,
+          (a) => (a === only ? (parseName(f.content) ?? null) : undefined),
+          (a) => store(() => window.localStorage, keptKey(a)),
+          store(() => window.sessionStorage, NOT_NOW_KEY),
+        );
+        if (to) navigate(to);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [agentKey, asksTab, navigate]);
+  // Agents made by an older Caelza still have its starter files (upstream's assistant checklist,
+  // a USER.md calling the owner "User"): the ones still word for word a starter become Caelza's
+  // own, once a visit. Nothing anyone wrote is touched (lib/starter.logic.ts); Cael keeps his.
+  useEffect(() => {
+    if (agentKey === null) return;
+    for (const a of agentKey.split('\n')) if (a && a !== GUIDE) upgradeStarterFilesOnce(a);
+  }, [agentKey]);
+  const mine = agents.data ? existingAgent(agents.data) : null;
+  const mineName = useAgentName(mine ?? '');
+  // Simple (the default layout): the agent's face first, no runtime tiles, no "switched off" notices.
+  const simple = useSimple();
+  useEffect(() => {
+    if (mine) void loadAgentName(mine);
+  }, [mine]);
+
   // The upstream dashboard's tabs were deep-linked as `/?tab=…`; keep them working.
   if (params.get('tab')) {
     return <Navigate to={{ pathname: '/dashboard', search: location.search }} replace />;
@@ -140,7 +203,7 @@ export default function Home() {
     <div className="space-y-6 p-6">
       <PageHeader
         title="Home"
-        description="Is it alive, is it remembering, what did it do while you were away."
+        description={simple ? `How ${mineName || 'your agent'} is doing.` : 'Is it alive, is it remembering, what did it do while you were away.'}
         actions={
           <Button variant="ghost" size="sm" onClick={refresh} aria-label="Refresh">
             <RefreshCw size={14} aria-hidden="true" />
@@ -148,21 +211,32 @@ export default function Home() {
         }
       />
 
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles">
-        {tiles.map((tile) => (
-          <Link key={tile.label} to={tile.to} className="block rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-pc-accent">
-            <StatCard label={tile.label} value={tile.value} sublabel={tile.sublabel} tone={tile.tone} icon={tile.icon} className="h-full" />
-          </Link>
-        ))}
-      </div>
+      {simple ? (
+        mine && <Face alias={mine} name={mineName} sessions={sessions.data ?? []} />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles">
+          {tiles.map((tile) => (
+            <Link key={tile.label} to={tile.to} className="block rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-pc-accent">
+              <StatCard label={tile.label} value={tile.value} sublabel={tile.sublabel} tone={tile.tone} icon={tile.icon} className="h-full" />
+            </Link>
+          ))}
+        </div>
+      )}
 
       {/* The agents, each with its look (vision M8): the ones you talked to last come first; a tap opens the chat. */}
       <Card>
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="cz-eyebrow">Your agents</div>
-          <Link to="/looks" className="text-xs text-pc-accent hover:underline">
-            Change their looks
-          </Link>
+          <span className="flex items-center gap-3">
+            {mine && (
+              <Link to={meetPath(mine)} className="text-xs text-pc-accent hover:underline" data-home-meet>
+                Rename or re-look {mineName}
+              </Link>
+            )}
+            <Link to="/looks" className="text-xs text-pc-accent hover:underline">
+              Change their looks
+            </Link>
+          </span>
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">Tap one to talk to it.</p>
         {agents.error ? (
@@ -195,6 +269,8 @@ export default function Home() {
         <TownCards town={town.data} reload={reload} />
       )}
 
+      {/* Simple shows this only when something is waiting, and never "Procedures are off". */}
+      {(!simple || waitingCount > 0) && (
       <Card>
         <div className="mb-1 flex items-center justify-between">
           <div className="cz-eyebrow">Waiting on you</div>
@@ -202,7 +278,7 @@ export default function Home() {
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">Procedures held at an approval gate, and memories the Mind would not take without you.</p>
         {runs.error && sopEngineOff(runs.error) ? (
-          <p className="text-sm text-pc-text-muted">{SOP_OFF_TEXT}</p>
+          simple ? null : <p className="text-sm text-pc-text-muted">{SOP_OFF_TEXT}</p>
         ) : (
           <>
             {runs.error && <p className="mb-2 text-xs text-status-error">Runs could not be read: {runs.error}</p>}
@@ -218,15 +294,45 @@ export default function Home() {
           </p>
         )}
       </Card>
+      )}
 
-      <Card>
-        <div className="mb-1 cz-eyebrow">Since you were away</div>
-        <p className="mb-3 text-xs text-pc-text-faint">The Mind's attention, what it dreamt, what it committed to; and what the Runtime ran in the last day.</p>
-        <Digest mind={mind.data} digest={digest} runs={buckets.finished} sessions={recent} />
-      </Card>
+      {simple && !(mind.data?.enabled && mind.data.healthy) ? (
+        // No Mind on this device: no "the Mind is not active" notice, just the recent chats.
+        recent.length > 0 && (
+          <Card>
+            <div className="mb-1 cz-eyebrow">Recent chats</div>
+            <ul className="mt-2 space-y-1.5">
+              {recent.map((s) => (
+                <li key={s.session_key} className="flex flex-wrap items-center gap-2 text-sm">
+                  {s.agent_alias && <AgentLook alias={s.agent_alias} size={18} frame="closed" decorative className="shrink-0" />}
+                  <Link to={s.agent_alias ? `/agent/${encodeURIComponent(s.agent_alias)}` : '/agents'} className="text-pc-text hover:underline">
+                    <SessionLabel session={s} />
+                  </Link>
+                  <span className="text-xs text-pc-text-faint">{formatRelative(s.last_activity)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )
+      ) : (
+        <Card>
+          <div className="mb-1 cz-eyebrow">Since you were away</div>
+          <p className="mb-3 text-xs text-pc-text-faint">The Mind's attention, what it dreamt, what it committed to; and what the Runtime ran in the last day.</p>
+          <Digest mind={mind.data} digest={digest} runs={buckets.finished} sessions={recent} />
+        </Card>
+      )}
 
       <Card>
         <div className="mb-3 cz-eyebrow">Go to</div>
+        {simple ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <GoLink to="/agents" icon={<MessageSquare size={16} />} label="Chat" hint="talk together" />
+            <GoLink to="/memory" icon={<BookHeart size={16} />} label="Diary" hint="what they remember" />
+            <GoLink to="/skills" icon={<Sparkles size={16} />} label="Skills" hint="things they can do" />
+            <GoLink to="/where" icon={<TabletSmartphone size={16} />} label="Where I live" hint="phone, devices, apps" />
+            <GoLink to="/style" icon={<Shirt size={16} />} label="Style" hint="looks, shop, make" />
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <GoLink to="/agents" icon={<MessageSquare size={16} />} label={t('nav.agents')} hint="talk to the agent" />
           <GoLink to="/bodies" icon={<TabletSmartphone size={16} />} label="Bodies" hint="phones and sensors" />
@@ -234,8 +340,37 @@ export default function Home() {
           <GoLink to="/procedures" icon={<ClipboardList size={16} />} label="Procedures" hint="what it follows" />
           <GoLink to="/dashboard" icon={<LayoutDashboard size={16} />} label={t('nav.dashboard')} hint="runtime details" />
         </div>
+        )}
       </Card>
     </div>
+  );
+}
+
+/** Simple Home's first card: the agent's face, its mood, one line of what it has been up to, and Chat. */
+function Face({ alias, name, sessions }: { alias: string; name: string; sessions: Session[] }) {
+  const now = Date.now();
+  const last = lastTalk(alias, sessions);
+  const mood = moodFor(last, now);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-4" data-home-face>
+        <span className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] bg-pc-accent/10">
+          <AgentLook alias={alias} size={92} decorative />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-xl font-semibold text-pc-text">{name}</div>
+          <div className="text-sm text-pc-text-secondary">
+            <span aria-hidden="true">{mood.emoji}</span> {mood.word}
+          </div>
+          <p className="text-sm text-pc-text-faint">{upToLine(name, last, now)}</p>
+        </div>
+        <Link to={`/agent/${encodeURIComponent(alias)}`} className="w-full sm:w-auto">
+          <Button className="w-full">
+            <MessageSquare size={14} aria-hidden="true" /> Chat with {name}
+          </Button>
+        </Link>
+      </div>
+    </Card>
   );
 }
 
@@ -252,6 +387,12 @@ function AgentTile({ tile }: { tile: AgentTileData }) {
       </span>
     </Link>
   );
+}
+
+/** A recent chat's line: the agent's name (Lio), not its alias (main). */
+function SessionLabel({ session }: { session: Session }) {
+  const name = useAgentName(session.agent_alias ?? '');
+  return <>{sessionLabel(session, name)}</>;
 }
 
 function GoLink({ to, icon, label, hint }: { to: string; icon: React.ReactNode; label: string; hint: string }) {
@@ -384,7 +525,7 @@ function Digest({
               <li key={s.session_key} className="flex flex-wrap items-center gap-2 text-sm">
                 {s.agent_alias && <AgentLook alias={s.agent_alias} size={18} frame="closed" decorative className="shrink-0" />}
                 <Link to="/dashboard?tab=sessions" className="text-pc-text hover:underline">
-                  {sessionLabel(s)}
+                  <SessionLabel session={s} />
                 </Link>
                 <span className="text-xs text-pc-text-faint">
                   {s.message_count} message{s.message_count === 1 ? '' : 's'} · {formatRelative(s.last_activity)}

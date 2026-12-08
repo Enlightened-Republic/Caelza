@@ -26,22 +26,60 @@ class FirstRunTest {
     }
 
     @Test
+    fun the_wizard_resumes_where_the_owner_left_it() {
+        // Nothing saved, or a name this app does not know: the start.
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume(null))
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume(""))
+        assertEquals(FirstRun.Step.HELLO, FirstRun.resume("MEET_THE_AGENT_FROM_THE_FUTURE"))
+        // Every step comes back as itself (the Shizuku round trip lands on Shizuku, not on Hello).
+        for (s in FirstRun.Step.values()) assertEquals(s, FirstRun.resume(s.name))
+    }
+
+    @Test
+    fun back_from_shizuku_it_moves_on_once_shizuku_is_ready() {
+        val shizuku = FirstRun.Step.SHIZUKU
+        assertEquals(FirstRun.Step.PERMISSIONS, FirstRun.afterShizuku(shizuku, ready = true, wentAway = true))
+        // Not ready yet: the same step, so the owner can try again.
+        assertEquals(shizuku, FirstRun.afterShizuku(shizuku, ready = false, wentAway = true))
+        // Arriving at the step with Shizuku ready already: shown, not skipped past unseen.
+        assertEquals(shizuku, FirstRun.afterShizuku(shizuku, ready = true, wentAway = false))
+        // Any other step stays put.
+        for (s in FirstRun.Step.values().filter { it != shizuku }) {
+            assertEquals(s, FirstRun.afterShizuku(s, ready = true, wentAway = true))
+        }
+    }
+
+    @Test
     fun the_local_door_writes_what_model_setup_sh_writes() {
         val pick = ModelLadder.pick(7_600)
         assertEquals(
             listOf(
-                "providers.models.llamacpp.local.model" to "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M",
-                "providers.models.llamacpp.guide.model" to "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M",
+                "providers.models.llamacpp.local.model" to "Qwen3-1.7B-Q4_0",
+                "providers.models.llamacpp.local.context_window" to "6144",
+                "providers.models.llamacpp.local.max_tokens" to "1024",
+                "providers.models.llamacpp.local.timeout_secs" to "900",
+                "providers.models.llamacpp.guide.model" to "Qwen3-1.7B-Q4_0",
+                "providers.models.llamacpp.guide.context_window" to "6144",
+                "providers.models.llamacpp.guide.max_tokens" to "1024",
+                "providers.models.llamacpp.guide.timeout_secs" to "900",
                 "agents.main.model_provider" to "llamacpp.local",
+                // A small prompt for the phone's model: a few tools, a short history (RuntimeStore.localRiskBlock).
+                "agents.main.risk_profile" to "phone_chat",
+                "agents.main.runtime_profile" to "phone_chat",
                 "agents.cael.model_provider" to "llamacpp.guide",
                 "agents.cael.risk_profile" to "guide",
-                "risk_profiles.guide.level" to "supervised",
-                "risk_profiles.guide.deny_all_tools" to "false",
-                "risk_profiles.guide.allowed_tools" to "[\"shape_agent\"]",
-                "risk_profiles.guide.auto_approve" to "[\"shape_agent\"]",
+                // Cael only explains: read-only, every tool denied.
+                "risk_profiles.guide.level" to "readonly",
+                "risk_profiles.guide.deny_all_tools" to "true",
+                "risk_profiles.guide.allowed_tools" to "[]",
+                "risk_profiles.guide.auto_approve" to "[]",
             ),
             FirstRun.localConfig(pick),
         )
+        // The thinker's room to think.
+        val thinker = FirstRun.localConfig(ModelLadder.pick(7_600, thinker = true)).toMap()
+        assertEquals("DeepSeek-R1-Distill-Qwen-7B-Q4_K_M", thinker["providers.models.llamacpp.local.model"])
+        assertEquals("8192", thinker["providers.models.llamacpp.local.context_window"])
     }
 
     @Test
@@ -52,9 +90,13 @@ class FirstRunTest {
         assertEquals("providers.models.anthropic.default.api_key" to "sk-ant-abcdefghijklmnopqrstuvwxyz", entries[0])
         assertEquals("providers.models.anthropic.default.model" to "claude-sonnet-5-5", entries[1])
         assertEquals("agents.main.model_provider" to "anthropic.default", entries[2])
-        assertEquals("agents.cael.model_provider" to "anthropic.default", entries[3])
-        assertTrue(entries.any { it.first == "risk_profiles.guide.allowed_tools" && it.second == "[\"shape_agent\"]" })
-        assertTrue(entries.any { it.first == "risk_profiles.guide.deny_all_tools" && it.second == "false" })
+        // A provider's model gets every tool and the Runtime's defaults back.
+        assertEquals("agents.main.risk_profile" to "phone", entries[3])
+        assertEquals("agents.main.runtime_profile" to "phone", entries[4])
+        assertEquals("agents.cael.model_provider" to "anthropic.default", entries[5])
+        assertTrue(entries.any { it.first == "risk_profiles.guide.allowed_tools" && it.second == "[]" })
+        assertTrue(entries.any { it.first == "risk_profiles.guide.deny_all_tools" && it.second == "true" })
+        assertTrue(entries.none { it.second.contains("shape_agent") })
         val openrouter = providers.first { it.id == "openrouter" }
         assertEquals(
             "providers.models.openrouter.default.model" to "google/gemini-2.5-pro",
@@ -76,10 +118,21 @@ class FirstRunTest {
     fun cael_says_what_this_phone_gets_honestly() {
         val small = FirstRun.pickLine(ModelLadder.pick(3_500))
         assertTrue(small, small.startsWith("This phone has about 3.4 GB of RAM"))
-        assertTrue(small, "one model, DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M (1065 MiB), for the agent and for me" in small)
-        assertTrue(small, "bring a key later and keep me local" in small)
-        val big = FirstRun.pickLine(ModelLadder.pick(8 * 1024))
-        assertTrue(big, "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M (4466 MiB) for the agent and the 1.5B (1065 MiB) for me" in big)
-        assertTrue(big, "tight on a phone" in big)
+        assertTrue(small, "one model, Qwen3-1.7B-Q4_0 (1174 MiB), for the agent and for me" in small)
+        assertTrue(small, "the very first reply takes a minute" in small)
+        assertTrue(small, "bring a key later" in small)
+        val thinker = FirstRun.pickLine(ModelLadder.pick(8 * 1024, thinker = true))
+        assertTrue(thinker, "one model, DeepSeek-R1-Distill-Qwen-7B-Q4_K_M (4466 MiB), for the agent and for me" in thinker)
+        assertTrue(thinker, "every reply takes minutes on a phone" in thinker)
+    }
+
+    @Test
+    fun the_dashboards_brain_cards_open_the_wizard_at_their_door() {
+        assertEquals(FirstRun.Door.KEY, FirstRun.doorFrom("key"))
+        assertEquals(FirstRun.Door.LOCAL, FirstRun.doorFrom(" Local "))
+        // "plus" is not offered yet, and no extra at all is the full first run.
+        assertNull(FirstRun.doorFrom("plus"))
+        assertNull(FirstRun.doorFrom(null))
+        assertEquals("door", FirstRun.EXTRA_DOOR)
     }
 }

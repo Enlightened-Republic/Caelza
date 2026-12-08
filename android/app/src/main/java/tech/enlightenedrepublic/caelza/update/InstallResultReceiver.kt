@@ -22,11 +22,17 @@ class InstallResultReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                UpdateJob.stage("install", "Android asks you to confirm the install")
             }
-            PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "update installed")
+            PackageInstaller.STATUS_SUCCESS -> {
+                Log.i(TAG, "update installed")
+                UpdateJob.handedOff("restarting", "installed; Caelza starts again on the new version")
+            }
             else -> {
                 Log.w(TAG, "update failed: status=$status $detail")
-                Toast.makeText(context, failureMessage(status, detail), Toast.LENGTH_LONG).show()
+                val message = failureMessage(status, detail)
+                UpdateJob.fail(message)
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -35,7 +41,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         private const val TAG = "CaelzaUpdate"
 
         fun failureMessage(status: Int, detail: String): String = when {
-            status == PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled."
+            status == PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateJob.CANCELLED
             status == PackageInstaller.STATUS_FAILURE_CONFLICT || detail.contains("signature", ignoreCase = true) ->
                 "This copy of Caelza was signed with a different key, so it cannot update in place. Uninstall it once and install the latest from the Releases page."
             status == PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage to install the update."

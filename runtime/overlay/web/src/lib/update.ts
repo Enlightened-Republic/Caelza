@@ -1,6 +1,7 @@
-// Update now (Windows): `/api/update` (api_update.rs) and the hook the upgrade
-// dialog uses. The hook lives as long as the dialog's owner (the sidebar), so
-// closing the dialog does not stop the wait for Caelza to come back.
+// Update now: `/api/update` (api_update.rs) on Windows, the phone app's shell
+// (`window.caelzaShell.updateApp`) inside the Android app, and the hook the
+// upgrade dialog uses. The hook lives as long as the dialog's owner (the
+// sidebar), so closing the dialog does not stop the wait for Caelza to come back.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, getStatus } from './api';
 import {
@@ -10,12 +11,15 @@ import {
   OLD_BACK_POLLS,
   OLD_VERSION_BACK,
   RESTART_TIMEOUT_MS,
+  effectiveReport,
   isBack,
   isOldVersion,
   offerButton,
+  parseShellStatus,
   phaseAfterPoll,
   plainError,
   rawError,
+  shellUpdater,
   type Phase,
   type UpdateReport,
 } from './update.logic';
@@ -24,7 +28,23 @@ export function getUpdate(): Promise<UpdateReport> {
   return apiFetch<UpdateReport>('/api/update');
 }
 
+/** Inside the phone app: the app's own job. */
+function appUpdater() {
+  return typeof window === 'undefined' ? null : shellUpdater(window);
+}
+
+function getAppUpdate(): Promise<UpdateReport> {
+  const s = appUpdater();
+  const r = s ? parseShellStatus(s.updateStatus()) : null;
+  return r ? Promise.resolve(r) : Promise.reject(new Error('the app did not say where the update is'));
+}
+
 export function startUpdate(version: string | null): Promise<UpdateReport> {
+  const s = appUpdater();
+  if (s) {
+    s.updateApp(version ?? '');
+    return getAppUpdate();
+  }
   return apiFetch<UpdateReport>('/api/update', {
     method: 'POST',
     body: JSON.stringify(version ? { version } : {}),
@@ -42,6 +62,8 @@ export interface UpdateNow {
   offered: boolean;
   /** Whether this install updates through the button (hides upstream's in-place upgrade). */
   supported: boolean;
+  /** `installer` (Windows), `app` (the phone app), or '' (plain words and the release link). */
+  via: string;
   target: string | null;
   start: () => void;
 }
@@ -58,9 +80,21 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
   useEffect(() => {
     if (!open) return;
     let alive = true;
+    const inApp = appUpdater() != null;
     getUpdate()
-      .then((r) => {
+      .catch((e) => {
+        // An older gateway without /api/update: inside the app the app still updates.
+        if (inApp) return null;
+        throw e;
+      })
+      .then((gw) => {
         if (!alive) return;
+        let r = effectiveReport(gw, inApp);
+        if (inApp) {
+          const job = parseShellStatus(appUpdater()?.updateStatus());
+          if (job && r) r = { ...r, ...job, current_version: r.current_version || job.current_version };
+        }
+        if (!r) return;
         setReport(r);
         if (r.running && phase === 'idle') {
           baseline.current = r.current_version;
@@ -85,7 +119,7 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
       let r: UpdateReport | null = null;
       let failed = false;
       try {
-        r = await getUpdate();
+        r = appUpdater() ? await getAppUpdate() : await getUpdate();
       } catch {
         failed = true;
       }
@@ -103,6 +137,25 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
       alive = false;
       window.clearInterval(id);
     };
+  }, [phase]);
+
+  // Inside the app a failed job can start again without this page: after
+  // "Allow from this source" the app carries on by itself. Follow it.
+  useEffect(() => {
+    if (phase !== 'failed' || !appUpdater()) return;
+    const id = window.setInterval(() => {
+      getAppUpdate()
+        .then((r) => {
+          if (!r.running) return;
+          setError(null);
+          setReport(r);
+          setPhase(r.stage === 'restarting' ? 'restarting' : 'working');
+        })
+        .catch(() => {
+          /* keep showing the failure */
+        });
+    }, RESTART_POLL_MS);
+    return () => window.clearInterval(id);
   }, [phase]);
 
   // Caelza closed for the installer: wait for the new version, then reload.
@@ -124,7 +177,8 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
           return;
         }
         // The installer failed and the helper started the old Caelza again: say so now, not after the long wait.
-        old = closed && isOldVersion(s.version, baseline.current, target.current) ? old + 1 : 0;
+        // Windows only: in the phone app the app says how its own update went.
+        old = closed && !appUpdater() && isOldVersion(s.version, baseline.current, target.current) ? old + 1 : 0;
         if (old >= OLD_BACK_POLLS) {
           alive = false;
           setError(plainError(OLD_VERSION_BACK));
@@ -175,6 +229,7 @@ export function useUpdateNow(open: boolean, latest: string | null | undefined, i
     error,
     offered: offerButton(report, isNewer),
     supported: report?.supported === true,
+    via: report?.via ?? '',
     target: target.current ?? latest ?? null,
     start,
   };

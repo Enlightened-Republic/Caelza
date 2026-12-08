@@ -5,35 +5,57 @@ import org.json.JSONObject
 
 /**
  * The free local model ladder (vision §3.4), `scripts/model_ladder.py`'s phone
- * branch in Kotlin: which DeepSeek R1 build this phone gets, by RAM. Two
- * tiers come out of a pick: the agent model (the owner's agent when no
- * provider key is configured) and the guide model (Cael, always the 1.5B).
- * The GGUF pins (bartowski's conversions, MIT; sha256 is the Hugging Face LFS
- * oid, bytes the LFS size: `scripts/model_ladder.py --check-online` compares
- * both with the files' headers) are the Python module's, and `export()` is
- * compared against its export in both test suites so the two cannot drift. A
- * byte count off by one is fatal here, where the Termux installer checks only
- * the hash: the store refuses a size the server disagrees with. Honest sizing: the
- * notes say what a 7B on a phone is (tight) and what the 1.5B is for (chat
- * and explanation).
+ * branch in Kotlin: which model this phone gets. By default a quick chat
+ * model, Qwen3 1.7B with its thinking off, one 1.2 GB file that the owner's
+ * agent and Cael share (one llama-server serves them both). On a phone's CPU
+ * the slow part is reading the prompt, not writing the answer, so a small
+ * model that answers straight away beats a reasoning model that writes a long
+ * hidden think block first: DeepSeek R1 7B took about ten minutes over a hello
+ * on an 8 GB phone. R1 stays as the opt-in thinker, sized by RAM (7B from
+ * 6 GB, else 1.5B), its thinking capped by the server.
+ *
+ * The GGUF pins (bartowski's conversions; Qwen3 Apache-2.0, R1 MIT; sha256 is
+ * the Hugging Face LFS oid, bytes the LFS size: `scripts/model_ladder.py
+ * --check-online` compares both with the files' headers) are the Python
+ * module's, and `export()` and every pick are compared against its output in
+ * both test suites so the two cannot drift. A byte count off by one is fatal
+ * here, where the Termux installer checks only the hash: the store refuses a
+ * size the server disagrees with.
  */
 object ModelLadder {
     const val HF = "https://huggingface.co"
+    /** Cael's model on a hub (Ollama); on a phone he shares the one server's model. */
     const val GUIDE_TIER = "1.5b"
+    /** The phone's default, for the agent and for Cael. */
+    const val PHONE_TIER = "chat"
     const val RUNNER = "llamacpp"
     const val PROVIDER_AGENT = "llamacpp.local"
     const val PROVIDER_GUIDE = "llamacpp.guide"
     /** Where the Runtime's llamacpp provider looks (http://localhost:8080/v1), as `serve.sh` serves it on Termux. */
     const val SERVER_PORT = 8080
-    /** `-c 4096` keeps a phone's memory in check. */
-    const val CONTEXT = 4096
+    /** llama-server's `-c` for the chat model; the provider's `context_window` says the same. */
+    const val CONTEXT = 6144
+    /** The thinker needs room for its think block. */
+    const val CONTEXT_THINKER = 8192
+    /** The most tokens R1 may think on a phone before it has to answer (`--reasoning-budget`). */
+    const val REASONING_BUDGET = 512
+    /** Prompt states llama-server keeps in RAM between turns (MiB), so the agent's survives Cael's in between. */
+    const val CACHE_RAM_MB = 512
 
     data class Gguf(val tier: String, val name: String, val file: String, val repo: String, val sha256: String, val bytes: Long) {
         val url: String get() = "$HF/$repo/resolve/main/$file"
         val mib: Long get() = bytes / 1024 / 1024
+
+        /** DeepSeek R1, which thinks before it answers. */
+        val thinker: Boolean get() = tier != PHONE_TIER
     }
 
     val GGUF: Map<String, Gguf> = linkedMapOf(
+        "chat" to Gguf(
+            "chat", "Qwen3-1.7B-Q4_0", "Qwen_Qwen3-1.7B-Q4_0.gguf",
+            "bartowski/Qwen_Qwen3-1.7B-GGUF",
+            "c470091d31c4ada174ee5c2547daa020e930593cbca5ca8ca385ce8ff59a2fdf", 1_231_813_024L,
+        ),
         "1.5b" to Gguf(
             "1.5b", "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M", "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
             "bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF",
@@ -46,33 +68,63 @@ object ModelLadder {
         ),
     )
 
-    data class Pick(val ramMb: Int, val agent: Gguf, val guide: Gguf, val notes: List<String>) {
+    /** The pins by file name, for a `serve.json` written before the ladder said which kind of model it serves. */
+    fun byFile(file: String): Gguf? = GGUF.values.firstOrNull { it.file == file }
+
+    data class Pick(val ramMb: Int, val agent: Gguf, val guide: Gguf, val notes: List<String>, val thinker: Boolean = false) {
         val providerAgent: String get() = PROVIDER_AGENT
         val providerGuide: String get() = PROVIDER_GUIDE
 
-        /** What to download, the guide first (as model-setup.sh fetches them); one file when the tiers agree. */
+        /** llama-server's context for this pick. */
+        val ctx: Int get() = if (thinker) CONTEXT_THINKER else CONTEXT
+
+        /** What to download: one file, since one server serves the agent and Cael. */
         val files: List<Gguf> get() = if (agent.tier == guide.tier) listOf(agent) else listOf(guide, agent)
 
         val downloadBytes: Long get() = files.sumOf { it.bytes }
     }
 
-    /** The phone ladder: 6 GB and up gets the 7B for the agent, less gets the 1.5B; Cael always gets the 1.5B. */
-    fun pick(ramMb: Int): Pick {
-        val notes = mutableListOf<String>()
-        val guide = GGUF.getValue(GUIDE_TIER)
-        val agent = if (ramMb >= 6 * 1024) {
-            notes += "7B Q4 on a phone is tight: keep context short (the server runs with -c 4096)"
-            GGUF.getValue("7b")
+    /**
+     * The phone ladder: the chat model, or with [thinker] DeepSeek R1 (7B from 6 GB of RAM, else
+     * the 1.5B). Cael shares whichever it is: one llama-server on :8080 serves both.
+     */
+    fun pick(ramMb: Int, thinker: Boolean = false): Pick {
+        val agent = when {
+            !thinker -> GGUF.getValue(PHONE_TIER)
+            ramMb >= 6 * 1024 -> GGUF.getValue("7b")
+            else -> GGUF.getValue("1.5b")
+        }
+        val note = when {
+            !thinker -> "Qwen3 1.7B with its thinking off: quick answers on a phone's CPU once its " +
+                "prompt is cached; good at chat, so-so at long tool-using jobs. Bring a " +
+                "provider key for those"
+            agent.tier == "7b" -> "the thinker: DeepSeek R1 7B thinks before it answers, which takes minutes " +
+                "on a phone; the server caps its thinking at $REASONING_BUDGET tokens"
+            else -> "the thinker: DeepSeek R1 1.5B thinks before it answers; the server caps its " +
+                "thinking at $REASONING_BUDGET tokens. <= 5 GB RAM: not reliable for " +
+                "multi-step tool calls"
+        }
+        return Pick(ramMb, agent, agent, listOf(note), thinker)
+    }
+
+    /**
+     * llama-server's flags after `-m`, `--host`, `--port` and the thread counts (`serve_args` in
+     * the Python module): the context, the chat template's own tool and reasoning handling, the
+     * thinking off for the chat model or capped for the thinker (its thoughts go to
+     * `reasoning_content`, which the dashboard shows as "Thinking"), one request at a time, and
+     * the prompt cache kept in RAM between turns. Prompt caching itself is the server's default.
+     * One slot: on a phone's CPU two requests at once (the Runtime's memory step beside the next
+     * turn) only halve each other's speed, and the agent's cached prompt comes back from RAM
+     * after the other request instead of being read again.
+     */
+    fun serveArgs(ctx: Int, thinker: Boolean): List<String> {
+        val args = mutableListOf("-c", ctx.toString(), "--jinja")
+        args += if (thinker) {
+            listOf("--reasoning-format", "deepseek", "--reasoning-budget", REASONING_BUDGET.toString())
         } else {
-            notes += "<= 5 GB RAM: the 1.5B is for chat and explanation; not reliable for " +
-                "multi-step tool calls. Bring a provider key for the agent loop"
-            guide
+            listOf("--reasoning", "off")
         }
-        if (agent.tier != guide.tier) {
-            notes += "one llama-server at a time: the agent model is served on :8080; " +
-                "Cael shares it unless you run a second server for the guide"
-        }
-        return Pick(ramMb, agent, guide, notes)
+        return args + listOf("-np", "1", "--cache-ram", CACHE_RAM_MB.toString())
     }
 
     /** Total RAM in MiB from `ActivityManager.MemoryInfo.totalMem`. */
@@ -94,10 +146,12 @@ object ModelLadder {
         .put("agent", modelJson(p.agent)).put("guide", modelJson(p.guide))
         .put("provider_alias_agent", p.providerAgent).put("provider_alias_guide", p.providerGuide)
         .put("notes", JSONArray(p.notes))
+        .put("thinker", p.thinker).put("ctx", p.ctx).put("serve_args", JSONArray(serveArgs(p.ctx, p.thinker)))
 
     /** The pins and the guide tier, the keys `scripts/android_body_fixtures.py` writes beside the picks. */
     fun export(): JSONObject = JSONObject()
         .put("gguf", JSONObject().also { o -> for ((tier, g) in GGUF) o.put(tier, ggufJson(g)) })
         .put("guide_tier", GUIDE_TIER)
+        .put("phone_tier", PHONE_TIER)
         .put("hf", HF)
 }

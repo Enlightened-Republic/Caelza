@@ -33,10 +33,13 @@ import tech.enlightenedrepublic.caelza.runtime.ProcessProber
 import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
 import tech.enlightenedrepublic.caelza.runtime.RuntimeStore
 import tech.enlightenedrepublic.caelza.shizuku.ShizukuStatus
-import tech.enlightenedrepublic.caelza.update.AppUpdate
 import tech.enlightenedrepublic.caelza.update.AppUpdater
+import tech.enlightenedrepublic.caelza.update.RuntimeSync
+import tech.enlightenedrepublic.caelza.update.UpdateJob
 import tech.enlightenedrepublic.caelza.voice.VoiceBridge
 import tech.enlightenedrepublic.caelza.web.DashboardChrome
+import tech.enlightenedrepublic.caelza.web.ShellBridge
+import tech.enlightenedrepublic.caelza.web.SimpleStrip
 import java.io.File
 
 /**
@@ -53,6 +56,10 @@ class MainActivity : AppCompatActivity() {
     private var voiceBridge: VoiceBridge? = null
     /** The dashboard's JS dialogs and file inputs (DashboardChrome); its picker answers come back through [pickFiles]. */
     private var chrome: DashboardChrome? = null
+    /** The dashboard's layout and the owner's agent's name (`window.caelzaShell`): Simple speaks one plain line. */
+    private var shell: ShellBridge? = null
+    /** What Simple's one button asks for right now. */
+    private var simpleAsk: SimpleStrip.Ask? = null
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         chrome?.deliverFiles(r.resultCode, r.data)
     }
@@ -79,6 +86,8 @@ class MainActivity : AppCompatActivity() {
             WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             // The WebView has no speechSynthesis; the dashboard speaks through the phone's engine instead.
             voiceBridge = VoiceBridge(this@MainActivity, this).also { addJavascriptInterface(it, VoiceBridge.JS_NAME) }
+            shell = ShellBridge(this@MainActivity, onOpenSetup = { door -> openSetup(door) }, onUpdate = { v -> oneUpdate(v) }) { renderStrip() }
+                .also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
         }
         onBackPressedDispatcher.addCallback(this) {
             if (binding.dashboard.visibility == View.VISIBLE && binding.dashboard.canGoBack()) binding.dashboard.goBack() else finish()
@@ -98,7 +107,12 @@ class MainActivity : AppCompatActivity() {
             if (!ShizukuStatus.request()) renderShizuku()
         }
         binding.sensorsAction.setOnClickListener {
-            if (!SensorPermissions.request(this)) renderSensors()
+            // Simple's "Let them" asks for the phone (Shizuku) first, then the sensors.
+            if (shell?.simple == true && simpleAsk == SimpleStrip.Ask.PHONE) {
+                if (!ShizukuStatus.request()) renderShizuku()
+            } else if (!SensorPermissions.request(this)) {
+                renderSensors()
+            }
         }
         binding.setupAction.setOnClickListener { startActivity(Intent(this, FirstRunActivity::class.java)) }
         binding.logsButton.setOnClickListener { startActivity(LogsActivity.intent(this)) }
@@ -149,34 +163,103 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
                 .setTitle("Caelza ${update.version} is ready")
                 .setMessage("A new version of the app is available. It downloads, is checked, and Android asks you to confirm the install.")
-                .setPositiveButton("Update") { _, _ -> installAppUpdate(update) }
+                .setPositiveButton("Update") { _, _ -> oneUpdate(update.version) }
                 .setNegativeButton("Later") { _, _ -> prefs.edit().putString(UPDATE_DECLINED, update.tag).apply() }
                 .show()
         }
     }
 
-    private fun installAppUpdate(update: AppUpdate) {
-        if (!AppUpdater.canInstall(this)) {
-            android.widget.Toast.makeText(this, "Allow Caelza to install updates, then tap Update again.", android.widget.Toast.LENGTH_LONG).show()
-            startActivity(AppUpdater.allowInstallsIntent(this))
-            return
-        }
-        android.widget.Toast.makeText(this, "Downloading ${update.version}…", android.widget.Toast.LENGTH_SHORT).show()
+    /** Set when Update had to send the owner to Allow from this source: coming back with it on carries on. */
+    private var resumeUpdateAfterAllow = false
+
+    /**
+     * The one Update (the dashboard's Update now, the popup's Update): the app first when the release
+     * feed has a newer APK (downloaded, checked against its sha256, handed to Android's installer; the
+     * new app brings the Runtime up to its own version when it starts, RuntimeSync), else the Runtime
+     * (installed through the guard's pipeline and restarted; the dashboard loads fresh on it). The agent,
+     * its workspaces and the config are not touched. Where it is goes to [UpdateJob], which the page polls.
+     */
+    private fun oneUpdate(offered: String?) {
+        val current = RuntimeService.state.value.version ?: store.current ?: BuildConfig.VERSION_NAME
+        if (!UpdateJob.begin(current, offered)) return
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val apk = AppUpdater().download(update, File(cacheDir, "app-update"))
-                    AppUpdater.install(this@MainActivity, apk)
-                }
+                runOneUpdate()
             } catch (e: Exception) {
                 Log.w("CaelzaUpdate", "update failed: ${e.message}")
-                android.widget.Toast.makeText(this@MainActivity, "The update did not download: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                UpdateJob.fail("The update did not happen and nothing was changed: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
 
+    private suspend fun runOneUpdate() {
+        UpdateJob.stage("release", "looking up the newest release")
+        val app = withContext(Dispatchers.IO) { AppUpdater().check(BuildConfig.VERSION_CODE.toLong()) }
+        if (app != null) {
+            if (!AppUpdater.canInstall(this)) {
+                // Android asks once whether Caelza may install its own updates; onResume carries on.
+                resumeUpdateAfterAllow = true
+                UpdateJob.fail(UpdateJob.NEEDS_ALLOW)
+                android.widget.Toast.makeText(this, UpdateJob.NEEDS_ALLOW, android.widget.Toast.LENGTH_LONG).show()
+                startActivity(AppUpdater.allowInstallsIntent(this))
+                return
+            }
+            UpdateJob.stage("download", "downloading Caelza ${app.version}", app.version)
+            val apk = withContext(Dispatchers.IO) {
+                AppUpdater().download(app, File(cacheDir, "app-update")) {
+                    UpdateJob.stage("verify", "checking the download against the release's sha256")
+                }
+            }
+            UpdateJob.stage("install", "handing it to Android's installer")
+            withContext(Dispatchers.IO) { AppUpdater.install(this@MainActivity, apk) }
+            // InstallResultReceiver carries it from here: the confirm prompt, then the new app starts.
+            return
+        }
+
+        // The app is current: the Runtime (the engine and its screens) is what is behind.
+        UpdateJob.stage("download", "downloading the new engine")
+        val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
+        val r = withContext(Dispatchers.IO) {
+            synchronized(RuntimeSync.LOCK) {
+                BugReport.append(installLog, "== update from the dashboard")
+                ReleaseInstaller(
+                    store,
+                    prober = ProcessProber(home = filesDir),
+                    log = { line ->
+                        BugReport.append(installLog, line)
+                        when {
+                            line.startsWith("found ") -> UpdateJob.stage("download", "downloading the new engine", line.removePrefix("found ").substringBefore(':').removePrefix("v"))
+                            line.startsWith("checksum ok") || line.startsWith("no checksum") -> UpdateJob.stage("verify", "checking the new engine starts before switching to it")
+                        }
+                    },
+                ).update().also { BugReport.append(installLog, if (it.promoted) "installed ${it.version}" else "${it.version}: ${it.detail}") }
+            }
+        }
+        if (!r.promoted) {
+            UpdateJob.fail(
+                if (r.detail == "already current") UpdateJob.UP_TO_DATE
+                else "The new engine did not start, so the one you have stays. ${r.detail}".trim(),
+            )
+            return
+        }
+        UpdateJob.stage("install", "switching to the new engine", r.version)
+        UpdateJob.handedOff("restarting", "the engine restarts on ${r.version}")
+        RuntimeService.restart(this)
+        reloadDashboardOnNewRuntime()
+    }
+
+    /** The dashboard comes from the Runtime: after a new one, drop the old screens and load them again once it answers. */
+    private fun reloadDashboardOnNewRuntime() {
+        binding.dashboard.clearCache(true)
+        if (dashboardShown) showDashboard(false)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (resumeUpdateAfterAllow && AppUpdater.canInstall(this)) {
+            resumeUpdateAfterAllow = false
+            oneUpdate(null)
+        }
         checkForAppUpdate()
         renderShizuku()
         renderSensors()
@@ -226,6 +309,53 @@ class MainActivity : AppCompatActivity() {
         }
         binding.logsAction.visibility = if (state.phase == RuntimeService.Phase.HALTED) View.VISIBLE else View.GONE
         if (!running && dashboardShown) showDashboard(false)
+        renderSimple()
+    }
+
+    /** Set up with Cael at one door (the dashboard's brain cards): change the brain of the agent that is there. */
+    private fun openSetup(door: String) {
+        startActivity(Intent(this, FirstRunActivity::class.java).putExtra(FirstRun.EXTRA_DOOR, door))
+    }
+
+    /** Everything in the strip again: the layout or the agent's name changed. */
+    private fun renderStrip() {
+        render(RuntimeService.state.value)
+        renderShizuku()
+        renderSensors()
+    }
+
+    /**
+     * Simple (the dashboard's default layout): one plain line about the owner's agent and one
+     * "Let them" button; the Body / Shizuku / Sensors detail, Logs and Update are Advanced.
+     */
+    private fun renderSimple() {
+        val bridge = shell ?: return
+        val simple = bridge.simple
+        binding.bodyRow.visibility = if (simple) View.GONE else View.VISIBLE
+        binding.sensorsStatus.visibility = if (simple) View.GONE else View.VISIBLE
+        if (!simple) {
+            simpleAsk = null
+            binding.sensorsAction.text = getString(R.string.action_grant)
+            binding.sensorsAction.visibility = if (SensorPermissions.missing(this).isEmpty()) View.GONE else View.VISIBLE
+            return
+        }
+        val awake = when (RuntimeService.state.value.phase) {
+            RuntimeService.Phase.RUNNING -> SimpleStrip.Awake.AWAKE
+            RuntimeService.Phase.STARTING -> SimpleStrip.Awake.WAKING
+            RuntimeService.Phase.STOPPED -> SimpleStrip.Awake.ASLEEP
+            RuntimeService.Phase.HALTED -> SimpleStrip.Awake.NEEDS_A_HAND
+        }
+        val line = SimpleStrip.line(
+            bridge.name,
+            awake,
+            phoneReady = ShizukuStatus.state() == ShizukuStatus.State.READY,
+            missing = SensorPermissions.missing(this),
+            pronoun = bridge.pronoun,
+        )
+        simpleAsk = line.ask
+        binding.runtimeStatus.text = line.text
+        binding.sensorsAction.text = line.button ?: ""
+        binding.sensorsAction.visibility = if (line.button == null) View.GONE else View.VISIBLE
     }
 
     /** The Body line: whether it serves (tools, port) and where Shizuku, its privilege, stands. */
@@ -240,6 +370,7 @@ class MainActivity : AppCompatActivity() {
         binding.shizukuStatus.text =
             "${getString(R.string.status_body_prefix)} · $serving · ${getString(R.string.status_shizuku_prefix)} ${ShizukuStatus.label(state)}"
         binding.shizukuAction.visibility = if (state == ShizukuStatus.State.READY) View.GONE else View.VISIBLE
+        renderSimple()
     }
 
     /** The sensors line: which of camera, microphone, location and notification access the owner has granted. */
@@ -248,6 +379,7 @@ class MainActivity : AppCompatActivity() {
         val state = if (missing.isEmpty()) getString(R.string.status_sensors_ready) else getString(R.string.status_sensors_missing, missing.joinToString(", "))
         binding.sensorsStatus.text = "${getString(R.string.status_sensors_prefix)} · $state"
         binding.sensorsAction.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
+        renderSimple()
     }
 
     /** Show the dashboard as soon as the gateway answers; drop back to the shell when it stops. */
@@ -297,6 +429,12 @@ class MainActivity : AppCompatActivity() {
      */
     private fun loadDashboard(port: Int, token: String?) {
         dashboardPort = port
+        val runtime = RuntimeService.state.value.version ?: store.current
+        val seen = getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE)
+        if (runtime != null && seen.getString(DASHBOARD_RUNTIME, null) != runtime) {
+            binding.dashboard.clearCache(true)
+            seen.edit().putString(DASHBOARD_RUNTIME, runtime).apply()
+        }
         val target = Gateway.url(port)
         if (token == null) {
             binding.dashboard.loadUrl(target)
@@ -347,6 +485,9 @@ class MainActivity : AppCompatActivity() {
             }
             if (target != null && Gateway.own(url, dashboardPort)) {
                 handoffTarget = null
+                // The handoff's /health page is behind the dashboard now; without this, Back on
+                // Home showed the gateway's raw JSON instead of leaving the app.
+                view.clearHistory()
                 showDashboard(true)
             }
         }
@@ -374,7 +515,7 @@ class MainActivity : AppCompatActivity() {
                             runOnUiThread { binding.progress.text = lines.takeLast(6).joinToString("\n") }
                         },
                     )
-                    val r = installer.update()
+                    val r = synchronized(RuntimeSync.LOCK) { installer.update() }
                     BugReport.append(installLog, if (r.promoted) "installed ${r.version}" else "${r.version}: ${r.detail}")
                     Result.success(r)
                 } catch (e: Exception) {
@@ -386,7 +527,10 @@ class MainActivity : AppCompatActivity() {
             result.fold(
                 onSuccess = { r ->
                     binding.progress.text = if (r.promoted) getString(R.string.install_done, r.version) else "${r.version}: ${r.detail}"
-                    if (r.promoted) RuntimeService.restart(this@MainActivity)
+                    if (r.promoted) {
+                        RuntimeService.restart(this@MainActivity)
+                        reloadDashboardOnNewRuntime()
+                    }
                 },
                 onFailure = { e -> binding.progress.text = getString(R.string.install_failed, e.message ?: e.javaClass.simpleName) },
             )
@@ -398,5 +542,7 @@ class MainActivity : AppCompatActivity() {
         const val UPDATE_PREFS = "app_update"
         const val UPDATE_LAST_CHECK = "last_check"
         const val UPDATE_DECLINED = "declined_tag"
+        /** The Runtime whose dashboard the WebView last loaded. */
+        const val DASHBOARD_RUNTIME = "dashboard_runtime"
     }
 }

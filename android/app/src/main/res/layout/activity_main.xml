@@ -41,7 +41,9 @@
                 android:text="@string/action_start" />
         </LinearLayout>
 
+        <!-- The Body line, Logs and Update: Advanced only (Simple says it all in one line, web/SimpleStrip). -->
         <LinearLayout
+            android:id="@+id/bodyRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -73,6 +75,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/sensorsRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"

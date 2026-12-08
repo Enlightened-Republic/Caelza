@@ -1,0 +1,82 @@
+Nightly diary: every agent gets a "Nightly diary" cron job (seeded once, editable and pausable
+on the Automations page) that runs diary.rs instead of a normal turn: one short call to the
+agent's own model writes a first-person entry and promotes what it chose to keep. The per-turn
+consolidation note is asked for in the first person too, never "the assistant"/"the user".
+
+diff --git a/crates/caelza-memory/src/consolidation.rs b/crates/caelza-memory/src/consolidation.rs
+index 36c6c7d..e52225b 100644
+--- a/crates/caelza-memory/src/consolidation.rs
++++ b/crates/caelza-memory/src/consolidation.rs
+@@ -35,8 +35,8 @@ pub struct ConsolidationResult {
+ }
+ 
+ const CONSOLIDATION_SYSTEM_PROMPT: &str = r#"You are a memory consolidation engine. Given a conversation turn, extract:
+-1. "history_entry": A brief summary of what happened in this turn (1-2 sentences). Include the key topic or action.
+-2. "memory_update": Any NEW facts, preferences, decisions, or commitments worth remembering long-term. Return null if nothing new was learned.
++1. "history_entry": A brief note of what happened in this turn (1-2 sentences), written in the first person by the one who replied ("I"). Call the person they talked with by name if it is known, otherwise "they". Never write "the assistant" or "the user". Include the key topic or action.
++2. "memory_update": Any NEW facts, preferences, decisions, or commitments worth remembering long-term, as one plain sentence ("Hailey likes tea", "I promised to...", never "the user" or "the assistant"). Return null if nothing new was learned.
+ 
+ Respond ONLY with valid JSON: {"history_entry": "...", "memory_update": "..." or null}
+ Do not include any text outside the JSON object."#;
+@@ -44,8 +44,8 @@ Do not include any text outside the JSON object."#;
+ /// Extended prompt used only when `consolidation_extract_facts` is enabled: also
+ /// asks for a semantic `kind`, atomic `facts`, and a cross-turn `trend`.
+ const CONSOLIDATION_TYPED_SYSTEM_PROMPT: &str = r#"You are a memory consolidation engine. Given a conversation turn, extract:
+-1. "history_entry": A brief summary of what happened in this turn (1-2 sentences). Include the key topic or action.
+-2. "memory_update": Any NEW facts, preferences, decisions, or commitments worth remembering long-term. Return null if nothing new was learned.
++1. "history_entry": A brief note of what happened in this turn (1-2 sentences), written in the first person by the one who replied ("I"). Call the person they talked with by name if it is known, otherwise "they". Never write "the assistant" or "the user". Include the key topic or action.
++2. "memory_update": Any NEW facts, preferences, decisions, or commitments worth remembering long-term, as one plain sentence ("Hailey likes tea", "I promised to...", never "the user" or "the assistant"). Return null if nothing new was learned.
+ 3. "kind": The memory_update subtype: "preference", "fact", "decision", or "entity". Use "fact" if unsure. Return null when memory_update is null.
+ 4. "facts": Atomic durable facts from this turn. Return an empty array when there are none. Do not include procedures or how-to workflows.
+ 5. "trend": A stable cross-turn trend or pattern, or null when none is visible.
+diff --git a/crates/caelza-runtime/src/cron/scheduler.rs b/crates/caelza-runtime/src/cron/scheduler.rs
+index 0d5098e..4c7278a 100644
+--- a/crates/caelza-runtime/src/cron/scheduler.rs
++++ b/crates/caelza-runtime/src/cron/scheduler.rs
+@@ -508,6 +508,9 @@ pub async fn run_with_capability(
+         ),
+     }
+ 
++    // Every agent keeps a nightly diary unless its owner removed the job.
++    crate::diary::ensure_nightly_jobs(&config);
++
+     // ── Stale-lock recovery: any in-flight lock present at boot was left by a
+     //    run that died with the previous process. Clear it so those jobs are
+     //    eligible again instead of being wedged out of `due_jobs` forever.
+@@ -550,6 +553,7 @@ pub async fn run_with_capability(
+                 let selection_config = execution_selection.as_ref()
+                     .map(|selection| selection.config_handle().read().clone());
+                 let config = selection_config.as_ref().unwrap_or(&config);
++                crate::diary::ensure_nightly_jobs(config);
+                 let jobs = match due_jobs(config, Utc::now()) {
+                     Ok(jobs) => jobs,
+                     Err(e) => {
+@@ -866,6 +870,16 @@ async fn execute_job_with_retry(
+                 };
+                 run_job_command_with_runtime(config, runtime, security, job, approved).await
+             }
++            JobType::Agent if crate::diary::is_diary_job(job) => {
++                // One short call to the agent's own model, no tools: see diary.rs.
++                if !security.can_act() {
++                    return (
++                        false,
++                        "blocked by security policy: autonomy is read-only".to_string(),
++                    );
++                }
++                Box::pin(crate::diary::run_for_cron(config, agent_alias)).await
++            }
+             JobType::Agent => {
+                 Box::pin(run_agent_job(
+                     config,
+diff --git a/crates/caelza-runtime/src/lib.rs b/crates/caelza-runtime/src/lib.rs
+index 2ab09c8..71c2eaf 100644
+--- a/crates/caelza-runtime/src/lib.rs
++++ b/crates/caelza-runtime/src/lib.rs
+@@ -24,6 +24,7 @@ pub mod control_plane;
+ pub mod cost;
+ pub mod cron;
+ pub mod daemon;
++pub mod diary;
+ pub mod doctor;
+ pub mod enroll;
+ pub mod health;

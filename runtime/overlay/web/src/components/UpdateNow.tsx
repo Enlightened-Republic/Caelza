@@ -1,11 +1,20 @@
-// Update now (Windows): the button beside "View release" in the upgrade
-// dialog, and the lines that say where the update is. The state lives in
-// useUpdateNow (lib/update.ts); the words are the `update_now.*` strings.
+// Update now: the button beside "View release" in the upgrade dialog (run by
+// the gateway on Windows, by the app inside the Android app), the lines that
+// say where the update is, and the plain line for an install that updates
+// another way. The state lives in useUpdateNow (lib/update.ts); the words are
+// the `update_now.*` strings.
 import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { t } from '@/lib/i18n';
 import type { UpdateNow } from '@/lib/update';
-import { STAGES, percent, stageIndex, stageKey } from '@/lib/update.logic';
+import { STAGES, manualLineKey, percent, stageIndex, stageKey } from '@/lib/update.logic';
+
+/** How to update where the button cannot (Linux, macOS, Termux, a zip copy): plain words; the dialog's View release is the link. */
+export function UpdateManualLine({ u }: { u: UpdateNow }) {
+  if (u.supported) return null;
+  const line = manualLineKey(u.report);
+  return <div className="text-xs text-pc-text-muted">{line.key ? t(line.key) : line.text}</div>;
+}
 
 /** The button, in the dialog's footer. */
 export function UpdateNowButton({ u }: { u: UpdateNow }) {
@@ -24,7 +33,7 @@ export function UpdateNowProgress({ u }: { u: UpdateNow }) {
   if (!u.offered && u.phase === 'idle' && !u.starting) return null;
 
   if (u.phase === 'idle' && !u.starting) {
-    return <div className="text-xs text-pc-text-muted">{t('update_now.note')}</div>;
+    return <div className="text-xs text-pc-text-muted">{t(u.via === 'app' ? 'update_now.note_app' : 'update_now.note')}</div>;
   }
 
   if (u.phase === 'failed') {
@@ -55,7 +64,7 @@ export function UpdateNowProgress({ u }: { u: UpdateNow }) {
   if (u.phase === 'timeout') {
     return (
       <div className="text-xs text-pc-text-muted" role="alert">
-        {t('update_now.timeout')}
+        {t(u.via === 'app' ? 'update_now.timeout_app' : 'update_now.timeout')}
       </div>
     );
   }
@@ -82,7 +91,7 @@ export function UpdateNowProgress({ u }: { u: UpdateNow }) {
                 />
               )}
               <span className={done || active ? 'text-pc-text' : 'text-pc-text-muted'}>
-                {t(stageKey(s))}
+                {t(stageKey(s, u.via))}
                 {active && pct != null && <span className="text-pc-text-muted"> {pct}%</span>}
               </span>
             </li>

@@ -83,10 +83,34 @@ class LlamaRuntimeTest {
         assertEquals("b11960", llama.current)
         assertEquals(listOf("b11000"), llama.prune())
         assertTrue(llama.server("b11960").isFile && !llama.server("b11000").exists())
-        val cmd = LlamaRuntime.command(llama.currentServer!!, File("/m/x.gguf"), threads = 4)
-        assertEquals(listOf(llama.currentServer!!.path, "-m", "/m/x.gguf", "--host", "127.0.0.1", "--port", "8080", "-c", "4096", "--threads", "4"), cmd)
+        val cmd = LlamaRuntime.command(llama.currentServer!!, File("/m/x.gguf"), ModelServe("x.gguf"), threads = 4)
+        assertEquals(
+            listOf(
+                llama.currentServer!!.path, "-m", "/m/x.gguf", "--host", "127.0.0.1", "--port", "8080",
+                "--threads", "4", "--threads-batch", "4",
+                "-c", "6144", "--jinja", "--reasoning", "off", "-np", "1", "--cache-ram", "512",
+            ),
+            cmd,
+        )
+        val thinker = LlamaRuntime.command(llama.currentServer!!, File("/m/r1.gguf"), ModelServe("DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf"), threads = 4)
+        assertEquals(listOf("-c", "8192", "--jinja", "--reasoning-format", "deepseek", "--reasoning-budget", "512", "-np", "1", "--cache-ram", "512"), thinker.drop(11))
         assertTrue(LlamaRuntime.cpuThreads() >= 1)
         assertEquals("b11960", LlamaPin.CURRENT.tag)
         assertEquals(64, LlamaPin.CURRENT.sha256.length)
+    }
+
+    @Test
+    fun llama_runs_on_the_performance_cores_not_the_little_ones() {
+        val mhz = 1_000L
+        // Snapdragon 8 Gen 2: 3 efficiency, 4 performance, 1 prime.
+        assertEquals(5, LlamaRuntime.performanceCores(listOf(2000, 2000, 2000, 2800, 2800, 2800, 2800, 3200).map { it * mhz }))
+        // A mid-range 4 + 4.
+        assertEquals(4, LlamaRuntime.performanceCores(listOf(1800, 1800, 1800, 1800, 2400, 2400, 2400, 2400).map { it * mhz }))
+        // One kind of core: all of them.
+        assertEquals(4, LlamaRuntime.performanceCores(List(4) { 2000 * mhz }))
+        // Unreadable: half, between 2 and 4.
+        assertEquals(4, LlamaRuntime.performanceCores(List(8) { 0L }))
+        assertEquals(2, LlamaRuntime.performanceCores(List(2) { 0L }))
+        assertEquals(1, LlamaRuntime.performanceCores(List(1) { 0L }))
     }
 }

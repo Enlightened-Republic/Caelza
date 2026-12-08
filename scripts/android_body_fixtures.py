@@ -54,15 +54,17 @@ def device_tools() -> list[dict]:
 
 
 def ladder() -> dict:
-    """The GGUF pins, the Ollama tags, the guide tier, and a phone pick per sample RAM."""
+    """The GGUF pins, the Ollama tags, the tiers, and a phone pick per sample RAM, chat and thinker."""
     from dataclasses import asdict
 
     return {
         "gguf": model_ladder.GGUF,
         "ollama": model_ladder.OLLAMA,
         "guide_tier": model_ladder.GUIDE_TIER,
+        "phone_tier": model_ladder.PHONE_TIER,
         "hf": model_ladder.HF,
-        "picks": [asdict(model_ladder.pick(ram, "termux")) for ram in LADDER_RAMS],
+        "picks": [asdict(model_ladder.pick(ram, "termux", thinker))
+                  for thinker in (False, True) for ram in LADDER_RAMS],
     }
 
 

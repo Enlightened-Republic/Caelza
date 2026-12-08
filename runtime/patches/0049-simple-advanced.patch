@@ -1,0 +1,304 @@
+Simple and Advanced: two layouts over the same dashboard.
+
+Simple (the default, kept in localStorage `caelza.layout`, overlay
+lib/simple.logic.ts and lib/simple.ts) is for someone with no coding or AI
+background: the sidebar is eight places in plain words (Home, Chat, Ether
+Hollow, Diary, Skills, Where I live, Style, Dashboard); Ether Hollow shows
+even before an agent lives there, its page offering the move-in card. /where and /style are the combined
+places (overlay pages/Place.tsx: Bodies + Pairing + Connect, Looks + Shop +
+Make, each the existing page under a row of tabs). The Dashboard shows the
+agent's brain in plain words and the plain stats, with uptime, port and RAM
+left to Advanced, and its Spend tile, which only says per-agent tracking
+is off until something is tracked, is Advanced's too. Runs says "Nothing has run here yet" instead of "The SOP
+subsystem is disabled". Advanced is every page, as it always was.
+
+The switch is in the gear's Appearance tab and on the Dashboard (overlay
+components/LayoutSwitch.tsx). The app's root mounts ShellSync (overlay
+components/ShellSync.tsx), which tells the Android app's status strip the
+layout and the agent's name and pronoun (window.caelzaShell).
+
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -20,6 +20,7 @@ import { setLocale, type Locale } from "./lib/i18n";
+ import { Router } from "./router/router";
+ import { Lockup } from "./components/brand/CaelzaLockup";
+ import { AskHost } from "./components/AskHost";
++import { ShellSync } from "./components/ShellSync";
+ 
+ // Locale context
+ interface LocaleContextType {
+@@ -463,6 +464,8 @@ export default function App() {
+         <AppContent />
+         {/* The dashboard's own confirm / prompt dialog (lib/ask.ts); the phone's WebView shows no native ones. */}
+         <AskHost />
++        {/* The Android app's status strip follows the layout and says the agent's name (lib/simple.ts). */}
++        <ShellSync />
+       </ThemeProvider>
+     </AuthProvider>
+   );
+--- a/web/src/components/layout/Sidebar.tsx
++++ b/web/src/components/layout/Sidebar.tsx
+@@ -41,18 +41,45 @@ import { useVersionCheck } from '@/hooks/useVersionCheck';
+ import { UpgradeDialog } from '@/components/UpgradeDialog';
+ import { Attribution, Wordmark } from '@/components/brand/CaelzaLockup';
+ import type { StatusResponse } from '@/types/api';
++// Simple / Advanced (lib/simple.logic.ts): Simple is eight places in plain words.
++import { BookHeart } from 'lucide-react';
++import { useSimple } from '@/lib/simple';
++import { SIMPLE_PLACES, type SimplePlace } from '@/lib/simple.logic';
+ 
+ interface NavItem {
+   to: string;
+   icon: typeof LayoutDashboard;
+   labelKey: string;
++  /** Plain words in Simple, where there is no i18n key. */
++  label?: string;
+ }
+ 
+ interface NavGroup {
+   headingKey: string;
+   items: NavItem[];
++  heading?: string;
+ }
+ 
++const SIMPLE_ICONS: Record<SimplePlace['icon'], typeof LayoutDashboard> = {
++  home: House,
++  chat: MessageSquare,
++  town: MapPin,
++  diary: BookHeart,
++  skills: Sparkles,
++  where: TabletSmartphone,
++  style: Shirt,
++  dashboard: LayoutDashboard,
++};
++
++const simpleGroups: NavGroup[] = [
++  {
++    headingKey: 'nav.group.simple',
++    heading: 'Your agent',
++    items: SIMPLE_PLACES.map((p) => ({ to: p.to, icon: SIMPLE_ICONS[p.icon], labelKey: p.to, label: p.label })),
++  },
++];
++const simplePaths = SIMPLE_PLACES.map((p) => p.to);
++
+ // Grouped navigation. Every existing route/link is preserved — the flat list
+ // is just organized under four clusters so the rail reads top-down by task:
+ // Home → Chat → Configure → Operations. On the desktop rail the cluster
+@@ -151,7 +178,7 @@ function RailNavItem({
+   onClick: () => void;
+ }) {
+   const { to, icon: Icon, labelKey } = item;
+-  const text = t(labelKey);
++  const text = item.label ?? t(labelKey);
+   const linkRef = useRef<HTMLAnchorElement>(null);
+   // Tooltip anchor in viewport coords, derived from the DOM: `tooltipTop`
+   // is the vertical center of the NavLink (so the popover visually aligns
+@@ -283,7 +310,7 @@ function DrawerNavItem({
+   onClick: () => void;
+ }) {
+   const { to, icon: Icon, labelKey } = item;
+-  const text = t(labelKey);
++  const text = item.label ?? t(labelKey);
+   return (
+     <SidebarNavLink
+       to={to}
+@@ -328,7 +355,7 @@ function DrawerGroup({ group, index, activePath, onClick }: {
+   activePath: string | null;
+   onClick: () => void;
+ }) {
+-  const heading = t(group.headingKey);
++  const heading = group.heading ?? t(group.headingKey);
+   const headingId = `nav-group-${index}`;
+   return (
+     <div role="group" aria-labelledby={headingId} className="space-y-0.5">
+@@ -358,9 +385,12 @@ interface SidebarProps {
+ 
+ export default function Sidebar({ open, onClose }: SidebarProps) {
+   const { pathname } = useLocation();
+-  const activePath = findActiveNavPath(pathname, navPaths);
++  const simple = useSimple();
++  const activePath = findActiveNavPath(pathname, simple ? simplePaths : navPaths);
+   const townShown = useTownTabShown();
+-  const groups = navGroups.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown) }));
++  // Simple: the eight places, Ether Hollow always among them (its page offers the move-in
++  // card until an agent lives there); Advanced: every page, Town once a resident is registered.
++  const groups = (simple ? simpleGroups : navGroups).map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/town' || townShown || simple) }));
+   const [status, setStatus] = useState<StatusResponse | null>(null);
+   useEffect(() => {
+     getStatus()
+@@ -400,7 +430,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
+         <RailLogo />
+         <nav className={railNavClassName} aria-label={t('nav.aria.primary')}>
+           {groups.map((group, index) => (
+-            <div key={group.headingKey} className="space-y-1" role="group" aria-label={t(group.headingKey)}>
++            <div key={group.headingKey} className="space-y-1" role="group" aria-label={group.heading ?? t(group.headingKey)}>
+               {/* Thin divider between clusters (skipped before the first). */}
+               {index > 0 && (
+                 <div
+--- a/web/src/components/SettingsModal.tsx
++++ b/web/src/components/SettingsModal.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { X, Settings, Sun, Moon, Monitor, Laptop, Check, Type, CaseSensitive, Palette, LifeBuoy } from 'lucide-react';
+ import { openReportProblem } from '@/lib/support';
++import { LayoutSwitch } from '@/components/LayoutSwitch';
+ import { useTheme } from '@/hooks/useTheme';
+ import { t } from '@/lib/i18n';
+ import type { AccentColor, UiFont, MonoFont, ThemeMode } from '@/contexts/ThemeContext';
+@@ -284,6 +285,11 @@ export function SettingsModal({ open, onClose }: Props) {
+           {/* Appearance Tab */}
+           {tab === 'appearance' && (
+             <>
++              {/* Simple or Advanced: the layout, first (lib/simple.logic.ts). */}
++              <SectionTitle>Layout</SectionTitle>
++              <div className="mb-4">
++                <LayoutSwitch compact />
++              </div>
+               <SectionTitle>{t('settings.appearance')}</SectionTitle>
+ 
+               {/* Theme Mode */}
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -34,3 +34,6 @@ export const Make = lazy(() => import('../pages/Make'));
+ export const MyPlot = lazy(() => import('../pages/MyPlot'));
+ export const Jobs = lazy(() => import('../pages/Jobs'));
+ export const Connect = lazy(() => import('../pages/connect/Connect'));
++// The Simple layout's combined places (pages/Place.tsx): Where I live, Style.
++export const WhereILive = lazy(() => import('../pages/Place').then((m) => ({ default: m.WhereILive })));
++export const Style = lazy(() => import('../pages/Place').then((m) => ({ default: m.Style })));
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -34,6 +34,8 @@ import {
+   SopView,
+   SopsList,
+   Tools,
++  WhereILive,
++  Style,
+ } from './lazyPages';
+ 
+ function RouteFallback() {
+@@ -76,6 +78,9 @@ export const Router = () => (
+         <Route path="/jobs" element={<Jobs />} />
+         {/* The Connect page: your apps, your home, your printer, from one box or two. */}
+         <Route path="/connect" element={<Connect />} />
++        {/* The Simple layout's combined places: Bodies + Pairing + Connect, Looks + Shop + Make. */}
++        <Route path="/where" element={<WhereILive />} />
++        <Route path="/style" element={<Style />} />
+         <Route path="/tools" element={<Tools />} />
+         <Route path="/cron" element={<Cron />} />
+         <Route path="/skills" element={<Skills />} />
+--- a/web/src/pages/Dashboard.tsx
++++ b/web/src/pages/Dashboard.tsx
+@@ -54,6 +54,9 @@ import {
+ import { resolveModelToProviderType } from "@/lib/configuredModels";
+ import DoctorFixModal from "@/components/DoctorFixModal";
+ import { AgentNameText } from "@/lib/agentName";
++import { useSimple } from "@/lib/simple";
++import { SimpleDashboard } from "@/components/SimpleDashboard";
++import { LayoutSwitch } from "@/components/LayoutSwitch";
+ 
+ type CostWindow = "today" | "7d" | "30d" | "month" | "all";
+ 
+@@ -1742,6 +1745,7 @@ export default function Dashboard() {
+   const [error, setError] = useState<string | null>(null);
+   const [showAllChannels, setShowAllChannels] = useState(false);
+   const [searchParams, setSearchParams] = useSearchParams();
++  const simple = useSimple();
+   const activeTab = parseTab(searchParams.get("tab"));
+   const setActiveTab = (id: TabId) => {
+     setSearchParams(
+@@ -1818,6 +1822,17 @@ export default function Dashboard() {
+     );
+   }
+ 
++  // Simple: the brain in plain words and a few plain numbers; uptime, port and RAM
++  // are Advanced. A deep link to a tab (the drawer's "show memories") still opens it.
++  if (simple && !searchParams.get("tab")) {
++    return (
++      <div className="p-6 space-y-6 animate-fade-in">
++        <AgentsSection />
++        <SimpleDashboard provider={status.model_provider} model={status.model} />
++      </div>
++    );
++  }
++
+   return (
+     <div className="p-6 space-y-6 animate-fade-in">
+       <AgentsSection />
+@@ -1888,6 +1903,8 @@ export default function Dashboard() {
+           onWindowChange={setCostWindow}
+         />
+       )}
++      {/* Simple or Advanced, from the Dashboard too (lib/simple.logic.ts). */}
++      <LayoutSwitch compact />
+     </div>
+   );
+ }
+@@ -2840,6 +2857,10 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+     (sum, a) => sum + (a.monthCostUsd ?? 0),
+     0,
+   );
++  // Simple never shows a tile that only says a feature is off (lib/simple.logic.ts):
++  // with no spend tracked, the Spend tile is Advanced's.
++  const simple = useSimple();
++  const showSpend = !simple || trackedSpend.length > 0;
+ 
+   return (
+     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+@@ -2875,7 +2896,7 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+         icon={<Brain className="h-5 w-5" />}
+         tone="neutral"
+       />
+-      <StatCard
++      {showSpend && <StatCard
+         label={t("dash.metric.spend")}
+         value={trackedSpend.length === 0 ? "—" : formatMetricUsd(totalSpend)}
+         sublabel={
+@@ -2885,7 +2906,7 @@ function DashboardMetrics({ agents }: { agents: AgentSummary[] }) {
+         }
+         icon={<DollarSign className="h-5 w-5" />}
+         tone="neutral"
+-      />
++      />}
+     </div>
+   );
+ }
+--- a/web/src/pages/Runs.tsx
++++ b/web/src/pages/Runs.tsx
+@@ -4,6 +4,7 @@ import { Activity, ExternalLink, Loader2, Square } from 'lucide-react';
+ import { cancelSop, isTerminalRunStatus, runStatusBadge, type SopRunSummary } from '@/lib/sops';
+ import { basePath } from '@/lib/basePath';
+ import { getToken } from '@/lib/auth';
++import { useSimple } from '@/lib/simple';
+ import { formatRelative } from '@/lib/format';
+ import { t } from '@/lib/i18n';
+ import { Badge, Card, PageHeader } from '@/components/ui';
+@@ -29,6 +30,8 @@ export default function Runs() {
+   const [connected, setConnected] = useState(false);
+   const [ready, setReady] = useState(false);
+   const [disabled, setDisabled] = useState(false);
++  // Simple: a switched-off feature is not shown as "disabled", just as nothing yet.
++  const simple = useSimple();
+   const [activeOnly, setActiveOnly] = useState(false);
+   const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
+   const [cancelErrors, setCancelErrors] = useState<Map<string, string>>(new Map());
+@@ -178,7 +181,7 @@ export default function Runs() {
+       />
+ 
+       {disabled ? (
+-        <Card className="p-8 text-center text-sm text-pc-text-muted">{t('runs.disabled')}</Card>
++        <Card className="p-8 text-center text-sm text-pc-text-muted">{simple ? 'Nothing has run here yet.' : t('runs.disabled')}</Card>
+       ) : !ready ? (
+         <div className="flex items-center justify-center py-16">
+           <Loader2 className="h-5 w-5 animate-spin text-pc-text-muted" aria-hidden />
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",

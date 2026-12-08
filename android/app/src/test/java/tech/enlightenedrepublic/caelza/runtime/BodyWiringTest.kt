@@ -64,7 +64,9 @@ class BodyWiringTest {
         File(store.configDir, "config.toml").writeText(own)
         assertTrue(store.ensureBodyWiring("abc"))
         val text = File(store.configDir, "config.toml").readText()
-        assertTrue(text, text.contains("[agents.main]\nrisk_profile = \"phone\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\n"))
+        // On the local door it lands on the small prompt's profiles in the same write (localDoorProfiles).
+        assertTrue(text, text.contains("[agents.main]\nrisk_profile = \"phone_chat\"\nruntime_profile = \"phone_chat\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\n"))
+        assertTrue("[risk_profiles.phone_chat]" in text && "[runtime_profiles.phone_chat]" in text)
         assertEquals(1, Regex("\\[agents\\.main]").findAll(text).count())
         assertTrue("[risk_profiles.phone]" in text && "[mcp_bundles.body]" in text && "name = \"body\"" in text)
         // Cael's section and the guide profile are untouched.
@@ -74,14 +76,20 @@ class BodyWiringTest {
         assertEquals(text, File(store.configDir, "config.toml").readText())
     }
 
-    /** Cael's profile from v0.6.1 and before (readonly, no tools) becomes the one that allows his one tool. */
+    /** Cael only explains: the profile v0.7.0 to v0.8.7 wrote (supervised, his shaping tool) loses every tool. */
     @Test
-    fun caels_old_profile_gains_his_one_tool_and_nothing_else_changes() {
-        val old = "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
+    fun caels_tool_profile_becomes_readonly_with_no_tools_and_nothing_else_changes() {
+        val old = "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"supervised\"\ndeny_all_tools = false\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
         val fixed = RuntimeStore.repairGuideProfile(old)
         assertEquals(
-            "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\nlevel = \"supervised\"\ndeny_all_tools = false\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n",
+            "[agents.cael]\nrisk_profile = \"guide\"\n\n[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\nallowed_tools = []\nauto_approve = []\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n",
             fixed,
+        )
+        // The oldest profile (v0.6.1: readonly, deny_all_tools, no lists) gains the two empty lists.
+        val oldest = "[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\n"
+        assertEquals(
+            "[risk_profiles.guide]\nallowed_tools = []\nauto_approve = []\nlevel = \"readonly\"\ndeny_all_tools = true\n",
+            RuntimeStore.repairGuideProfile(oldest),
         )
         assertEquals(fixed, RuntimeStore.repairGuideProfile(fixed))
         assertEquals("no guide", RuntimeStore.repairGuideProfile("no guide"))
@@ -91,7 +99,8 @@ class BodyWiringTest {
         File(store.configDir, "config.toml").writeText("schema_version = 3\n\n[agents.main]\nmcp_bundles = [\"body\"]\nrisk_profile = \"phone\"\n\n$old")
         assertTrue(store.ensureBodyWiring("abc"))
         val text = File(store.configDir, "config.toml").readText()
-        assertTrue(text, "[risk_profiles.guide]\nallowed_tools = [\"shape_agent\"]\nauto_approve = [\"shape_agent\"]\nlevel = \"supervised\"\ndeny_all_tools = false\n" in text)
+        assertTrue(text, "[risk_profiles.guide]\nlevel = \"readonly\"\ndeny_all_tools = true\nallowed_tools = []\nauto_approve = []\n" in text)
+        assertFalse(text, "shape_agent" in text)
         assertFalse(store.ensureBodyWiring("abc"))
     }
 
@@ -107,5 +116,83 @@ class BodyWiringTest {
         val last = "[gateway]\nport = 1\n\n[agents.main]\nmodel_provider = \"x\""
         assertEquals("[gateway]\nport = 1\n\n[agents.main]\nrisk_profile = \"phone\"\nmcp_bundles = [\"body\"]\nmodel_provider = \"x\"", RuntimeStore.repairMainAgent(last))
         assertEquals("no main", RuntimeStore.repairMainAgent("no main"))
+    }
+
+    @Test
+    fun the_local_door_has_a_small_prompts_profiles_and_the_key_door_its_way_back() {
+        val store = RuntimeStore(tmp.root)
+        // The first run calls this before it points the agent at them, Body wired or not.
+        assertTrue(store.ensureLocalProfiles())
+        assertFalse("nothing to add the second time", store.ensureLocalProfiles())
+        var text = File(store.configDir, "config.toml").readText()
+        val risk = text.substringAfter("[risk_profiles.phone_chat]\n").substringBefore("\n[")
+        assertTrue(risk, risk.startsWith("level = \"supervised\"\nrequire_approval_for_medium_risk = true\nblock_high_risk_commands = true\n"))
+        assertTrue(risk, "allowed_tools = [\"memory_recall\", \"memory_store\", \"memory_forget\", \"look\", \"identity\"]" in risk)
+        // Every Body tool is left out by name: an allow-list lets MCP tools through, the denylist wins.
+        val excluded = text.substringAfter("excluded_tools = [").substringBefore("]")
+        for (safety in BodyTools.Safety.values()) {
+            for (name in BodyTools.names(safety)) assertTrue(name, "\"body__$name\"," in excluded)
+        }
+        assertTrue(text.contains("[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\nmax_tool_result_chars = 2000\nmax_context_tokens = 5120\n"))
+        assertTrue(text.contains("[runtime_profiles.phone]\n"))
+        // The Body's wiring keeps them and adds only what it lacks.
+        assertTrue(store.ensureBodyWiring("abc"))
+        text = File(store.configDir, "config.toml").readText()
+        assertEquals(1, Regex("\\[risk_profiles\\.phone_chat]").findAll(text).count())
+        assertEquals(1, Regex("\\[runtime_profiles\\.phone]").findAll(text).count())
+        assertTrue("[risk_profiles.phone]\nlevel" in text)
+        // A config that already has one of them gets only the others.
+        assertEquals(
+            RuntimeStore.LOCAL_RUNTIME_BLOCK + RuntimeStore.KEY_RUNTIME_BLOCK,
+            RuntimeStore.missingLocalProfiles("[risk_profiles.phone_chat]\nlevel = \"supervised\"\n"),
+        )
+        assertEquals("", RuntimeStore.missingLocalProfiles(text))
+    }
+
+    @Test
+    fun a_small_prompts_profile_from_before_gets_the_tool_result_cap_and_the_budget_on_the_next_start() {
+        // v0.8.6's section: the history and the recall only, then the next table.
+        val old = "[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\n\n[agents.main.precheck]\nenabled = true\n"
+        val repaired = RuntimeStore.repairLocalRuntimeProfile(old)
+        assertEquals(
+            "[runtime_profiles.phone_chat]\nmax_tool_result_chars = 2000\nmax_context_tokens = 5120\nmax_history_messages = 12\nmemory_recall_limit = 2\n\n[agents.main.precheck]\nenabled = true\n",
+            repaired,
+        )
+        assertEquals("once is enough", repaired, RuntimeStore.repairLocalRuntimeProfile(repaired))
+        // A value set by hand stays; only the missing line comes.
+        val mine = old.replace("memory_recall_limit = 2\n", "memory_recall_limit = 2\nmax_tool_result_chars = 900\n")
+        val kept = RuntimeStore.repairLocalRuntimeProfile(mine)
+        assertTrue(kept, "max_tool_result_chars = 900" in kept && "max_tool_result_chars = 2000" !in kept && "max_context_tokens = 5120" in kept)
+        // Another table's line of the same name does not count for this one.
+        val elsewhere = old + "\n[runtime_profiles.phone]\nmax_context_tokens = 1\n"
+        assertTrue("max_context_tokens = 5120" in RuntimeStore.repairLocalRuntimeProfile(elsewhere))
+        assertEquals("no section, nothing to do", "[agents.main]\n", RuntimeStore.repairLocalRuntimeProfile("[agents.main]\n"))
+        // Both writers apply it: the first run's and the Body's at every start.
+        val store = RuntimeStore(tmp.root)
+        store.ensureConfig()
+        File(store.configDir, "config.toml").appendText("\n" + old)
+        assertTrue(store.ensureLocalProfiles())
+        assertTrue("max_context_tokens = 5120" in File(store.configDir, "config.toml").readText())
+        assertEquals(1, Regex("\\[runtime_profiles\\.phone_chat]").findAll(File(store.configDir, "config.toml").readText()).count())
+    }
+
+    @Test
+    fun a_phone_on_the_local_door_from_before_moves_to_the_small_prompt_on_the_next_start() {
+        val old = "[agents.main]\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\nrisk_profile = \"phone\"\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
+        val moved = RuntimeStore.localDoorProfiles(old)
+        assertTrue(moved, moved.startsWith("[agents.main]\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\nrisk_profile = \"phone_chat\"\nruntime_profile = \"phone_chat\"\n\n[risk_profiles.phone]"))
+        assertEquals(moved, RuntimeStore.localDoorProfiles(moved))
+        // On a key, or with a runtime profile someone chose, nothing moves.
+        val key = old.replace("llamacpp.local", "anthropic.default")
+        assertEquals(key, RuntimeStore.localDoorProfiles(key))
+        val chosen = old.replace("risk_profile = \"phone\"\n", "risk_profile = \"phone\"\nruntime_profile = \"mine\"\n")
+        assertEquals(chosen, RuntimeStore.localDoorProfiles(chosen))
+        // Through the Body's wiring the sections it now names come with it.
+        val store = RuntimeStore(tmp.root)
+        store.ensureConfig()
+        File(store.configDir, "config.toml").appendText("\n" + old)
+        assertTrue(store.ensureBodyWiring("abc"))
+        val text = File(store.configDir, "config.toml").readText()
+        assertTrue("runtime_profile = \"phone_chat\"" in text && "[risk_profiles.phone_chat]" in text && "[runtime_profiles.phone_chat]" in text)
     }
 }

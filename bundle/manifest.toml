@@ -4,7 +4,7 @@
 
 [caelza]
 name = "Caelza"
-version = "0.8.4"   # the release tag is v<version>; release.yml stamps it into the Runtime's crates (runtime/lib/stamp_version.py)
+version = "0.8.9"   # the release tag is v<version>; release.yml stamps it into the Runtime's crates (runtime/lib/stamp_version.py)
 tagline = "The embodied agent runtime."
 repo = "https://github.com/Enlightened-Republic/caelza"
 license = "MIT OR Apache-2.0"   # runtime; Mind and Body are MIT
@@ -128,11 +128,14 @@ agent_name_patch = "runtime/patches/0022-agent-name.patch"   # the agent's name 
 persona_patch = "runtime/patches/0023-persona.patch"         # [persona] free in the schema; the look and identity tools registered for every agent but Cael, their rows and prompt lines; the Looks page's strings; the test list
 voice_patch = "runtime/patches/0024-voice.patch"             # the voice tool registered beside them; the gateway's /api/voice routes (api_voice.rs is in the overlay); the chat reads replies aloud (AgentContext's reply event, AgentChat's speaker); the voice strings; the test list
 menu_patch = "runtime/patches/0025-menu.patch"               # the Plugins page leaves the sidebar: no release builds the WASM plugin host, so the page only said "unavailable"
-meet_patch = "runtime/patches/0026-meet.patch"               # Cael's one tool, shape_agent (overlay crates/caelza-tools/src/shape_agent.rs), registered for him alone; its rows and prompt line
+meet_patch = "runtime/patches/0026-meet.patch"               # the shape_agent tool (overlay crates/caelza-tools/src/shape_agent.rs), registered for Cael alone; his profile now denies every tool (0053), so it is never offered
+cael_info_only_patch = "runtime/patches/0053-cael-info-only.patch"   # Cael only explains: the chat hides a model's thinking (lib/think.logic.ts), answers his common questions at once with no model call (guide/instant.logic.ts, AgentContext.addLocalExchange), and opens an app-route link in place
 world_home_patch = "runtime/patches/0027-world-home.patch"   # GET /api/world/home, Home's Town tile glance; the town in the Mind (episodes for wakes, visits and the owner's taps) and world/last-wake.json are in api_world.rs
 world_residents_patch = "runtime/patches/0028-world-residents.patch"   # [ether_hollow.residents.<alias>] (name, key, spend) beside the first resident, EtherHollowConfig::resident/residents, the ether_hollow tool for every resident agent, the card's resident-row strings; ?agent= on every /api/world route is in api_world.rs
 world_lives_here_patch = "runtime/patches/0035-lives-here.patch"   # lives_here and checkin_minutes on each resident (off: as before), the tool plans all day without a grid, the card's Lives here strings; the presence through the owner's hours and the check-ins (each a wake counted against visits_month) are in api_world.rs, the rule and the projection in ether_hollow_plan.rs
 chat_agent_patch = "runtime/patches/0030-chat-shows-the-agent.patch"   # the chat says which agent it is: the top bar's "Chat with <name>" and its look (the tab in front, through the overlay's lib/activeChat.ts), the empty chat's heading is the agent's name with a line saying it is yours or Cael, the browser tab title, the strings, the test list
+starter_patch = "runtime/patches/0046-starter-set.patch"   # the rest of the starter set, short: AGENTS.md (a companion's way of being and of doing tasks), USER.md (the dashboard's userTemplate), TOOLS.md, MEMORY.md, HEARTBEAT.md, and 0032's SOUL.md in half the words; the dashboard upgrades untouched starter files on disk (lib/starter.logic.ts)
+tools_guide_patch = "runtime/patches/0056-tools-guide.patch"   # TOOLS.md opens with a plain-language guide to the tools the agent really has, grouped by what they are for, one line each on when (overlay crates/caelza-runtime/src/agent/tools_guide.rs); refreshed when the owner's own session assembles its tools (dashboard chat and channels); a starter TOOLS.md gets it above the notes, an edited one at most once at the end, and a guide anybody edited is never rewritten
 buddy_patch = "runtime/patches/0032-buddy.patch"   # the starter IDENTITY.md / SOUL.md / AGENTS.md every new agent gets: a companion with a look, moods and wants, never "How can I help you today?"; the first run's personality strings and the buddy logic test in the web list (the pick and the files it writes are lib/buddy.logic.ts, pages/setup/Setup.tsx)
 mind_traits_patch = "runtime/patches/0033-mind-traits.patch"   # the mind_traits module (overlay crates/caelza-tools/src/mind_traits.rs) and POST /api/mind/traits routed (the handler is in api_mind_install.rs): the personality an agent starts with (the first run's pick, the starter IDENTITY.md) and the traits Cael gives through shape_agent become its traits in the Mind (brain.innerLife.traitsByAgent); an entry the owner edited stays theirs
 world_day_plan_patch = "runtime/patches/0029-day-plan.patch"   # hours and visits_month (the owner's weekly grid and monthly budget in planned visits) on each resident, the ether_hollow tool's plan setup, the card's Day plan strings; the plan action is in ether_hollow_plan.rs, the planner in api_world.rs
@@ -318,8 +321,10 @@ guide_name = "Cael"               # the Guide persona (guide/CAEL.md); same Cael
 guide_soul = "guide/cael.system.md"   # becomes ~/.caelza/agents/cael/workspace/SOUL.md
 bigger = "download"               # 7B/14B offered as a download sized to RAM
 hub = "deepseek-r1:14b"           # 16 GB+ hosts (8b on 8–12 GB), via Ollama
-phone_8gb = "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M"   # via llama.cpp (Termux package llama-cpp)
-phone_5gb = "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M" # chat + explain only
+phone = "Qwen3-1.7B-Q4_0"           # every phone's default, the agent's and Cael's: thinking off, 1.15 GiB (Apache-2.0)
+phone_gguf_sha256 = "c470091d31c4ada174ee5c2547daa020e930593cbca5ca8ca385ce8ff59a2fdf"   # bartowski Qwen3 1.7B Q4_0
+phone_8gb = "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M"   # the opt-in thinker from 6 GB, via llama.cpp (Termux package llama-cpp)
+phone_5gb = "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M" # the opt-in thinker under 6 GB; chat + explain only
 guide_gguf_sha256 = "1741e5b2d062b07acf048bf0d2c514dadf2a48f94e2b4aa0cfe069af3838ee2f"   # bartowski 1.5B Q4_K_M, 1.04 GiB
 phone_8gb_gguf_sha256 = "731ece8d06dc7eda6f6572997feb9ee1258db0784827e642909d9b565641937b"   # bartowski 7B Q4_K_M, 4.36 GiB
 ladder = "scripts/model_ladder.py"       # RAM + platform -> agent and guide tiers (tested)

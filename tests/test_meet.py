@@ -75,26 +75,27 @@ def test_the_patch_registers_it_for_cael_alone():
     assert (REPO_ROOT / patch).is_file() and patch.endswith("0026-meet.patch")
 
 
-def test_every_installer_gives_cael_the_same_profile_one_tool_allowed_and_auto_approved():
+def test_every_installer_gives_cael_the_same_profile_with_no_tools():
+    # Cael only explains (Hailey, 2026-12-03): read-only, every tool denied, nothing pre-approved.
     # The app's first run.
-    assert '"risk_profiles.guide.level" to "supervised",' in FIRST_RUN
-    assert '"risk_profiles.guide.deny_all_tools" to "false",' in FIRST_RUN
-    assert '"risk_profiles.guide.allowed_tools" to "[\\"$GUIDE_TOOL\\"]",' in FIRST_RUN
-    assert '"risk_profiles.guide.auto_approve" to "[\\"$GUIDE_TOOL\\"]",' in FIRST_RUN
-    assert 'const val GUIDE_TOOL = "shape_agent"' in FIRST_RUN and 'const val GUIDE_TOOL = "shape_agent"' in STORE
+    assert '"risk_profiles.guide.level" to "readonly",' in FIRST_RUN
+    assert '"risk_profiles.guide.deny_all_tools" to "true",' in FIRST_RUN
+    assert '"risk_profiles.guide.allowed_tools" to "[]",' in FIRST_RUN
+    assert '"risk_profiles.guide.auto_approve" to "[]",' in FIRST_RUN
+    assert "GUIDE_TOOL" not in FIRST_RUN and "GUIDE_TOOL" not in STORE
     # The app repairs an older install's profile at every start.
     assert "fun repairGuideProfile(text: String): String" in STORE and "repairGuideProfile(repairMainAgent(text))" in STORE
-    assert "fun caels_old_profile_gains_his_one_tool_and_nothing_else_changes" in WIRING_TEST
+    assert "fun caels_tool_profile_becomes_readonly_with_no_tools_and_nothing_else_changes" in WIRING_TEST
     # The hub's installer.
     for line in (
-        "cset risk_profiles.guide.level supervised",
-        "cset risk_profiles.guide.deny_all_tools false",
-        "cset risk_profiles.guide.allowed_tools '[\"shape_agent\"]'",
-        "cset risk_profiles.guide.auto_approve '[\"shape_agent\"]'",
+        "cset risk_profiles.guide.level readonly",
+        "cset risk_profiles.guide.deny_all_tools true",
+        "cset risk_profiles.guide.allowed_tools '[]'",
+        "cset risk_profiles.guide.auto_approve '[]'",
     ):
         assert line in MODEL_SETUP, line
     # The dashboard, for a PC install.
-    assert 'export const SHAPE_TOOL = "shape_agent";' in LOGIC
+    assert "SHAPE_TOOL" not in LOGIC and "shape_agent" not in LOGIC
     for path in ("/level", "/deny_all_tools", "/allowed_tools", "/auto_approve"):
         assert f"path: `/risk_profiles/${{GUIDE_PROFILE}}{path}`" in LOGIC, path
     assert "guideProfileOps" in LOGIC_TEST
@@ -111,12 +112,18 @@ def test_caels_files_are_the_same_on_every_installer():
 
     assert joined(identity_ts) == joined(identity_kt)
     assert joined(agents_ts) == joined(agents_kt)
-    assert "gives the owner's agent who it is when they first meet" in joined(identity_ts)
-    assert "- **Role:** the guide inside Caelza; explains and encourages, and gives the owner's agent who it is when they first meet" in MODEL_SETUP
-    # An install from before: our old soul, card and AGENTS.md are refreshed on both installers; the owner's own are kept.
-    assert "fun staleSoul(text: String): Boolean" in CLI and 'identity.readText().contains("never acts")' in CLI and 'agents.readText().contains("I run no tools")' in CLI
-    assert "grep -q shape_agent \"$ws/SOUL.md\"" in MODEL_SETUP
-    assert "grep -q 'never acts' \"$ws/IDENTITY.md\"" in MODEL_SETUP and "grep -q 'I run no tools' \"$ws/AGENTS.md\"" in MODEL_SETUP
+    assert "does nothing for them" in joined(identity_ts)
+    assert "- **Role:** the guide inside Caelza; explains, and shows the owner where to tap; does nothing for them" in MODEL_SETUP
+    # An earlier install: our old soul, card and AGENTS.md are refreshed on both installers (and by the app
+    # at every start, so an update reaches Cael); the owner's own are kept.
+    assert "fun staleSoul(text: String): Boolean" in CLI
+    assert 'val STALE_IDENTITY = listOf("never acts", "gives the owner' + "'" + 's agent who it is")' in CLI
+    assert 'val STALE_AGENTS = listOf("I run no tools", "I run one tool")' in CLI
+    assert "grep -q 'You have no tools' \"$ws/SOUL.md\"" in MODEL_SETUP
+    assert "grep -q -e 'never acts' -e \"gives the owner's agent who it is\" \"$ws/IDENTITY.md\"" in MODEL_SETUP
+    assert "grep -q -e 'I run no tools' -e 'I run one tool' \"$ws/AGENTS.md\"" in MODEL_SETUP
+    service = (REPO_ROOT / "android/app/src/main/java/tech/enlightenedrepublic/caelza/RuntimeService.kt").read_text(encoding="utf-8")
+    assert "refreshCaelPersona()" in service and "CaelzaCli.writeCaelPersona(store.configDir" in service
 
 
 def test_the_dashboard_makes_cael_on_a_pc_and_ends_with_meet_cael():
@@ -132,10 +139,10 @@ def test_the_dashboard_makes_cael_on_a_pc_and_ends_with_meet_cael():
 
 
 def test_the_soul_the_faq_the_readme_the_note_and_the_corpus_agree():
-    assert "Meeting a new owner:" in SOUL and "call `shape_agent` once" in SOUL
+    assert "You only explain. You have no tools:" in SOUL and "shape_agent" not in SOUL
     assert "## Who is Cael, and what happens when I first talk to him?" in FAQ
     entry = " ".join(FAQ.split("## Who is Cael, and what happens when I first talk to him?")[1].split("\n## ")[0].split())
-    for phrase in ("asks your name", "gives your agent who it is", "runs no other tools", "a name is enough"):
+    for phrase in ("He only explains", "runs no tools and changes nothing himself", "the exact buttons", "answers at once", "**Add another agent**"):
         assert phrase in entry, phrase
     assert "**Starts with Cael.**" in README
     p0 = NOTE.split("**P0 · Cael meets the owner")[1].split("**P1 ·")[0]

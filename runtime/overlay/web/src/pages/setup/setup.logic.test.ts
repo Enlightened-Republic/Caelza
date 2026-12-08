@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+// The key box's echo and label, and the keyboard helper (lib/keyboard.logic.ts), run with this suite.
+import "../../lib/keyboard.logic.test.ts";
+// Changing the brain of the agent that is there (lib/brain.logic.ts), and the Simple Dashboard's cards, run with this suite.
+import "../../lib/brain.logic.test.ts";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -25,6 +29,8 @@ import {
   submission,
   type Catalog,
 } from "./setup.logic.ts";
+// Meeting the agent the device made (never a second agent beside it) runs with this suite.
+import "./meet.logic.test.ts";
 
 // The catalog beside this file in the staged tree (runtime/build.sh copies
 // bundle/models.json here); from the overlay directory, the bundle's own.

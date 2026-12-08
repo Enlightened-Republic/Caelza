@@ -16,8 +16,8 @@ device unless you moved it.
 
 ## Do I need an account or an API key?
 
-No. Caelza works with no account and no API key: a free local model, DeepSeek
-R1, runs on your device and is the agent's default brain. A provider key is
+No. Caelza works with no account and no API key: a free local model runs on
+your device and is the agent's default brain. A provider key is
 the other door: it gives the agent a bigger brain in the cloud. You can add
 one later at any time.
 
@@ -55,12 +55,27 @@ door. Cael keeps running on the local model either way.
 ## Which local model do I get?
 
 The ladder is honest about size. A hub with 16 GB of RAM or more runs
-`deepseek-r1:14b` on Ollama; 8 to 12 GB runs `8b`. A phone with 6 GB or more
-runs `DeepSeek-R1-Distill-Qwen-7B` (Q4) on llama.cpp; a phone with 5 GB or
-less runs the 1.5B, which is good for chat and explanations and not reliable
-for long tool-using jobs. Cael always runs on the 1.5B. On a phone the model
-server listens on 127.0.0.1:8080; the models live under `~/.caelza/models`
-(the app keeps them under its own files directory).
+`deepseek-r1:14b` on Ollama; 8 to 12 GB runs `8b`. A phone gets a quick chat
+model, Qwen3 1.7B (a 1.2 GB download) with its thinking switched off, for your
+agent and for Cael: it is good at chat, so-so at long tool-using jobs. The
+first reply takes a while (up to a minute or two on a slower phone) while it
+reads who your agent is; after that it answers in seconds. If you want a model
+that thinks before it answers, pick "Use the thinker instead" on the free door:
+DeepSeek R1 (`DeepSeek-R1-Distill-Qwen-7B` with 6 GB of RAM or more, else
+the 1.5B), much slower on a phone. On a phone the model server listens on 127.0.0.1:8080; the models
+live under `~/.caelza/models` (the app keeps them under its own files
+directory).
+
+## Why is my agent slow on my phone?
+
+A phone's own model runs on its CPU, and reading the prompt (who your agent
+is, its tools, the chat so far) is the slow part. The app keeps that prompt
+small and cached, so only the first reply is slow. If your phone was set up
+with an earlier version, it has DeepSeek R1, which thinks for a long time
+before every answer: run "Set up with Cael" again in the app and pick the free
+door to get the quick chat model. For fast answers every time, give your agent
+a provider key (the other door, or Settings on the dashboard): a cloud model
+answers in a second or two. You can always tap Stop while it is answering.
 
 ## Who is Cael?
 
@@ -79,6 +94,68 @@ screen; the answer streams from the Cael agent on the local model, and his
 look talks while he answers. Escape or the X closes the panel. If Cael is not
 set up as an agent yet, the panel still explains the screen and points at the
 setup.
+
+## What is a skill, and where do new ones come from?
+
+A skill is a set of written instructions your agent follows for one kind of
+job, like checking the weather or keeping notes. The Skills page lists the
+ones your agent has. Under "Get more skills" you can look through ClawHub
+(clawhub.ai), a public shelf where anyone can share a skill. ClawHub is run
+by other people, not by Caelza. A skill listed there is not a promise that
+it is safe, so Caelza shows you what each one can do before you install it.
+
+## Are skills from ClawHub safe?
+
+Most are fine, but anyone can publish one, and a stranger's instructions can
+tell your agent to do things you did not mean: send your files somewhere,
+ask for a password, or run programs. That is why Caelza checks first and
+asks you before anything is installed. Treat a skill like an app from a
+stranger: install it only when you understand what it does and trust who
+made it.
+
+## What does Caelza check before installing a skill?
+
+ClawHub runs a safety check on every version. If it found harmful code,
+flagged the skill as suspicious, took it down, or hasn't finished checking,
+Caelza won't install it at all. Skills that come with programs are refused
+too. Right before installing, Caelza looks again: every file must match
+what ClawHub lists, and Caelza's own check reads the files. If the skill
+changed since you looked at it, you are asked to look again.
+
+## How do I tell what a skill will do?
+
+Tap "Look closer" on a skill. The review says what it can do in plain
+words: keys or passwords it wants, programs it runs, websites it talks to,
+files of yours it reads. It says who made it and whether ClawHub verified
+that maker, how many people downloaded it, and what the safety check said.
+If what it wants doesn't fit what it is for (a weather skill that wants
+your email password), say no.
+
+## What do the warnings on a skill mean?
+
+"Looks fine" means the safety check passed and the maker is verified; you
+tick one box to install. "Be careful" means the check raised notes, or (in
+Advanced) the maker isn't verified; you also tick that you read the
+warnings. "Risky" means nobody could check it for you. "Caelza won't
+install this one" means it was flagged, taken down, not checked yet, or
+brings programs. In Simple, only skills from verified makers can be
+installed, and only they are listed. In Advanced, "Verified makers only"
+is on by default; untick it to see everyone. Skills that live on another
+site are listed with a link but can't be installed here.
+
+## How do I remove a skill I installed?
+
+On the Skills page, "Installed from ClawHub" lists the skills you added
+there. Tap Remove next to one and say yes. Your agent stops using it right
+away. Caelza keeps a copy aside instead of deleting it, so nothing is lost.
+Skills you or your agent wrote yourselves are not touched by this.
+
+## Does the skills list work offline?
+
+Caelza keeps the last list it got from ClawHub. Offline, you can still
+browse that saved list and read reviews you opened before, and the page
+says how old the copy is. Installing needs ClawHub, because Caelza checks
+the skill again right before it installs.
 
 ## What are looks?
 
@@ -105,17 +182,18 @@ it on the neck now, looking the same.
 ## Who is Cael, and what happens when I first talk to him?
 
 Cael is the guide inside Caelza: the small, warm character who explains what a
-key is, why an approval appeared, what the next step is. He is also the first
-one you meet. When your agent is new, Cael leads the first conversation: he
-says who he is, asks your name, asks what brought you here and what you want
-your AI to do for you, and how it should talk to you; then he offers a name,
-and once you agree he gives your agent who it is (its name, its soul in a few
-paragraphs from what you told him, and what it knows about you). That is the
-one thing Cael does besides talk; he runs no other tools and changes no
-settings. Say hello to your agent afterwards: it knows you from its first
-reply. You can rename it on the Looks page, and **Let it be itself** there lets
-it keep shaping itself. If you would rather skip the questions, tell him; a
-name is enough.
+key is, why an approval appeared, what a screen does and what the next step
+is. He only explains: he runs no tools and changes nothing himself, so he never
+makes or renames an agent, adds a key or changes a setting. When you want
+something done, he gives you the steps with the exact buttons to tap, and
+often a button that opens the right screen. The questions most people ask
+(what Caelza is, what it can do, how to add a key, how to make a new agent,
+whether it is private, why it is slow) he answers at once; anything else he
+thinks over on this device's own model, which can take a little while on a
+phone. Your agent is the one who does things, and it meets you itself on its
+first wake. To name it or make another, open Set up (**Dashboard**, then
+**Change the brain**): **Meet your agent** has its name, and **Add another
+agent**.
 
 ## Can I name or rename my agent?
 

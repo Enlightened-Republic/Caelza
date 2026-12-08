@@ -16,17 +16,34 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import model_ladder as ml  # noqa: E402
 
 
-@pytest.mark.parametrize("ram_mb, tier", [
-    (3_500, "1.5b"), (5_000, "1.5b"), (6 * 1024, "7b"), (7_600, "7b"), (12 * 1024, "7b"),
-])
-def test_phone_ladder(ram_mb, tier):
+@pytest.mark.parametrize("ram_mb", [3_500, 5_000, 6 * 1024, 7_600, 12 * 1024])
+def test_every_phone_gets_the_quick_chat_model_for_the_agent_and_cael(ram_mb):
     p = ml.pick(ram_mb, "termux")
-    assert p.runner == "llamacpp"
-    assert p.agent.tier == tier and p.agent.runner == "llamacpp"
-    assert p.guide.tier == "1.5b" and p.guide.file.endswith(".gguf")
+    assert p.runner == "llamacpp" and not p.thinker
+    assert p.agent.tier == "chat" and p.agent.runner == "llamacpp"
+    assert p.guide == p.agent, "one server serves both"
+    assert p.agent.file.endswith(".gguf") and p.agent.bytes < 1_300_000_000, "a phone-sized download"
     assert p.provider_alias_agent == "llamacpp.local" and p.provider_alias_guide == "llamacpp.guide"
     assert p.agent.url.startswith("https://huggingface.co/") and p.agent.url.endswith(p.agent.file)
     assert re.fullmatch(r"[0-9a-f]{64}", p.agent.sha256)
+    assert p.ctx == 6144
+    assert p.serve_args == ["-c", "6144", "--jinja", "--reasoning", "off", "-np", "1", "--cache-ram", "512"]
+
+
+@pytest.mark.parametrize("ram_mb, tier", [
+    (3_500, "1.5b"), (5_000, "1.5b"), (6 * 1024, "7b"), (7_600, "7b"), (12 * 1024, "7b"),
+])
+def test_the_thinker_is_r1_by_ram_with_its_thinking_capped(ram_mb, tier):
+    p = ml.pick(ram_mb, "termux", thinker=True)
+    assert p.thinker and p.agent.tier == tier and p.guide == p.agent
+    assert p.ctx == 8192
+    assert "--reasoning-budget" in p.serve_args and str(ml.REASONING_BUDGET) in p.serve_args
+    assert "--reasoning-format" in p.serve_args and "off" not in p.serve_args
+    assert any("thinks before it answers" in n for n in p.notes)
+
+
+def test_the_hub_ignores_the_thinker_switch():
+    assert ml.pick(16 * 1024, "linux", thinker=True) == ml.pick(16 * 1024, "linux")
 
 
 @pytest.mark.parametrize("ram_mb, tag", [
@@ -42,9 +59,10 @@ def test_hub_ladder(ram_mb, tag):
 
 
 def test_small_phone_is_told_the_truth():
-    p = ml.pick(4_000, "termux")
+    p = ml.pick(4_000, "termux", thinker=True)
     assert any("not reliable for" in n for n in p.notes)
     assert p.agent == p.guide  # one model, one server
+    assert any("so-so at long tool-using jobs" in n for n in ml.pick(4_000, "termux").notes)
 
 
 def test_unknown_platform_rejected():
@@ -56,6 +74,7 @@ def test_manifest_names_match_the_ladder():
     m = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())["defaults"]["model"]
     assert m["guide"] == ml.OLLAMA["1.5b"]
     assert m["hub"] == ml.OLLAMA["14b"]
+    assert m["phone"] == ml.GGUF["chat"]["name"] and m["phone_gguf_sha256"] == ml.GGUF["chat"]["sha256"]
     assert m["phone_8gb"] == ml.GGUF["7b"]["name"]
     assert m["phone_5gb"] == ml.GGUF["1.5b"]["name"]
     assert m["guide_gguf_sha256"] == ml.GGUF["1.5b"]["sha256"]
@@ -65,9 +84,9 @@ def test_shell_output_is_evaluable_by_sh(tmp_path):
     p = ml.pick(7_600, "termux")
     text = ml.as_shell(p)
     script = tmp_path / "t.sh"
-    script.write_text(text + '\nprintf "%s|%s|%s\\n" "$RUNNER" "$AGENT_NAME" "$GUIDE_FILE"\n')
+    script.write_text(text + '\nprintf "%s|%s|%s|%s|%s\\n" "$RUNNER" "$AGENT_NAME" "$GUIDE_FILE" "$CTX" "$SERVE_ARGS"\n')
     out = subprocess.run(["sh", str(script)], capture_output=True, text=True, check=True).stdout
-    assert out.strip() == f"llamacpp|{p.agent.name}|{p.guide.file}"
+    assert out.strip() == f"llamacpp|{p.agent.name}|{p.guide.file}|6144|{' '.join(p.serve_args)}"
     for line in text.splitlines():  # every value is one single-quoted token
         key, _, value = line.partition("=")
         assert key.isupper() and shlex.split(value) == [shlex.split(value)[0]]
@@ -83,12 +102,12 @@ def test_the_pins_are_checked_against_hugging_faces_headers():
     # Right pins: nothing to say.
     assert ml.check_pins({t: _headers_for(t) for t in ml.GGUF}) == []
     # The 1.5B pinned 64 bytes short (the app's first phone run: five downloads of a gigabyte, then "short download").
-    off = ml.check_pins({"1.5b": _headers_for("1.5b", bytes_=ml.GGUF["1.5b"]["bytes"] + 64), "7b": _headers_for("7b")})
+    off = ml.check_pins({"1.5b": _headers_for("1.5b", bytes_=ml.GGUF["1.5b"]["bytes"] + 64), "7b": _headers_for("7b"), "chat": _headers_for("chat")})
     assert off == [f"1.5b: bytes pinned {ml.GGUF['1.5b']['bytes']}, Hugging Face says {ml.GGUF['1.5b']['bytes'] + 64} (off by +64)"]
     # A wrong hash, a file that is not LFS, a tier that did not answer.
-    assert ml.check_pins({"1.5b": _headers_for("1.5b", sha="ab" * 32), "7b": _headers_for("7b")})[0].startswith("1.5b: sha256 pinned 1741e5b2d062…, Hugging Face says abababababab…")
-    assert "not an LFS file" in ml.check_pins({"1.5b": {"content-length": "1152"}, "7b": _headers_for("7b")})[0]
-    assert ml.check_pins({"7b": _headers_for("7b")}) == ["1.5b: no answer from Hugging Face"]
+    assert ml.check_pins({"1.5b": _headers_for("1.5b", sha="ab" * 32), "7b": _headers_for("7b"), "chat": _headers_for("chat")})[0].startswith("1.5b: sha256 pinned 1741e5b2d062…, Hugging Face says abababababab…")
+    assert "not an LFS file" in ml.check_pins({"1.5b": {"content-length": "1152"}, "7b": _headers_for("7b"), "chat": _headers_for("chat")})[0]
+    assert ml.check_pins({"7b": _headers_for("7b"), "chat": _headers_for("chat")}) == ["1.5b: no answer from Hugging Face"]
     # The sizes agree with the hashes' source: the Kotlin ladder and the app's fixture carry the same numbers.
     kt = (REPO_ROOT / "android/app/src/main/java/tech/enlightenedrepublic/caelza/model/ModelLadder.kt").read_text()
     fixture = json.loads((REPO_ROOT / "android/app/src/test/fixtures/model-ladder.json").read_text())

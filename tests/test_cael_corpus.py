@@ -413,7 +413,7 @@ def test_the_faq_agrees_with_the_rest_of_the_repo():
                           ("needs Shizuku", "needs Shizuku"), ("after every reboot", "reboot"), ("snapshot", "snapshot")):
         assert fact in FAQ and in_soul in soul, fact
     ladder = (REPO_ROOT / "scripts" / "model_ladder.py").read_text()
-    for name in ("deepseek-r1:14b", "DeepSeek-R1-Distill-Qwen-7B"):
+    for name in ("deepseek-r1:14b", "DeepSeek-R1-Distill-Qwen-7B", "Qwen3 1.7B"):
         assert name in FAQ and name in ladder
     body_home = (REPO_ROOT / "android/app/src/main/java/tech/enlightenedrepublic/caelza/body/BodyHome.kt").read_text()
     assert 'AUDIT_LOG = "logs/device-actions.log"' in body_home and "~/.caelza-body/logs/device-actions.log" in FAQ

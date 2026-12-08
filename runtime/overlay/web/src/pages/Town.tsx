@@ -17,11 +17,18 @@
 // Visit (My Plot, pages/MyPlot.tsx): `/town?visit=<lot>` stops watching and
 // puts the viewer in front of that plot: `?visit=<lot>` on the frame's first
 // address, or `eh-visit:<lot>` (tripp/my_plots.gd) once the town listens.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// No resident yet: the page is the way in (Simple lists Ether Hollow always,
+// lib/simple.logic.ts). It says so in plain words and shows the Connect
+// page's own Ether Hollow card (connect/World.tsx) right here, so moving in
+// is one tap away; the glance re-reads every WHERE_EVERY_MS and the town
+// takes over once the agent lives there.
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Eye, EyeOff, ExternalLink, MapPin, RotateCw } from 'lucide-react';
 
 import { Button, Card } from '@/components/ui';
+import { getQuickstartState } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { getTownConfig, type TownConfig } from '@/lib/town';
 import { getWorldHome, type WorldHome } from '@/lib/world';
@@ -45,6 +52,10 @@ import {
   type TownTabResident,
 } from './town.logic';
 import { lotOk, visitMessage, withVisit } from './plot.logic';
+import { agentFor } from './connect/connect.logic';
+
+// The move-in card is the Connect page's; it loads only when someone needs it.
+const WorldCard = lazy(() => import('./connect/World'));
 
 /** Whether a path is the Town tab. */
 export function isTownPath(pathname: string): boolean {
@@ -176,19 +187,7 @@ function TownView({ active }: { active: boolean }) {
   };
 
   if (home && residents.length === 0) {
-    return (
-      <div className="p-4 md:p-6">
-        <Card className="p-5 max-w-xl">
-          <h2 className="text-base font-semibold mb-1 flex items-center gap-2">
-            <MapPin size={18} /> {t('town.none_title')}
-          </h2>
-          <p className="text-sm text-pc-text-secondary mb-3">{t('town.none_body')}</p>
-          <Link to="/connect" className="text-sm text-pc-accent hover:underline">
-            {t('town.none_link')}
-          </Link>
-        </Card>
-      </div>
-    );
+    return <MoveIn look={() => window.open(townSrc(cfg, null, false), '_blank', 'noopener')} />;
   }
 
   const name = current?.name || current?.agent || '';
@@ -295,5 +294,52 @@ function TownView({ active }: { active: boolean }) {
         )}
       </div>
     </>
+  );
+}
+
+/** No resident yet: why the town is not showing, and the move-in card right here. */
+function MoveIn({ look }: { look: () => void }) {
+  const [agents, setAgents] = useState<string[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getQuickstartState()
+      .then((state) => {
+        if (!cancelled) setAgents(state.agents);
+      })
+      .catch(() => {
+        if (!cancelled) setAgents([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const noAgent = agents !== null && agents.length === 0;
+  const agent = agentFor(agents ?? []);
+  return (
+    <div className="p-4 md:p-6 space-y-4" data-town-move-in>
+      <Card className="p-5 max-w-xl">
+        <h2 className="text-base font-semibold mb-1 flex items-center gap-2">
+          <MapPin size={18} /> {TOWN_WORDS.move_title}
+        </h2>
+        <p className="text-sm text-pc-text-secondary mb-3">{noAgent ? TOWN_WORDS.move_no_agent : TOWN_WORDS.move_body}</p>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {noAgent && (
+            <Link to="/setup" className="text-pc-accent hover:underline">
+              {TOWN_WORDS.move_setup}
+            </Link>
+          )}
+          <button type="button" onClick={look} className="text-pc-accent hover:underline flex items-center gap-1" data-town-look-around>
+            <ExternalLink size={13} /> {TOWN_WORDS.look_around}
+          </button>
+        </div>
+      </Card>
+      {agents !== null && !noAgent && (
+        <div className="max-w-3xl">
+          <Suspense fallback={<p className="text-sm text-pc-text-muted">{TOWN_WORDS.loading}</p>}>
+            <WorldCard agent={agent} agents={agents} disabled={false} />
+          </Suspense>
+        </div>
+      )}
+    </div>
   );
 }
