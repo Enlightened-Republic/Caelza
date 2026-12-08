@@ -15,6 +15,9 @@ class OneUpdateTest {
         // The 2026-12-05 bug: the 0.8.9 APK went in, files/runtime/0.8.8 kept running.
         assertEquals("0.8.9", RuntimeSync.wanted("0.8.9", "0.8.8"))
         assertEquals("0.9.0", RuntimeSync.wanted("0.9.0", "0.8.10"))
+        assertEquals("0.8.10", RuntimeSync.wanted("0.8.10", "0.8.9"))     // numbers, not text: 10 > 9
+        assertEquals(8_010L, AppUpdater.versionCode("v0.8.10"))
+        assertTrue(AppUpdater.versionCode("0.8.10")!! > AppUpdater.versionCode("0.8.9")!!)
         assertEquals("0.9.0", RuntimeSync.wanted("0.9.0+build", "0.8.9+zeroclaw.c473221313"))
     }
 
@@ -22,6 +25,7 @@ class OneUpdateTest {
     fun theRuntimeIsLeftAloneWhenItIsCurrentAheadOrNotARelease() {
         assertNull(RuntimeSync.wanted("0.8.9", "0.8.9"))
         assertNull(RuntimeSync.wanted("0.8.9", "0.9.0"))                 // the Advanced Update ran ahead: never a downgrade
+        assertNull(RuntimeSync.wanted("0.8.9", "0.8.10"))
         assertNull(RuntimeSync.wanted("0.0.0-dev", "0.8.8"))             // a dev APK pins nothing
         assertNull(RuntimeSync.wanted("0.8.9", null))                    // no Runtime yet: the first run installs it
         assertNull(RuntimeSync.wanted("0.8.9", " "))
