@@ -88,6 +88,14 @@ jobs:
       # staged tree, so there they skip.
       - name: The ported scanner rules and pairing constants match the staged Runtime; no native dialogs in the dashboard
         run: pip install -e ".[dev]" && python -m pytest -q tests/test_cael_corpus.py tests/test_app_pairing.py tests/test_ask_dialog.py
+      # The one Update (tests/test_one_update.py): its pins, and the dialog's logic suite
+      # (update.logic.test.ts) on the staged dashboard, where the patched UpgradeDialog and the
+      # strings are.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The one Update's dialog logic on the staged dashboard
+        run: python -m pytest -q tests/test_one_update.py
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: runtime/.build/src -> ../target
@@ -116,3 +124,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_clawhub::"
+      # Update now (runtime/overlay/crates/caelza-gateway/src/api_update.rs): the Windows installer
+      # job (only this repo's downloads, the sha256 gate, the silent helper) and the plain words
+      # every other install gets, with the phone app running the button itself.
+      - name: Update now's tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-gateway --lib api_update::"
