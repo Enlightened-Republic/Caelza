@@ -28,6 +28,7 @@
     <string name="status_stopped">stopped</string>
     <string name="status_starting">starting</string>
     <string name="status_running">running %1$s</string>
+    <string name="status_catching_up">updating the engine to %1$s</string>
     <string name="status_halted">stopped after repeated crashes: needs a hand</string>
 
     <string name="action_start">Start</string>

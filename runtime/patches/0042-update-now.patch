@@ -12,8 +12,13 @@ routes answer supported: false. The upgrade dialog (upstream's
 UpgradeDialog, fed by /api/version/check) gets the Update now button
 beside View release and its progress lines (components/UpdateNow.tsx,
 lib/update.ts); where Update now runs it replaces upstream's in-place
-swap in the dialog. The strings get the update_now.* set (English; the
-other locales fall back) and update.logic.test.ts joins the web test list.
+swap in the dialog. Inside the Android app (CAELZA_APP=android) the report
+says via: app and the button is the app's own (window.caelzaShell.updateApp:
+the newer APK through Android's installer, the Runtime brought up to it).
+Where nothing here can update, the dialog says how in plain words
+(UpdateManualLine) beside View release, never upstream's "Self-upgrade is
+disabled on this gateway". The strings get the update_now.* set (English;
+the other locales fall back) and update.logic.test.ts joins the web test list.
 
 --- a/crates/caelza-gateway/src/lib.rs
 +++ b/crates/caelza-gateway/src/lib.rs
@@ -56,7 +61,7 @@ other locales fall back) and update.logic.test.ts joins the web test list.
  import { t } from '@/lib/i18n';
 +// Update now (Windows): the newer installer, checked and run from here (lib/update.ts).
 +import { useUpdateNow } from '@/lib/update';
-+import { UpdateNowButton, UpdateNowProgress } from '@/components/UpdateNow';
++import { UpdateManualLine, UpdateNowButton, UpdateNowProgress } from '@/components/UpdateNow';
  import {
    startUpgrade,
    getUpgradeStatus,
@@ -71,20 +76,21 @@ other locales fall back) and update.logic.test.ts joins the web test list.
  
    // Reset on open, and re-attach to an upgrade that is still running server-side.
    useEffect(() => {
-@@ -374,10 +381,10 @@ export function UpgradeDialog({
+@@ -374,10 +381,9 @@ export function UpgradeDialog({
                      </div>
                    </div>
                  )}
 -                {isNewer && !allowSelfUpgrade && (
-+                {isNewer && !allowSelfUpgrade && !update.supported && (
-                   <div className="text-xs text-pc-text-muted">{t('upgrade.disabled')}</div>
-                 )}
+-                  <div className="text-xs text-pc-text-muted">{t('upgrade.disabled')}</div>
+-                )}
++                {/* Never upstream's "Self-upgrade is disabled": plain words for how to update here. */}
++                {isNewer && !upstreamUpgrade && <UpdateManualLine u={update} />}
 -                {isNewer && allowSelfUpgrade && autoRestartAvailable && view === 'info' && (
 +                {isNewer && upstreamUpgrade && autoRestartAvailable && view === 'info' && (
                    <div className="flex flex-col gap-1">
                      <label className="flex items-center gap-2 text-xs text-pc-text-muted">
                        <input
-@@ -394,7 +401,7 @@ export function UpgradeDialog({
+@@ -394,7 +400,7 @@ export function UpgradeDialog({
                      )}
                    </div>
                  )}
@@ -93,7 +99,7 @@ other locales fall back) and update.logic.test.ts joins the web test list.
                    <div className="text-xs text-pc-text-muted">
                      {t('upgrade.manual_note')}
                      {restartHint && (
-@@ -406,6 +413,8 @@ export function UpgradeDialog({
+@@ -406,6 +412,8 @@ export function UpgradeDialog({
              ))}
  
            {/* ── Confirm ── */}
@@ -102,7 +108,7 @@ other locales fall back) and update.logic.test.ts joins the web test list.
            {view === 'confirm' && (
              <div className="text-xs text-pc-text-muted rounded-[var(--radius-md)] border border-pc-border bg-pc-surface px-3 py-2">
                {t('upgrade.confirm_body')}
-@@ -594,8 +603,9 @@ export function UpgradeDialog({
+@@ -594,8 +602,9 @@ export function UpgradeDialog({
                {t('upgrade.open_release')}
              </a>
            )}
@@ -115,7 +121,7 @@ other locales fall back) and update.logic.test.ts joins the web test list.
              </Button>
 --- a/web/src/lib/i18n.ts
 +++ b/web/src/lib/i18n.ts
-@@ -1387,6 +1387,27 @@ const translations: Record<Locale, Record<string, string>> = {
+@@ -1387,6 +1387,35 @@ const translations: Record<Locale, Record<string, string>> = {
      'upgrade.phase.verify': "Verify",
      'upgrade.phase.swap': "Swap",
      'upgrade.phase.cleanup': "Cleanup",
@@ -140,6 +146,14 @@ other locales fall back) and update.logic.test.ts joins the web test list.
 +    'update_now.err_missing': "This release has no Windows installer yet. Try again later, or use the release page.",
 +    'update_now.err_unsupported': "This copy of Caelza cannot update itself. Use View release to download the new version.",
 +    'update_now.err_other': "Something went wrong and nothing was changed. Try again, or update from the release page.",
++    'update_now.err_allow': "Android needs your OK first: on the screen that opened, turn on Allow from this source for Caelza, then come back. The update carries on by itself.",
++    'update_now.err_cancelled': "The update was cancelled, and nothing changed. Tap Update now when you are ready.",
++    'update_now.manual': "To update, download the new version from the release page. Your agents, settings and memory stay as they are.",
++    'update_now.note_app': "Update now downloads the new Caelza, checks it is the real one, and Android asks you to confirm. Caelza then starts again on the new version. Your agents, settings and memory stay as they are.",
++    'update_now.timeout_app': "Caelza has not come back yet. Open the Caelza app again: once the update is in, it starts on the new version by itself.",
++    'update_now.app_stage_download': "Downloading the update",
++    'update_now.app_stage_install': "Installing: Android asks you to confirm",
++    'update_now.app_stage_restarting': "Caelza starts again on the new version",
      'skills.agent': "Agent",
      'skills.editable': "Editable (bundle skill)",
      'skills.empty': "This agent has no skills.",

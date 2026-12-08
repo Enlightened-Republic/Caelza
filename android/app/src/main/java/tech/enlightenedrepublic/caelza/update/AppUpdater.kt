@@ -33,17 +33,18 @@ class AppUpdater(
     /** The newest release's APK when it is newer than `installedCode`, else null. Throws on a network failure. */
     fun check(installedCode: Long): AppUpdate? {
         val url = "${ReleaseInstaller.RELEASES_API}/$repo/releases/latest"
-        val update = parse(String(fetch.get(url, "application/vnd.github+json"))) ?: return null
+        val update = parse(String(fetch.get(url, "application/vnd.github+json")), repo) ?: return null
         return update.takeIf { it.code > installedCode }
     }
 
     /** Download the APK into `dir` and verify its checksum; the file is deleted if it does not verify. */
-    fun download(update: AppUpdate, dir: File): File {
+    fun download(update: AppUpdate, dir: File, onVerify: () -> Unit = {}): File {
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }  // an older download is never installed by mistake
         val apk = File(dir, update.apkName)
         try {
             fetch.download(update.apkUrl, "application/octet-stream", apk)
+            onVerify()
             ReleaseInstaller.verifySha256(apk, String(fetch.get(update.shaUrl, "application/octet-stream")))
         } catch (e: Exception) {
             apk.delete()
@@ -68,7 +69,7 @@ class AppUpdater(
          * The release-signed APK and its checksum from one release's JSON, or null when the release
          * has none (an Android leg that was skipped, a debug-signed-only release, a pre-release tag).
          */
-        fun parse(json: String): AppUpdate? {
+        fun parse(json: String, repo: String = ReleaseInstaller.DEFAULT_REPO): AppUpdate? {
             val data = JSONObject(json)
             val tag = data.optString("tag_name", "")
             if (data.optBoolean("draft", false) || data.optBoolean("prerelease", false)) return null
@@ -81,10 +82,14 @@ class AppUpdater(
             val apk = byName.keys.firstOrNull { APK.matches(it) } ?: return null
             val version = APK.matchEntire(apk)!!.groupValues[1]
             val code = versionCode(version) ?: return null
-            val apkUrl = byName[apk]?.takeIf { it.startsWith("https://") } ?: return null
-            val shaUrl = byName["$apk.sha256"]?.takeIf { it.startsWith("https://") } ?: return null  // no checksum, no install
+            val apkUrl = byName[apk]?.takeIf { isOurDownload(it, repo) } ?: return null
+            val shaUrl = byName["$apk.sha256"]?.takeIf { isOurDownload(it, repo) } ?: return null  // no checksum, no install
             return AppUpdate(tag, version, code, apk, apkUrl, shaUrl)
         }
+
+        /** Only this repo's own release downloads are fetched, whatever the feed says (api_update.rs does the same). */
+        fun isOurDownload(url: String, repo: String = ReleaseInstaller.DEFAULT_REPO): Boolean =
+            url.lowercase().startsWith("https://github.com/${repo.lowercase()}/releases/download/") && !url.contains("..")
 
         /** True when Android lets this app install packages; false sends the owner to the setting first. */
         fun canInstall(context: Context): Boolean =

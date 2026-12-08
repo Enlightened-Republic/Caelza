@@ -36,8 +36,12 @@ import tech.enlightenedrepublic.caelza.model.ModelServe
 import tech.enlightenedrepublic.caelza.model.ModelStore
 import tech.enlightenedrepublic.caelza.runtime.CrashLoop
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
+import tech.enlightenedrepublic.caelza.runtime.ProcessProber
+import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
 import tech.enlightenedrepublic.caelza.runtime.Gateway
 import tech.enlightenedrepublic.caelza.runtime.RuntimeStore
+import tech.enlightenedrepublic.caelza.update.RuntimeSync
+import tech.enlightenedrepublic.caelza.logs.BugReport
 import tech.enlightenedrepublic.caelza.world.TownWake
 import tech.enlightenedrepublic.caelza.world.TownWatcher
 import java.io.File
@@ -386,6 +390,7 @@ class RuntimeService : Service() {
             retiring = null
         }
         val myGeneration = generation
+        catchUpWithTheApp()
         while (!stopping && myGeneration == generation) {
             val binary = store.currentBinary
             if (binary == null) {
@@ -417,6 +422,39 @@ class RuntimeService : Service() {
             recordCrash("$version exited $code")
             if (_state.value.phase == Phase.HALTED) return
             delay(RESTART_DELAY_MS)
+        }
+    }
+
+    /** The app version this service already brought the Runtime up to (or tried to): once per version per process. */
+    @Volatile private var caughtUpFor: String? = null
+
+    /**
+     * A new APK replaces the app but not `files/runtime/<version>`: the old engine, and the old
+     * screens it serves, would keep running. Before the daemon starts, a Runtime older than the
+     * app is brought up to the app's own release (RuntimeSync), through the guard's pipeline: a
+     * download checked against its sha256 and a probe on a copy of the config. Offline, or a
+     * release that does not hold, and the Runtime that is installed starts as before. The agent,
+     * its workspaces and the config are not touched.
+     */
+    private fun catchUpWithTheApp() {
+        val app = BuildConfig.VERSION_NAME
+        if (caughtUpFor == app || store.currentBinary == null) return
+        val want = RuntimeSync.wanted(app, store.current) ?: return
+        caughtUpFor = app
+        _state.value = RuntimeState(Phase.STARTING, store.current, getString(R.string.status_catching_up, want))
+        updateNotification(getString(R.string.status_catching_up, want))
+        val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
+        try {
+            synchronized(RuntimeSync.LOCK) {
+                // The shell's Update may have done it while this waited.
+                if (RuntimeSync.wanted(app, store.current) == null) return
+                BugReport.append(installLog, "== the app is $app: bringing the Runtime ${store.current} up to it")
+                val r = ReleaseInstaller(store, prober = ProcessProber(home = filesDir), log = { BugReport.append(installLog, it) }).update(tag = want)
+                BugReport.append(installLog, if (r.promoted) "installed ${r.version}" else "${r.version}: ${r.detail}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not bring the Runtime up to $app: ${e.message}")
+            BugReport.append(installLog, "failed: ${e.message ?: e.javaClass.simpleName}; ${store.current} starts")
         }
     }
 
@@ -530,6 +568,8 @@ class RuntimeService : Service() {
         env["HOME"] = filesDir.path
         env["TMPDIR"] = cacheDir.path
         env["CAELZA_SUPERVISED"] = "1"
+        // The gateway's /api/update: inside the app, the app's Update is the way (api_update.rs).
+        env["CAELZA_APP"] = "android"
         env["TERM"] = "dumb"
         return pb.start()
     }

@@ -15,6 +15,7 @@ import android.webkit.JavascriptInterface
 class ShellBridge(
     context: Context,
     private val onOpenSetup: (door: String) -> Unit = {},
+    private val onUpdate: (version: String?) -> Unit = {},
     private val onChange: () -> Unit,
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(SimpleStrip.PREFS, Context.MODE_PRIVATE)
@@ -40,6 +41,21 @@ class ShellBridge(
         main.post { onOpenSetup(d) }
     }
 
+    /**
+     * The dashboard's Update now inside the app (web lib/update.ts): the shell updates the app,
+     * and with it the Runtime ([tech.enlightenedrepublic.caelza.update.UpdateJob]). `version` is
+     * the release the dialog offers (informational; the feed's latest is what installs).
+     */
+    @JavascriptInterface
+    fun updateApp(version: String?) {
+        val v = version?.trim()?.take(MAX_VERSION)?.takeIf { it.isNotEmpty() }
+        main.post { onUpdate(v) }
+    }
+
+    /** Where the update is, as `/api/update` would answer it (JSON). */
+    @JavascriptInterface
+    fun updateStatus(): String = tech.enlightenedrepublic.caelza.update.UpdateJob.json()
+
     val simple: Boolean get() = SimpleStrip.mode(prefs.getString(SimpleStrip.KEY_MODE, null)) == SimpleStrip.SIMPLE
     val name: String get() = prefs.getString(SimpleStrip.KEY_NAME, "") ?: ""
     val pronoun: String get() = SimpleStrip.pronoun(prefs.getString(SimpleStrip.KEY_PRONOUN, null))
@@ -47,5 +63,6 @@ class ShellBridge(
     companion object {
         const val JS_NAME = "caelzaShell"
         private const val MAX_NAME = 40
+        private const val MAX_VERSION = 40
     }
 }
