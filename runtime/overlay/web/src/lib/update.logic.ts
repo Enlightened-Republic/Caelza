@@ -1,13 +1,21 @@
-// Update now (Windows): the pure part of the button in the upgrade dialog.
-// The gateway's job (`/api/update`, api_update.rs) downloads Caelza-Setup.exe,
-// checks it against the release's sha256, starts it silently and closes
-// Caelza; the installer starts Caelza again. This file decides what the
-// dialog says at each step, in plain words (the strings are `update_now.*`).
+// Update now: the pure part of the button in the upgrade dialog.
+// On Windows the gateway's job (`/api/update`, api_update.rs) downloads
+// Caelza-Setup.exe, checks it against the release's sha256, starts it silently
+// and closes Caelza; the installer starts Caelza again. Inside the Android app
+// the app's shell does it (`window.caelzaShell.updateApp`, MainActivity's one
+// Update): the newer APK through Android's installer, and the Runtime brought
+// up to it. Everywhere else the dialog says in plain words how to update, with
+// the release link. This file decides what the dialog says at each step (the
+// strings are `update_now.*`).
 
 /** `GET /api/update`, the fields the dialog reads. */
 export interface UpdateReport {
   supported: boolean;
+  /** Plain words for what to do instead, when this install does not update itself. */
   reason: string;
+  /** Who runs the button: `installer` (the gateway, Windows), `app` (the Android app's shell), or none. */
+  via?: string;
+  release_url?: string;
   current_version: string;
   target_version?: string | null;
   running: boolean;
@@ -34,8 +42,14 @@ export const RELOAD_AFTER_MS = 1200;
 
 export const STAGES = ['release', 'download', 'verify', 'install', 'restarting'] as const;
 
-/** The string for each of the gateway's stages. */
-export function stageKey(stage: string): string {
+/** The string for each stage. Inside the phone app the download, install and
+ *  restart are the app's own (Android asks the owner to confirm the install). */
+export function stageKey(stage: string, via?: string): string {
+  if (via === 'app') {
+    if (stage === 'download') return 'update_now.app_stage_download';
+    if (stage === 'install') return 'update_now.app_stage_install';
+    if (stage === 'restarting') return 'update_now.app_stage_restarting';
+  }
   switch (stage) {
     case 'release':
       return 'update_now.stage_release';
@@ -61,6 +75,59 @@ export function stageIndex(stage: string): number {
 export function percent(done: number, total: number): number | null {
   if (!(total > 0) || !(done >= 0)) return null;
   return Math.min(100, Math.round((done / total) * 100));
+}
+
+/** The phone app's bridge, when this page runs inside it and the app is new enough to update itself. */
+export interface ShellUpdater {
+  updateApp: (version: string) => void;
+  updateStatus: () => string;
+}
+
+export function shellUpdater(w: unknown): ShellUpdater | null {
+  const s = (w as { caelzaShell?: Partial<ShellUpdater> } | null | undefined)?.caelzaShell;
+  if (!s || typeof s.updateApp !== 'function' || typeof s.updateStatus !== 'function') return null;
+  return s as ShellUpdater;
+}
+
+/** The app's job (`updateStatus()`, the same fields `/api/update` answers), or null when it cannot be read. */
+export function parseShellStatus(raw: unknown): UpdateReport | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || typeof v.stage !== 'string') return null;
+    return { ...v, supported: true, via: 'app', reason: '' } as UpdateReport;
+  } catch {
+    return null;
+  }
+}
+
+/** What the dialog works with: inside the phone app the app runs the button, whatever the gateway says. */
+export function effectiveReport(gateway: UpdateReport | null, inApp: boolean): UpdateReport | null {
+  if (!inApp) return gateway;
+  return {
+    ...(gateway ?? {
+      reason: '',
+      current_version: '',
+      running: false,
+      finished: false,
+      ok: false,
+      stage: '',
+      detail: '',
+      done: 0,
+      total: 0,
+      error: null,
+    }),
+    supported: true,
+    via: 'app',
+    reason: '',
+  };
+}
+
+/** The plain line for an install that does not update itself (never upstream's
+ *  "Self-upgrade is disabled"): the gateway's own words, else the general one. */
+export function manualLineKey(report: UpdateReport | null): { key: string; text: string } {
+  const text = (report?.reason ?? '').trim();
+  return text ? { key: '', text } : { key: 'update_now.manual', text: '' };
 }
 
 /** Whether the dialog offers the button: a newer release, and an install that can update itself. */
@@ -107,12 +174,14 @@ export function rawError(e: unknown): string {
 export function plainError(raw: string): { key: string; detail: string } {
   const r = raw.toLowerCase();
   let key = 'update_now.err_other';
-  if (r.includes('checksum') || r.includes('does not match')) key = 'update_now.err_checksum';
+  if (r.includes('allow from this source')) key = 'update_now.err_allow';
+  else if (r.includes('update cancelled')) key = 'update_now.err_cancelled';
+  else if (r.includes('checksum') || r.includes('does not match')) key = 'update_now.err_checksum';
   else if (r.includes('already up to date')) key = 'update_now.err_up_to_date';
   else if (r.includes('already running')) key = 'update_now.err_busy';
   else if (r.includes('has no caelza-setup.exe')) key = 'update_now.err_missing';
-  else if (r.includes('not installed with caelza-setup.exe') || r.includes('is for windows') || r.includes('on the phone')) key = 'update_now.err_unsupported';
-  else if (r.includes('could not reach') || r.includes('answered 5') || r.includes('answered 403') || r.includes('the download stopped') || r.includes('failed to fetch') || r.includes('network')) key = 'update_now.err_network';
+  else if (r.includes('not installed with caelza-setup.exe') || r.includes('is for windows') || r.includes('on the phone') || r.includes('cannot update itself') || r.includes('updates itself') || r.includes('install line') || r.includes('put it in place')) key = 'update_now.err_unsupported';
+  else if (r.includes('could not reach') || r.includes('unable to resolve host') || r.includes('failed to connect') || r.includes('timeout') || r.includes('http 5') || r.includes('answered 5') || r.includes('answered 403') || r.includes('the download stopped') || r.includes('failed to fetch') || r.includes('network')) key = 'update_now.err_network';
   return { key, detail: raw };
 }
 
@@ -139,4 +208,12 @@ export const STRING_KEYS = [
   'update_now.err_missing',
   'update_now.err_unsupported',
   'update_now.err_other',
+  'update_now.err_allow',
+  'update_now.err_cancelled',
+  'update_now.manual',
+  'update_now.note_app',
+  'update_now.timeout_app',
+  'update_now.app_stage_download',
+  'update_now.app_stage_install',
+  'update_now.app_stage_restarting',
 ] as const;

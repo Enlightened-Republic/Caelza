@@ -25,9 +25,16 @@
 //! The installer replaces only the files it ships (`caelza.exe`,
 //! `caelza-launch.cmd`) in `{app}`; the config and workspaces under
 //! `~/.caelza`, the Mind under `%LOCALAPPDATA%\Caelza\mind`, its Node and its
-//! tokens are not touched. Anywhere else (Linux, macOS, Termux, a Windows copy
-//! unpacked from the zip) the routes answer `supported: false` with the
-//! words to show, and the dashboard keeps the release link only.
+//! tokens are not touched.
+//!
+//! Inside the Android app (the app starts this gateway with `CAELZA_APP=android`)
+//! the app updates itself: the report says `via: "app"` and the dashboard hands
+//! the button to the app's shell (`window.caelzaShell.updateApp`), which installs
+//! the newer release-signed APK through Android's installer and brings the
+//! Runtime up to it. Anywhere else (Linux, macOS, Termux, a Windows copy unpacked
+//! from the zip) the routes answer `supported: false` with plain words for what
+//! to do instead and the release link; upstream's in-place binary swap
+//! (`gateway.allow_self_upgrade`) is never what a Caelza install is told to use.
 //!
 //! Routes (behind the dashboard's pairing auth):
 //! - `GET  /api/update`  whether this install can update itself, and the job
@@ -194,20 +201,75 @@ pub fn pick_setup(release: &Value) -> Result<Pick, String> {
     Ok(Pick { version, setup_url, sum_url })
 }
 
-/// Whether this install can update itself, and the words to show when not.
-/// `has_uninstaller` says an Inno
-/// Setup uninstaller (`unins000.exe`) sits beside it, i.e. Caelza-Setup.exe
-/// put it there (the zip and `windows-install.ps1` leave none).
-pub fn supported_here(os: &str, has_uninstaller: bool) -> (bool, String) {
-    match os {
-        "windows" if has_uninstaller => (true, String::new()),
-        "windows" => (
+/// The release page every fallback points at.
+pub fn release_page() -> String {
+    format!("https://github.com/{REPO}/releases/latest")
+}
+
+/// Where this gateway runs, beyond the OS: what decides how it updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// Started by the Android app (`CAELZA_APP=android`): the app updates itself and the Runtime.
+    PhoneApp,
+    /// Termux on a phone (`$PREFIX` under `com.termux`).
+    Termux,
+    /// Anywhere else: a PC, a hub, a Raspberry Pi.
+    Plain,
+}
+
+/// Which updater runs the button: `installer` (this gateway, Windows), `app`
+/// (the Android app's shell), or `""` (none here: plain words and the link).
+pub fn via_here(os: &str, has_uninstaller: bool, place: Place) -> &'static str {
+    match (os, place) {
+        ("windows", _) if has_uninstaller => "installer",
+        (_, Place::PhoneApp) => "app",
+        _ => "",
+    }
+}
+
+/// Whether this gateway runs the update itself, and the plain words to show
+/// when it does not. `has_uninstaller` says an Inno Setup uninstaller
+/// (`unins000.exe`) sits beside it, i.e. Caelza-Setup.exe put it there (the
+/// zip and `windows-install.ps1` leave none).
+pub fn supported_here(os: &str, has_uninstaller: bool, place: Place) -> (bool, String) {
+    match (os, place) {
+        ("windows", _) if has_uninstaller => (true, String::new()),
+        ("windows", _) => (
             false,
             "This copy of Caelza was not installed with Caelza-Setup.exe, so it cannot update itself. Download Caelza-Setup.exe from the release page and run it once; after that, Update now works.".to_string(),
         ),
-        "android" => (false, "On the phone, update the Caelza app (it updates itself) or run the Termux install line from the release page.".to_string()),
-        _ => (false, "Update now is for Windows. Here, update with the release page or your package (the install line or `caelza update`).".to_string()),
+        (_, Place::PhoneApp) => (
+            false,
+            "The Caelza app updates itself: tap Update now in the app. If you opened this page in a browser, open the Caelza app instead.".to_string(),
+        ),
+        (_, Place::Termux) => (
+            false,
+            "In Termux, update by running the same install line again (it is on the release page). Your agents, settings and memory stay as they are.".to_string(),
+        ),
+        ("macos", _) => (
+            false,
+            "On a Mac, download the new version from the release page and put it in place of the old one. Your agents, settings and memory stay as they are.".to_string(),
+        ),
+        _ => (
+            false,
+            "On this computer, download the new version from the release page and put it in place of the old one (or run the install line again). Your agents, settings and memory stay as they are.".to_string(),
+        ),
     }
+}
+
+/// Where this process runs, from its environment.
+pub fn place_from(app: Option<&str>, prefix: Option<&str>) -> Place {
+    if app.is_some_and(|a| a.trim().eq_ignore_ascii_case("android")) {
+        Place::PhoneApp
+    } else if prefix.is_some_and(|p| p.contains("/com.termux/")) {
+        Place::Termux
+    } else {
+        Place::Plain
+    }
+}
+
+fn place() -> Place {
+    place_from(std::env::var("CAELZA_APP").ok().as_deref(), std::env::var("PREFIX").ok().as_deref())
 }
 
 fn has_uninstaller(dir: &Path) -> bool {
@@ -225,10 +287,13 @@ fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
+fn uninstaller_here() -> bool {
+    exe_dir().is_some_and(|d| has_uninstaller(&d))
+}
+
 /// This process's answer.
 pub fn supported() -> (bool, String) {
-    let uninstaller = exe_dir().is_some_and(|d| has_uninstaller(&d));
-    supported_here(std::env::consts::OS, uninstaller)
+    supported_here(std::env::consts::OS, uninstaller_here(), place())
 }
 
 /// The helper that waits for Caelza (`pid`) to exit, forces it after
@@ -415,6 +480,8 @@ fn report() -> Value {
     if let Some(obj) = v.as_object_mut() {
         obj.insert("supported".into(), json!(ok));
         obj.insert("reason".into(), json!(reason));
+        obj.insert("via".into(), json!(via_here(std::env::consts::OS, uninstaller_here(), place())));
+        obj.insert("release_url".into(), json!(release_page()));
         obj.insert("current_version".into(), json!(caelza_version()));
     }
     v
@@ -611,17 +678,42 @@ mod tests {
 
     #[test]
     fn only_a_setup_install_on_windows_updates_itself() {
-        assert_eq!(supported_here("windows", true), (true, String::new()));
-        let (zip, why) = supported_here("windows", false);
+        assert_eq!(supported_here("windows", true, Place::Plain), (true, String::new()));
+        let (zip, why) = supported_here("windows", false, Place::Plain);
         assert!(!zip && why.contains("Caelza-Setup.exe"));
-        for os in ["linux", "macos", "android"] {
-            let (ok, why) = supported_here(os, true);
+        for (os, place) in [("linux", Place::Plain), ("macos", Place::Plain), ("android", Place::Termux), ("android", Place::PhoneApp)] {
+            let (ok, why) = supported_here(os, true, place);
             assert!(!ok && !why.is_empty(), "{os}");
+            // Plain words only: never upstream's "Self-upgrade is disabled on this gateway".
+            assert!(!why.to_ascii_lowercase().contains("self-upgrade"), "{why}");
+            assert!(!why.contains('`'), "{why}");
         }
         let dir = tempfile::tempdir().unwrap();
         assert!(!has_uninstaller(dir.path()));
         std::fs::write(dir.path().join("unins000.exe"), b"").unwrap();
         assert!(has_uninstaller(dir.path()));
+    }
+
+    #[test]
+    fn the_phone_app_runs_the_button_and_everyone_else_gets_words_and_the_link() {
+        assert_eq!(via_here("windows", true, Place::Plain), "installer");
+        assert_eq!(via_here("android", false, Place::PhoneApp), "app");
+        assert_eq!(via_here("android", false, Place::Termux), "");
+        assert_eq!(via_here("linux", false, Place::Plain), "");
+        assert_eq!(via_here("windows", false, Place::Plain), "");
+        assert!(supported_here("android", false, Place::PhoneApp).1.contains("Update now in the app"));
+        assert!(supported_here("android", false, Place::Termux).1.contains("install line"));
+        assert!(supported_here("macos", false, Place::Plain).1.contains("release page"));
+        assert_eq!(release_page(), "https://github.com/Enlightened-Republic/Caelza/releases/latest");
+    }
+
+    #[test]
+    fn the_place_comes_from_the_environment() {
+        assert_eq!(place_from(Some("android"), None), Place::PhoneApp);
+        assert_eq!(place_from(Some(" Android "), Some("/data/data/com.termux/files/usr")), Place::PhoneApp);
+        assert_eq!(place_from(None, Some("/data/data/com.termux/files/usr")), Place::Termux);
+        assert_eq!(place_from(Some(""), Some("/usr/local")), Place::Plain);
+        assert_eq!(place_from(None, None), Place::Plain);
     }
 
     #[test]
