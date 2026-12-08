@@ -23,9 +23,20 @@
 // page's own Ether Hollow card (connect/World.tsx) right here, so moving in
 // is one tap away; the glance re-reads every WHERE_EVERY_MS and the town
 // takes over once the agent lives there.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// Phones (Android): the web town is more than a phone's WebView can hold
+// ("WebGL context lost"), so the tab never frames it there. It shows a card
+// instead: Ether Hollow is its own app on phones, Open Ether Hollow (the
+// Caelza app's `window.caelzaTown`, android world/TownApp.kt) or Get the
+// town app (its APK, in the browser). The agents list stays; Watch and Visit
+// open the app. The words and the bridge calls are town.logic.ts.
+//
+// Scrolling: Layout's main does not scroll on /town (the frame fills it), so
+// every page here that is not the frame (MoveIn, the phone card) scrolls in
+// its own `flex-1 min-h-0 overflow-y-auto` box.
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Eye, EyeOff, ExternalLink, MapPin, RotateCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Eye, EyeOff, ExternalLink, MapPin, RotateCw, Smartphone } from 'lucide-react';
 
 import { Button, Card } from '@/components/ui';
 import { getQuickstartState } from '@/lib/api';
@@ -37,11 +48,18 @@ import { AgentLook } from '@/looks/Look';
 import {
   canFollow,
   followMessage,
+  followValue,
+  getTownApp,
+  openTownApp,
   pickResident,
   SLOW_LOAD_MS,
   TOWN_ALLOW,
+  TOWN_APP_URL,
+  TOWN_APP_WORDS,
   TOWN_SANDBOX,
   TOWN_WORDS,
+  townAppInstalled,
+  townMode,
   townMessage,
   townOrigin,
   townResidents,
@@ -62,18 +80,24 @@ export function isTownPath(pathname: string): boolean {
   return pathname === '/town' || pathname.startsWith('/town/');
 }
 
+/** The Caelza Android app's town bridge, when there is one. */
+function townAppBridge(): unknown {
+  return typeof window === 'undefined' ? null : (window as unknown as { caelzaTown?: unknown }).caelzaTown ?? null;
+}
+
 /** Mounted once by Layout: lazy until the first visit, kept alive after it. */
 export default function TownKeeper() {
   const { pathname } = useLocation();
   const active = isTownPath(pathname);
   const [opened, setOpened] = useState(active);
+  const mode = useMemo(() => townMode(townAppBridge(), typeof navigator === 'undefined' ? '' : navigator.userAgent), []);
   useEffect(() => {
     if (active) setOpened(true);
   }, [active]);
   if (!opened) return null;
   return (
     <div className="h-full min-h-0 flex-col" style={{ display: active ? 'flex' : 'none' }} aria-hidden={!active} data-town-tab>
-      <TownView active={active} />
+      {mode === 'app' ? <TownAppView active={active} /> : <TownView active={active} />}
     </div>
   );
 }
@@ -297,8 +321,155 @@ function TownView({ active }: { active: boolean }) {
   );
 }
 
-/** No resident yet: why the town is not showing, and the move-in card right here. */
-function MoveIn({ look }: { look: () => void }) {
+/**
+ * Phones: no frame. The town app's card (open it, or get it), the agents list
+ * with Watch (opens the app), and the move-in card while nobody lives there.
+ */
+function TownAppView({ active }: { active: boolean }) {
+  const { search } = useLocation();
+  const visit = lotOk(new URLSearchParams(search).get('visit'));
+  const [home, setHome] = useState<WorldHome | null>(null);
+  const [homeError, setHomeError] = useState<string | null>(null);
+  const [installed, setInstalled] = useState(() => townAppInstalled(townAppBridge()));
+  const [failed, setFailed] = useState(false);
+  const visited = useRef<string | null>(null);
+
+  usePolling(
+    async (isStale) => {
+      if (!active) return;
+      try {
+        const h = await getWorldHome();
+        if (isStale()) return;
+        setHome(h);
+        setHomeError(null);
+      } catch (e) {
+        if (!isStale()) setHomeError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    WHERE_EVERY_MS,
+    [active],
+  );
+
+  // Back from the browser and the installer: ask the phone again.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') setInstalled(townAppInstalled(townAppBridge()));
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('focus', again);
+    };
+  }, []);
+
+  const open = useCallback((follow: string | null, at: string | null) => {
+    const ok = openTownApp(townAppBridge(), follow, at);
+    setFailed(!ok);
+    if (!ok) setInstalled(townAppInstalled(townAppBridge()));
+  }, []);
+
+  // Visit (My Plot): open the app at that plot, once per plot asked for.
+  useEffect(() => {
+    if (active && visit && installed && visited.current !== visit) {
+      visited.current = visit;
+      open(null, visit);
+    }
+  }, [active, visit, installed, open]);
+
+  const residents = useMemo(() => townResidents(home as unknown as TownTabHome | null), [home]);
+  const card = <TownAppCard installed={installed} failed={failed} onOpen={() => open(null, visit)} />;
+
+  if (home && residents.length === 0) {
+    return (
+      <MoveIn look={() => (installed ? open(null, null) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'))} body={TOWN_APP_WORDS.move_body}>
+        {card}
+      </MoveIn>
+    );
+  }
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-app-view>
+      {card}
+      {residents.length > 0 && (
+        <Card className="p-4 max-w-xl">
+          <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
+            <MapPin size={14} className="text-pc-accent" aria-hidden="true" /> {TOWN_WORDS.agents} ({residents.length})
+          </h3>
+          <ul className="space-y-1" data-town-agents>
+            {residents.map((r) => {
+              const label = r.name || r.agent;
+              return (
+                <li key={r.agent} className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 min-w-0" data-town-agent={r.agent}>
+                  <AgentLook alias={r.agent} size={28} decorative />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium truncate">{label}</div>
+                    <div className="text-xs text-pc-text-muted truncate" data-town-where>
+                      {whereNow(r)}
+                    </div>
+                  </div>
+                  {installed && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => open(followValue(r), null)}
+                      title={TOWN_WORDS.watch_title.replace('{name}', label)}
+                      data-town-watch={r.agent}
+                    >
+                      <Eye size={13} /> {TOWN_WORDS.watch}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {installed && <p className="text-xs text-pc-text-muted mt-2">{TOWN_APP_WORDS.watch_note}</p>}
+        </Card>
+      )}
+      {homeError && <p className="text-xs text-pc-text-muted">{t('town.unread')}</p>}
+    </div>
+  );
+}
+
+/** The town app's card: Open Ether Hollow when it is on the phone, else Get the town app and how to install it. */
+function TownAppCard({ installed, failed, onOpen }: { installed: boolean; failed: boolean; onOpen: () => void }) {
+  return (
+    <Card className="p-5 max-w-xl" data-town-app>
+      <h2 className="text-base font-semibold mb-1 flex items-center gap-2">
+        <Smartphone size={18} /> {TOWN_APP_WORDS.title}
+      </h2>
+      <p className="text-sm text-pc-text-secondary mb-3">{TOWN_APP_WORDS.body}</p>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {installed && (
+          <Button variant="primary" onClick={onOpen} data-town-app-open>
+            <MapPin size={14} /> {TOWN_APP_WORDS.open}
+          </Button>
+        )}
+        {!installed && (
+          <a
+            href={TOWN_APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (getTownApp(townAppBridge())) e.preventDefault();
+            }}
+            className="inline-flex items-center gap-1 rounded-[var(--radius-md)] px-3 py-1.5 font-medium bg-pc-accent text-white"
+            data-town-app-get
+          >
+            <Download size={14} /> {TOWN_APP_WORDS.get}
+          </a>
+        )}
+      </div>
+      {failed && <p className="text-sm mt-3" data-town-app-failed>{TOWN_APP_WORDS.not_opened}</p>}
+      {!installed && <p className="text-xs text-pc-text-muted mt-3">{TOWN_APP_WORDS.get_body}</p>}
+      <p className="text-xs text-pc-text-muted mt-2">{TOWN_APP_WORDS.passport}</p>
+    </Card>
+  );
+}
+
+/** No resident yet: why the town is not showing, and the move-in card right here. Scrolls by itself (Layout's main does not on /town). */
+function MoveIn({ look, body, children }: { look: () => void; body?: string; children?: ReactNode }) {
   const [agents, setAgents] = useState<string[] | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -316,12 +487,13 @@ function MoveIn({ look }: { look: () => void }) {
   const noAgent = agents !== null && agents.length === 0;
   const agent = agentFor(agents ?? []);
   return (
-    <div className="p-4 md:p-6 space-y-4" data-town-move-in>
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-move-in>
+      {children}
       <Card className="p-5 max-w-xl">
         <h2 className="text-base font-semibold mb-1 flex items-center gap-2">
           <MapPin size={18} /> {TOWN_WORDS.move_title}
         </h2>
-        <p className="text-sm text-pc-text-secondary mb-3">{noAgent ? TOWN_WORDS.move_no_agent : TOWN_WORDS.move_body}</p>
+        <p className="text-sm text-pc-text-secondary mb-3">{noAgent ? TOWN_WORDS.move_no_agent : (body ?? TOWN_WORDS.move_body)}</p>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {noAgent && (
             <Link to="/setup" className="text-pc-accent hover:underline">

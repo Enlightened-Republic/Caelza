@@ -108,6 +108,38 @@ def test_android_survives_a_renderer_the_town_ran_out_of_memory():
     assert "recreate()" in ANDROID.split("onRenderProcessGone")[1].split("\n        }\n")[0]
 
 
+ANDROID_DIR = REPO_ROOT / "android" / "app" / "src" / "main"
+TOWN_APP = (ANDROID_DIR / "java" / "tech" / "enlightenedrepublic" / "caelza" / "world" / "TownApp.kt").read_text(encoding="utf-8")
+ANDROID_MANIFEST = (ANDROID_DIR / "AndroidManifest.xml").read_text(encoding="utf-8")
+
+
+def test_phones_open_the_town_app_instead_of_framing_the_web_town():
+    # The page: the phone view never renders the frame; desktop keeps TownView.
+    assert "{mode === 'app' ? <TownAppView active={active} /> : <TownView active={active} />}" in PAGE
+    phone = PAGE.split("function TownAppView(")[1].split("\nfunction TownAppCard(")[0]
+    assert "<iframe" not in phone and "townSrc(" not in phone
+    assert "(window as unknown as { caelzaTown?: unknown }).caelzaTown" in PAGE
+    # The shell: one bridge under that name, the town's package and its Godot activity, the same APK.
+    assert 'const val JS_NAME = "caelzaTown"' in TOWN_APP
+    assert "binding.dashboard.addJavascriptInterface(TownAppBridge(this), TownAppBridge.JS_NAME)" in ANDROID
+    assert "pm.getLaunchIntentForPackage(PACKAGE)" in TOWN_APP
+    assert 'const val PACKAGE = "online.enlightenedrepublic.etherhollow"' in TOWN_APP
+    assert 'const val ACTIVITY = "com.godot.game.GodotApp"' in TOWN_APP
+    url = re.search(r"export const TOWN_APP_URL =\s*'([^']+)'", LOGIC).group(1)
+    assert f'"{url}"' in TOWN_APP
+    assert '<package android:name="online.enlightenedrepublic.etherhollow" />' in ANDROID_MANIFEST
+    for name in ("townMode", "townBridge", "townAppInstalled", "openTownApp", "getTownApp"):
+        assert f"export function {name}(" in LOGIC and name in LOGIC_TEST, name
+
+
+def test_the_town_pages_that_are_not_the_frame_scroll_by_themselves():
+    # Layout's main is overflow-hidden on /town (the frame fills it), so these scroll in their own box.
+    assert "isTownPath(pathname) ? 'overflow-hidden' : 'overflow-y-auto'" in PATCH
+    scroller = 'className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll'
+    assert PAGE.count(scroller) == 2, "MoveIn and the phone view"
+    assert f"{scroller} data-town-move-in" in PAGE
+
+
 def test_the_docs_say_the_same_thing():
     assert "## Can I see Ether Hollow inside the app?" in FAQ and "CAELZA_TOWN_URL" in FAQ
     assert "**Has the town in a tab.**" in README

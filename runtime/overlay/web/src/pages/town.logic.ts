@@ -169,5 +169,89 @@ export function residentLine(r: TownTabResident | null): string {
   return parts.join(' · ');
 }
 
+/**
+ * Phones: the town's web build (~300 MB of WebGL + WASM) is more than a
+ * phone's WebView can hold ("WebGL context lost"), so on Android the Town tab
+ * never frames it. Ether Hollow is its own app there (the Godot Android
+ * build, package below); the Caelza app's bridge (`window.caelzaTown`,
+ * android world/TownApp.kt) opens it, or opens its download in the browser.
+ * Desktop has no bridge and keeps the framed town.
+ */
+export const TOWN_APP_PACKAGE = 'online.enlightenedrepublic.etherhollow';
+/** The town app's APK (a GitHub release asset; Android's own installer takes it from the browser). */
+export const TOWN_APP_URL =
+  'https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-latest/ether-hollow-town.apk';
+
+/** What the Caelza Android app gives the dashboard for the town app (all optional: older apps have none). */
+export interface TownAppBridge {
+  installed?: () => boolean;
+  open?: (follow: string, visit: string) => boolean;
+  getApp?: () => void;
+}
+
+/** `app` on Android (the Caelza app's bridge, or an Android browser), `web` everywhere else. */
+export function townMode(bridge: unknown, userAgent: string): 'app' | 'web' {
+  if (townBridge(bridge)) return 'app';
+  return /\bAndroid\b/i.test(userAgent || '') ? 'app' : 'web';
+}
+
+/** The bridge, when it is one (an object with `open`); null otherwise. */
+export function townBridge(bridge: unknown): TownAppBridge | null {
+  if (!bridge || (typeof bridge !== 'object' && typeof bridge !== 'function')) return null;
+  return typeof (bridge as TownAppBridge).open === 'function' ? (bridge as TownAppBridge) : null;
+}
+
+/** Whether the town app is on the phone; false without a bridge or when asking fails. */
+export function townAppInstalled(bridge: unknown): boolean {
+  const b = townBridge(bridge);
+  if (!b || typeof b.installed !== 'function') return false;
+  try {
+    return b.installed() === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open the town app, watching `follow` (its name in town) or standing at plot `visit`.
+ * The app gets them as intent extras; true when the phone started it.
+ */
+export function openTownApp(bridge: unknown, follow: string | null, visit: string | null): boolean {
+  const b = townBridge(bridge);
+  if (!b || typeof b.open !== 'function') return false;
+  try {
+    return b.open((follow ?? '').trim().slice(0, 24), (visit ?? '').trim().slice(0, 3)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Get the app: the bridge opens the download in the browser; true when it did (else follow the link). */
+export function getTownApp(bridge: unknown): boolean {
+  const b = townBridge(bridge);
+  if (!b || typeof b.getApp !== 'function') return false;
+  try {
+    b.getApp();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The phone card's words (Town.tsx's TownApp). */
+export const TOWN_APP_WORDS = {
+  title: 'Ether Hollow runs as its own app on phones',
+  body: "The 3D town is too big to run inside Caelza on a phone, so it has an app of its own. Your agents live there just the same: open the app to walk around and find them.",
+  open: 'Open Ether Hollow',
+  get: 'Get the town app',
+  get_body:
+    "Tap Get the town app: your phone downloads it (about 120 MB). Open the download and tap Install. If the phone says it can't install apps from there, tap Settings, turn on \"Allow from this source\" for your browser, go back and tap Install again. If Play Protect warns you, tap More details, then Install anyway: it's our own test build.",
+  passport: "The first time, sign in with your passport in the town's Passport book; it remembers you after that.",
+  not_opened: "The town app didn't open. If it isn't on this phone yet, tap Get the town app.",
+  watch_note: "Watch opens the town app; it doesn't take you to that agent by itself yet.",
+  move_body:
+    "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, then open the town app to see them there.",
+} as const;
+
 /** How long the frame may take before the loading card offers "open in a new window" (the town's first load is a large download). */
 export const SLOW_LOAD_MS = 20_000;

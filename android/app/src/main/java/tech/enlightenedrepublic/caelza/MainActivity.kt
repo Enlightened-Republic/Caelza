@@ -40,6 +40,7 @@ import tech.enlightenedrepublic.caelza.voice.VoiceBridge
 import tech.enlightenedrepublic.caelza.web.DashboardChrome
 import tech.enlightenedrepublic.caelza.web.ShellBridge
 import tech.enlightenedrepublic.caelza.web.SimpleStrip
+import tech.enlightenedrepublic.caelza.world.TownAppBridge
 import java.io.File
 
 /**
@@ -89,6 +90,8 @@ class MainActivity : AppCompatActivity() {
             shell = ShellBridge(this@MainActivity, onOpenSetup = { door -> openSetup(door) }, onUpdate = { v -> oneUpdate(v) }) { renderStrip() }
                 .also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
         }
+        // The Town tab on a phone opens Ether Hollow's own app (`window.caelzaTown`) instead of framing the web town.
+        binding.dashboard.addJavascriptInterface(TownAppBridge(this), TownAppBridge.JS_NAME)
         onBackPressedDispatcher.addCallback(this) {
             if (binding.dashboard.visibility == View.VISIBLE && binding.dashboard.canGoBack()) binding.dashboard.goBack() else finish()
         }

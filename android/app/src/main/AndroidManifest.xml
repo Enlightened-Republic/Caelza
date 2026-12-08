@@ -26,6 +26,10 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The Town tab opens Ether Hollow's own app (world/TownApp.kt): Android 11+ hides other apps without this. -->
+    <queries>
+        <package android:name="online.enlightenedrepublic.etherhollow" />
+    </queries>
 
     <application
         android:name=".CaelzaApp"
