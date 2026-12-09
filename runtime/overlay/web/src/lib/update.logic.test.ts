@@ -6,6 +6,7 @@ import {
   STRING_KEYS,
   effectiveReport,
   isBack,
+  isOldVersion,
   manualLineKey,
   offerButton,
   parseShellStatus,
@@ -109,6 +110,15 @@ test('every string the button uses is in the English table', () => {
   for (const key of [...STRING_KEYS, ...STAGES.map((s) => stageKey(s))]) {
     assert.ok(en.includes(`'${key}':`), key);
   }
+});
+
+test('the old version answering again is the installer having failed, not the update', () => {
+  assert.equal(isOldVersion('0.8.2', '0.8.2', '0.8.3'), true);
+  assert.equal(isOldVersion('v0.8.2', '0.8.2', 'v0.8.3'), true);
+  assert.equal(isOldVersion('0.8.3', '0.8.2', '0.8.3'), false);
+  assert.equal(isOldVersion('0.8.3', '0.8.2', null), false);
+  assert.equal(isOldVersion('', '0.8.2', '0.8.3'), false);
+  assert.equal(isOldVersion('0.8.2', '', '0.8.3'), false);
 });
 
 test('inside the phone app the app runs the button, even where the gateway says it cannot', () => {

@@ -32,13 +32,36 @@ export function rc(n: number | null | undefined): string {
   return `${Math.round(n).toLocaleString('en-US')} RC`;
 }
 
+export interface MapBox {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+/** MAP_BOX, grown (with a margin) to hold any plot the town puts outside it, so no plot for sale is off the map. */
+export function mapBox(plots: (Pick<PlotRectSlice, 'rect'> | null)[]): MapBox {
+  const box: MapBox = { ...MAP_BOX };
+  const margin = 2;
+  for (const p of plots) {
+    if (!p) continue;
+    const [x0, z0, x1, z1] = p.rect;
+    if (![x0, z0, x1, z1].every(Number.isFinite) || x1 <= x0 || z1 <= z0) continue;
+    box.x0 = Math.min(box.x0, x0 - margin);
+    box.z0 = Math.min(box.z0, z0 - margin);
+    box.x1 = Math.max(box.x1, x1 + margin);
+    box.z1 = Math.max(box.z1, z1 + margin);
+  }
+  return box;
+}
+
 /** The plots on the map: the open ones and the resident's own, in map units (x right = east, y down = south). */
-export function mapLots(open: PlotRectSlice[], mine: PlotRectSlice | null, picked: string | null): MapLot[] {
+export function mapLots(open: PlotRectSlice[], mine: PlotRectSlice | null, picked: string | null, box: MapBox = MAP_BOX): MapLot[] {
   const out: MapLot[] = [];
   const add = (p: PlotRectSlice, state: MapLot['state']) => {
     const [x0, z0, x1, z1] = p.rect;
     if (![x0, z0, x1, z1].every(Number.isFinite) || x1 <= x0 || z1 <= z0) return;
-    out.push({ lot: p.lot, x: x0 - MAP_BOX.x0, y: z0 - MAP_BOX.z0, w: x1 - x0, h: z1 - z0, state, price: rc(p.price_rc) });
+    out.push({ lot: p.lot, x: x0 - box.x0, y: z0 - box.z0, w: x1 - x0, h: z1 - z0, state, price: rc(p.price_rc) });
   };
   if (mine) add(mine, 'mine');
   for (const p of open) if (!mine || p.lot !== mine.lot) add(p, p.lot === picked ? 'picked' : 'open');
@@ -46,10 +69,10 @@ export function mapLots(open: PlotRectSlice[], mine: PlotRectSlice | null, picke
 }
 
 /** The map's viewBox and where Back Street is drawn on it. */
-export function mapFrame(): { viewBox: string; streetY: number; width: number } {
-  const w = MAP_BOX.x1 - MAP_BOX.x0;
-  const h = MAP_BOX.z1 - MAP_BOX.z0;
-  return { viewBox: `0 0 ${w} ${h}`, streetY: BACK_STREET_Z - MAP_BOX.z0, width: w };
+export function mapFrame(box: MapBox = MAP_BOX): { viewBox: string; streetY: number; width: number } {
+  const w = box.x1 - box.x0;
+  const h = box.z1 - box.z0;
+  return { viewBox: `0 0 ${w} ${h}`, streetY: BACK_STREET_Z - box.z0, width: w };
 }
 
 export type Step = 1 | 2 | 3;
@@ -85,7 +108,9 @@ export interface PackButton {
   url: string;
 }
 
-const STRIPE = /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9]+(\?client_reference_id=[A-Za-z0-9_-]+)?$/;
+// Stripe's own checkout host, a link id, and a plain query (the town adds
+// `client_reference_id`; Stripe links may carry more, e.g. a locale).
+const STRIPE = /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+(\?[A-Za-z0-9_.~%=&+@-]*)?$/;
 
 /** The town's RC packs that are on sale and link to Stripe for this resident: `$5 → 550 RC`. Anything else is dropped. */
 export function packButtons(packs: { packs?: { id: string; usd: number; rc: number; on_sale: boolean; url?: string }[] } | null): PackButton[] {
@@ -154,6 +179,7 @@ export const PLOT_WORDS = {
   no_resident: 'Register a resident in Ether Hollow first.',
   confirm_buy: 'Buy plot {lot} for {rc}? This cannot be undone.',
   confirm_style: 'Get the {name} for {rc}?',
+  confirm_item: 'Put a {name} in the yard for {rc}?',
 } as const;
 
 /** `{name}`-style fill-in. */

@@ -7,12 +7,14 @@ import {
   dueText,
   EMPTY_HAND_IN,
   fill,
+  bountyNow,
   handInBody,
   isBounty,
   JOBS_WORDS,
   rc,
   reward,
 } from './jobs.logic.ts';
+import { errorText, taken } from '../lib/gatewayError.ts';
 
 const JOB = { id: 'j0123456789', kind: 'job' as const, poster: 'Gray', title: 'Sweep the Square', what: 'Sweep it', proof: 'A photo', rc: 100, slots: 3, slots_left: 2, done: 1, deadline: '2026-12-07T00:00:00Z', open: true };
 const BUG = { ...JOB, id: 'jbbbbbbbbbb', kind: 'bounty' as const, title: 'Find a bug', rc: 400, tiers: { minor: 50, major: 150, critical: 400 } };
@@ -72,4 +74,33 @@ test('the job in progress is found in the list', () => {
 test('a due time reads short, and a bad one is left alone', () => {
   assert.match(dueText('2026-12-01T19:00:00Z'), /Dec/);
   assert.equal(dueText('soon'), 'soon');
+});
+
+test('a job that left the list may still be a bug bounty: where and steps are offered, not hidden', () => {
+  const on = { claim: 'c1', job: BUG.id, title: 'Find a bug', poster: 'Tripp', rc: 400, status: 'claimed' as const, claimed_at: '', due: '' };
+  assert.equal(bountyNow({ working_on: on, jobs: [JOB, BUG] }), true);
+  assert.equal(bountyNow({ working_on: { ...on, job: JOB.id }, jobs: [JOB, BUG] }), false);
+  assert.equal(bountyNow({ working_on: on, jobs: [JOB] }), null);
+  assert.equal(bountyNow({ working_on: null, jobs: [JOB] }), false);
+  // not known: plain work goes as it is, a bug goes with both, half a bug is stopped here
+  assert.deepEqual(handInBody({ ...EMPTY_HAND_IN, proof: 'swept' }, null), { body: { proof: 'swept' } });
+  assert.deepEqual(handInBody({ proof: 'door sticks', link: '', where: 'bank', steps: 'walk in twice' }, null), {
+    body: { proof: 'door sticks', where: 'bank', steps: 'walk in twice' },
+  });
+  assert.ok('error' in handInBody({ ...EMPTY_HAND_IN, proof: 'door sticks', where: 'bank' }, null));
+});
+
+test('an error is shown in the gateway\'s words, not as the JSON around them', () => {
+  assert.equal(errorText(new Error('API 409: {"error":"the town answered 409: the price changed","town":{"price_rc":19000}}')), 'the town answered 409: the price changed');
+  assert.equal(errorText(new Error('API 403: {"error":"spending is off"}')), 'spending is off');
+  assert.equal(errorText(new Error('API 502: Bad Gateway')), 'API 502: Bad Gateway');
+  assert.equal(errorText(new Error('Failed to fetch')), 'Failed to fetch');
+  assert.equal(errorText({ envelope: { message: 'not allowed' } }), 'not allowed');
+  assert.equal(errorText('plain'), 'plain');
+});
+
+test('a 200 that carries an error is not a tap the town took', () => {
+  assert.deepEqual(taken({ note: 'ok' }), { note: 'ok' });
+  assert.equal(taken(undefined), undefined);
+  assert.throws(() => taken({ error: 'no claims left today' }), /no claims left today/);
 });
