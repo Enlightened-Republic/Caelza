@@ -1,0 +1,26 @@
+The Ether Hollow page's hub: one gateway route.
+
+GET /api/world/hub (api_world_hub.rs, overlay, a child module of api_world)
+gives the Town tab's hub, laid out like the town's Passport book, one read:
+the plot the resident owns and its live balance (the town's `plot`), the
+newest items of the town's `news` log, the visitors' open talk lines
+(`talk_inbox`), the town's places with x/z and who is online where (the
+shared `town` snapshot), its feed, calendar and shops, and the day plan this
+gateway keeps. One answer per resident is reused for 45 s. The page itself is
+overlay (pages/Town.tsx, pages/TownHub.tsx, pages/hub.logic.ts,
+lib/townHub.ts); nothing else upstream changes.
+
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+index b359f34..35e91c3 100644
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2418,6 +2418,9 @@ pub async fn run_gateway_with_plugin_webhooks(
+         .route("/api/world/rent/pay", post(api_world::handle_world_rent_pay))
+         .route("/api/world/redeem", post(api_world::handle_world_redeem))
+         .route("/api/world/home", get(api_world::handle_world_home))
++        // The Ether Hollow page's hub (api_world_hub.rs): one read for the passport-style
++        // page: the plot and balance, the town's news and talk lines, the map, feed and shops.
++        .route("/api/world/hub", get(api_world::hub::handle_world_hub))
+         // My Plot: buy the resident a plot in town with RC, its house and its yard (api_world_plot.rs).
+         .route("/api/world/plot", get(api_world::plot::handle_plot_get))
+         .route("/api/world/plot/buy", post(api_world::plot::handle_plot_buy))
