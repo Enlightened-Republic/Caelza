@@ -103,7 +103,7 @@ def test_the_tool_refuses_before_the_network_what_is_not_the_models():
     # The key goes in the header, the model's own fields are dropped, the town's answer is the result.
     assert "request = request.bearer_auth(key);" in TOOL
     assert 'const LOCAL_FIELDS: &[&str] = &["approved"];' in TOOL
-    assert "Ok((200, answer)) => Ok(ToolResult::ok(ToolOutput::json(answer)))," in TOOL
+    assert "Ok((200, answer)) => Ok(ToolResult::ok(ToolOutput::json(fit_answer(answer, MAX_ANSWER_CHARS))))," in TOOL
     assert "Ok((status, answer)) => Ok(ToolResult::err(explain(status, &answer)))," in TOOL
     for code in ("401", "402", "403", "423", "429", "503"):
         assert f"        {code} => " in TOOL, code
