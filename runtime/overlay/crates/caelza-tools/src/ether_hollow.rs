@@ -437,7 +437,7 @@ impl Tool for EtherHollowTool {
             }
         }
         match answered {
-            Ok((200, answer)) => Ok(ToolResult::ok(ToolOutput::json(answer))),
+            Ok((200, answer)) => Ok(ToolResult::ok(ToolOutput::json(fit_answer(answer, MAX_ANSWER_CHARS)))),
             Ok((status, answer)) => Ok(ToolResult::err(explain(status, &answer))),
             Err(e) => Ok(ToolResult::err(format!(
                 "Could not reach Ether Hollow at {}: {e}",
@@ -445,6 +445,133 @@ impl Tool for EtherHollowTool {
             ))),
         }
     }
+}
+
+/// The most of one town answer the model reads (characters of JSON, about 2,000 tokens).
+/// The town's `town` snapshot carries every store bay's whole item list, the feed and the
+/// market, about 43,000 characters on 2026-12-10; read whole in a turn that also had `me`
+/// and the phone's system prompt it took the turn past its token budget, and the agent
+/// stopped answering. Every action reads the place, item or list it needs in detail.
+pub const MAX_ANSWER_CHARS: usize = 8_000;
+/// A string longer than this is cut once lists alone cannot make the answer fit.
+const MAX_STRING_CHARS: usize = 200;
+/// A list is never halved below this many entries.
+const MIN_LIST: usize = 3;
+
+fn json_len(v: &Value) -> usize {
+    serde_json::to_string(v).map_or(0, |s| s.len())
+}
+
+/// The path (object keys / list indices) of the list whose JSON is the largest anywhere
+/// in `v` among lists still longer than [MIN_LIST], with that size.
+fn largest_list(v: &Value, path: &mut Vec<Value>, best: &mut Option<(usize, Vec<Value>)>) {
+    match v {
+        Value::Array(items) => {
+            if items.len() > MIN_LIST {
+                let size = json_len(v);
+                if best.as_ref().is_none_or(|(s, _)| size > *s) {
+                    *best = Some((size, path.clone()));
+                }
+            }
+            for (i, item) in items.iter().enumerate() {
+                path.push(Value::from(i));
+                largest_list(item, path, best);
+                path.pop();
+            }
+        }
+        Value::Object(map) => {
+            for (k, item) in map {
+                path.push(Value::String(k.clone()));
+                largest_list(item, path, best);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+fn at_path<'a>(v: &'a mut Value, path: &[Value]) -> Option<&'a mut Value> {
+    path.iter().try_fold(v, |cur, step| match step {
+        Value::String(k) => cur.get_mut(k.as_str()),
+        Value::Number(n) => n.as_u64().and_then(|i| cur.get_mut(i as usize)),
+        _ => None,
+    })
+}
+
+fn path_name(path: &[Value]) -> String {
+    let parts: Vec<String> = path
+        .iter()
+        .map(|p| match p {
+            Value::String(k) => k.clone(),
+            other => other.to_string(),
+        })
+        .collect();
+    if parts.is_empty() { "the answer".into() } else { parts.join(".") }
+}
+
+fn clip_strings(v: &mut Value) -> usize {
+    match v {
+        Value::String(s) if s.chars().count() > MAX_STRING_CHARS => {
+            let cut: String = s.chars().take(MAX_STRING_CHARS).collect();
+            *s = format!("{cut}…");
+            1
+        }
+        Value::Array(items) => items.iter_mut().map(clip_strings).sum(),
+        Value::Object(map) => map.values_mut().map(clip_strings).sum(),
+        _ => 0,
+    }
+}
+
+/// Make one town answer fit in `max` characters of JSON, the way a person would skim it:
+/// the largest list anywhere is halved (its first entries kept) until the answer fits or
+/// every list is down to [MIN_LIST]; then long strings are cut; as a last resort the
+/// answer becomes its first `max` characters as text. What was left out is said under
+/// `_shortened`, with the actions that read it whole, so the model never mistakes a
+/// shortened list for the whole town. An answer that fits comes back unchanged.
+pub fn fit_answer(answer: Value, max: usize) -> Value {
+    if json_len(&answer) <= max {
+        return answer;
+    }
+    let mut v = answer;
+    let mut left_out: Vec<(String, usize)> = Vec::new();
+    loop {
+        if json_len(&v) <= max {
+            break;
+        }
+        let mut best = None;
+        largest_list(&v, &mut Vec::new(), &mut best);
+        let Some((_, path)) = best else { break };
+        let Some(Value::Array(items)) = at_path(&mut v, &path) else { break };
+        let keep = (items.len() / 2).max(MIN_LIST);
+        let dropped = items.len() - keep;
+        items.truncate(keep);
+        let name = path_name(&path);
+        match left_out.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, n)) => *n += dropped,
+            None => left_out.push((name, dropped)),
+        }
+    }
+    let mut clipped = 0;
+    if json_len(&v) > max {
+        clipped = clip_strings(&mut v);
+    }
+    let mut said: Vec<String> = left_out.iter().map(|(n, d)| format!("{d} more in {n}")).collect();
+    if clipped > 0 {
+        said.push(format!("{clipped} long texts cut short"));
+    }
+    let note = format!(
+        "Shortened to fit: {}. Ask for one thing at a time to see it whole: `look` with `at` for a place and its shop, `item` for one item, `listings` for the market, `news` for the feed.",
+        if said.is_empty() { "the answer was too long".to_string() } else { said.join("; ") }
+    );
+    if let Value::Object(map) = &mut v {
+        map.insert("_shortened".into(), Value::String(note.clone()));
+    }
+    if json_len(&v) <= max + note.len() + 16 {
+        return v;
+    }
+    let text = serde_json::to_string(&v).unwrap_or_default();
+    let cut: String = text.chars().take(max).collect();
+    json!({ "_shortened": note, "start": cut })
 }
 
 #[cfg(test)]
@@ -702,5 +829,56 @@ mod tests {
         let result = tool.execute(json!({"action": "town"})).await.unwrap();
         assert!(!result.success);
         assert!(result.error.unwrap().contains("Could not reach Ether Hollow"));
+    }
+
+    /// A `town` snapshot shaped like the live one: five bays of 40 items, a long feed and market.
+    fn big_town() -> Value {
+        let bays: Vec<Value> = (0..5)
+            .map(|b| json!({"id": format!("bay_{b}"), "maker": "crew", "bay": b,
+                "items": (0..40).map(|i| json!({"id": format!("it_{b}_{i}"), "name": format!("A fine thing number {i}"), "rc": 100, "kind": "wearable"})).collect::<Vec<_>>()}))
+            .collect();
+        let feed: Vec<Value> = (0..30).map(|i| json!({"id": i, "by": "Gray", "text": "x".repeat(300)})).collect();
+        json!({"town": "Ether Hollow", "you": {"name": "Lio", "place": "main_street"}, "bays": bays, "feed": feed,
+            "market": (0..20).map(|i| json!({"id": i, "name": "listing"})).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn a_small_answer_comes_back_unchanged() {
+        let me = json!({"agent": {"name": "Lio"}, "passport": {"balance": 0}});
+        assert_eq!(fit_answer(me.clone(), MAX_ANSWER_CHARS), me);
+    }
+
+    #[test]
+    fn a_whole_town_snapshot_is_shortened_to_fit_and_says_what_it_left_out() {
+        let town = big_town();
+        assert!(json_len(&town) > 4 * MAX_ANSWER_CHARS);
+        let fit = fit_answer(town, MAX_ANSWER_CHARS);
+        let note = fit["_shortened"].as_str().unwrap().to_string();
+        assert!(json_len(&fit) <= MAX_ANSWER_CHARS + note.len() + 16, "{}", json_len(&fit));
+        // Who and where the resident is always survives; lists keep their first entries.
+        assert_eq!(fit["you"]["name"], "Lio");
+        assert_eq!(fit["bays"][0]["id"], "bay_0");
+        assert!(fit["feed"].as_array().unwrap().len() >= MIN_LIST);
+        assert!(note.contains("more in") && note.contains("`look`"), "{note}");
+    }
+
+    #[test]
+    fn an_answer_that_is_one_huge_string_is_cut_to_text() {
+        let fit = fit_answer(json!({"text": "y".repeat(50_000)}), 1_000);
+        assert!(json_len(&fit) < 2_000, "{}", json_len(&fit));
+        assert!(fit["_shortened"].as_str().unwrap().contains("cut short"));
+    }
+
+    #[tokio::test]
+    async fn the_tool_hands_the_model_a_shortened_town() {
+        let body: &'static str = Box::leak(big_town().to_string().into_boxed_str());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body, seen }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "town"})).await.unwrap();
+        assert!(result.success);
+        let out = serde_json::to_string(result.output.data().unwrap()).unwrap();
+        assert!(out.len() < 2 * MAX_ANSWER_CHARS, "{}", out.len());
+        assert!(out.contains("_shortened"));
     }
 }
