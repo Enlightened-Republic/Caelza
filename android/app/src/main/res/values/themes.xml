@@ -22,6 +22,13 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <!-- The embedded town (world/TownActivity.kt): full screen, black while the engine starts. -->
+    <style name="Theme.Caelza.Town" parent="Theme.Caelza">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
     <!-- Eyebrows above a control: mono-ish caps, dim, like the dashboard's .cz-kicker. -->
     <style name="Caelza.Kicker" parent="android:Widget.TextView">
         <item name="android:layout_width">wrap_content</item>

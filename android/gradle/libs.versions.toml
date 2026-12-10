@@ -12,6 +12,9 @@ shizuku = "13.1.5"
 compress = "1.28.0"
 junit = "4.13.2"
 json = "20260814"
+# Ether Hollow inside the app (world/TownActivity.kt). Must match the Godot editor that exports the town's
+# .pck (world/_tools/android/build_android.mjs --pck), or the engine refuses the pack.
+godot = "4.3.0.stable"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -26,6 +29,7 @@ shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizu
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "compress" }
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }
+godot = { module = "org.godotengine:godot", version.ref = "godot" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
