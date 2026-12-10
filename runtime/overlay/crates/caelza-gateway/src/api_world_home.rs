@@ -322,7 +322,7 @@ pub fn passport_balance(me: Option<&Value>) -> Option<i64> {
 
 static SNAPSHOT: OnceLock<Mutex<Option<(u64, Value)>>> = OnceLock::new();
 
-async fn town_snapshot(town: &Resident) -> Option<Value> {
+pub(super) async fn town_snapshot(town: &Resident) -> Option<Value> {
     let now = now_secs();
     let cell = SNAPSHOT.get_or_init(|| Mutex::new(None));
     if let Ok(g) = cell.lock() {

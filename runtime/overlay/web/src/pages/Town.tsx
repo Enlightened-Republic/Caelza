@@ -32,11 +32,18 @@
 // open the app. The words and the bridge calls are town.logic.ts.
 //
 // Scrolling: Layout's main does not scroll on /town (the frame fills it), so
-// every page here that is not the frame (MoveIn, the phone card) scrolls in
-// its own `flex-1 min-h-0 overflow-y-auto` box.
+// every page here that is not the frame (MoveIn, the phone card, the hub)
+// scrolls in its own `flex-1 min-h-0 overflow-y-auto` box.
+//
+// The hub (pages/TownHub.tsx, hub.logic.ts): once the agent lives in town the
+// tab opens on a page laid out like the town's Passport book (its look, name,
+// home and RC, what it has been doing, its mail, the town's feed, a 2D map)
+// with Walk in. On phones Walk in is Open Ether Hollow (or Get the town app);
+// on a computer it shows the framed town, which loads only then, and Hub goes
+// back. `?visit=<lot>` skips the hub and walks straight in.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Download, Eye, EyeOff, ExternalLink, MapPin, RotateCw, Smartphone } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp, Download, Eye, EyeOff, ExternalLink, MapPin, RotateCw, Smartphone } from 'lucide-react';
 
 import { Button, Card } from '@/components/ui';
 import { getQuickstartState } from '@/lib/api';
@@ -71,6 +78,8 @@ import {
 } from './town.logic';
 import { lotOk, visitMessage, withVisit } from './plot.logic';
 import { agentFor } from './connect/connect.logic';
+import { TownHub } from './TownHub';
+import { HUB_WORDS } from './hub.logic';
 
 // The move-in card is the Connect page's; it loads only when someone needs it.
 const WorldCard = lazy(() => import('./connect/World'));
@@ -118,6 +127,9 @@ function TownView({ active }: { active: boolean }) {
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
   const [listOpen, setListOpen] = useState(true);
+  // The hub first; the frame loads only once the owner walks in (or a Visit asks for it).
+  const [walked, setWalked] = useState(() => visit !== null);
+  const [inHub, setInHub] = useState(() => visit === null);
   const frame = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
@@ -152,10 +164,20 @@ function TownView({ active }: { active: boolean }) {
   const following = follow && watchable;
   const townAt = townOrigin(frameSrc ?? '') ?? (cfg ? townOrigin(cfg.url) : null);
 
+  // A Visit (My Plot) skips the hub and walks straight in.
+  useEffect(() => {
+    if (!visit) return;
+    setWalked(true);
+    setInHub(false);
+  }, [visit]);
+
+  // Without a glance there is no hub to show: the town itself, as before.
+  const goIn = walked || (homeError !== null && home === null);
+
   // The frame's address is chosen once (and again on Reload), so Watch does not load the town again.
   useEffect(() => {
-    if (frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(withVisit(townSrc(cfg, current, following && !visit), visit));
-  }, [frameSrc, cfgRead, homeRead, homeError, cfg, current, following, visit]);
+    if (goIn && frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(withVisit(townSrc(cfg, current, following && !visit), visit));
+  }, [goIn, frameSrc, cfgRead, homeRead, homeError, cfg, current, following, visit]);
 
   // A new frame starts the loading card again.
   useEffect(() => {
@@ -216,9 +238,21 @@ function TownView({ active }: { active: boolean }) {
 
   const name = current?.name || current?.agent || '';
   const openWindow = () => window.open(townSrc(cfg, current, following), '_blank', 'noopener');
+  const showHub = home !== null && residents.length > 0 && inHub;
 
   return (
     <>
+      {showHub && (
+        <TownHub
+          resident={home}
+          active={active}
+          onWalkIn={() => {
+            setWalked(true);
+            setInHub(false);
+          }}
+        />
+      )}
+      <div className="flex-1 min-h-0 flex-col min-w-0" style={{ display: showHub ? 'none' : 'flex' }} data-town-walked>
       <div className="border-b shrink-0 min-w-0" style={{ borderColor: 'var(--pc-border)', background: 'var(--pc-bg-surface)' }}>
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs min-w-0">
           <MapPin size={14} className="text-pc-accent shrink-0" aria-hidden="true" />
@@ -231,6 +265,11 @@ function TownView({ active }: { active: boolean }) {
           >
             {TOWN_WORDS.agents} ({residents.length}) {listOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
+          {residents.length > 0 && (
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setInHub(true)} title={HUB_WORDS.back_title} aria-label={HUB_WORDS.back_title} data-town-hub-back>
+              <BookOpen size={13} /> <span className="hidden sm:inline">{HUB_WORDS.back}</span>
+            </Button>
+          )}
           <span className="text-pc-text-muted truncate min-w-0 flex-1" data-town-line>
             {following && name ? `${TOWN_WORDS.watching} ${name}` : homeError ? t('town.unread') : ''}
           </span>
@@ -317,6 +356,7 @@ function TownView({ active }: { active: boolean }) {
           </div>
         )}
       </div>
+      </div>
     </>
   );
 }
@@ -379,6 +419,8 @@ function TownAppView({ active }: { active: boolean }) {
 
   const residents = useMemo(() => townResidents(home as unknown as TownTabHome | null), [home]);
   const card = <TownAppCard installed={installed} failed={failed} onOpen={() => open(null, visit)} />;
+  // Walk in: the 0.8.10 Open Ether Hollow (the app on this phone), else get the app.
+  const walkIn = () => (installed ? open(null, visit) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'));
 
   if (home && residents.length === 0) {
     return (
@@ -388,11 +430,8 @@ function TownAppView({ active }: { active: boolean }) {
     );
   }
 
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-app-view>
-      {card}
-      {residents.length > 0 && (
-        <Card className="p-4 max-w-xl">
+  const agentsCard = residents.length > 0 && (
+        <Card className="p-4 max-w-xl mx-auto w-full">
           <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
             <MapPin size={14} className="text-pc-accent" aria-hidden="true" /> {TOWN_WORDS.agents} ({residents.length})
           </h3>
@@ -426,7 +465,22 @@ function TownAppView({ active }: { active: boolean }) {
           </ul>
           {installed && <p className="text-xs text-pc-text-muted mt-2">{TOWN_APP_WORDS.watch_note}</p>}
         </Card>
-      )}
+  );
+
+  if (home && residents.length > 0) {
+    return (
+      <TownHub resident={home} active={active} onWalkIn={walkIn} walkLabel={installed ? HUB_WORDS.walk_in : HUB_WORDS.get_app}>
+        {failed && <p className="text-sm max-w-xl mx-auto" data-town-app-failed>{TOWN_APP_WORDS.not_opened}</p>}
+        {agentsCard}
+        {!installed && <div className="max-w-xl mx-auto w-full">{card}</div>}
+      </TownHub>
+    );
+  }
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-app-view>
+      {card}
+      {agentsCard}
       {homeError && <p className="text-xs text-pc-text-muted">{t('town.unread')}</p>}
     </div>
   );

@@ -153,6 +153,10 @@ pub mod plot;
 #[path = "api_world_jobs.rs"]
 pub mod jobs;
 
+/// The Ether Hollow page's hub: one read for the passport-style page once the agent lives in town.
+#[path = "api_world_hub.rs"]
+pub mod hub;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";
