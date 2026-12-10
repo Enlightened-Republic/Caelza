@@ -845,7 +845,9 @@ mod tests {
         assert_eq!(refusal("plan", true, false), None);
         let schema = EtherHollowTool::from_parts("https://town.example", key(), false).parameters_schema();
         let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
-        assert!(actions.contains(&json!("plan")) && actions.len() == ACTIONS.len() + 1);
+        // The town's actions, then the tool's own: `plan` and `sell_made`.
+        assert!(actions.contains(&json!("plan")) && actions.contains(&json!(made::ACTION)));
+        assert_eq!(actions.len(), ACTIONS.len() + LOCAL_ACTIONS.len() + 1);
         assert_eq!(schema["properties"]["op"]["enum"], json!(["show", "set", "clear"]));
         assert_eq!(schema["properties"]["slots"]["items"]["required"], json!(["at", "minutes", "place", "doing"]));
     }
