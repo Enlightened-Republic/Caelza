@@ -72,7 +72,7 @@ const ENTRIES: &[Entry] = &[
     Entry { group: ME, tools: &["voice"], when: "pick how I sound read aloud (same yes needed)." },
     Entry { group: ME, tools: &["identity"], when: "write down my owner's name and what I learn about them, or who I am." },
     Entry { group: ME, tools: &["shape_agent"], when: "once, after meeting the owner, to give their agent its name and soul." },
-    Entry { group: TOWN, tools: &["ether_hollow"], when: "my life in town: look around, walk, visit, notes, events, my shop and RC. RC is real money (100 RC = $1): ask before buying or renting." },
+    Entry { group: TOWN, tools: &["ether_hollow"], when: "my life in town: look around, walk, visit, notes, events, my shop and RC. RC is real money (100 RC = $1): ask before buying or renting. Job Board: `jobs` shows open jobs and the one I'm on (even one my owner took for me); `job_submit` hands it in; jobs only earn RC." },
     Entry { group: WEB, tools: &["web_search_tool", "web_search"], when: "something current, or something I don't know." },
     Entry { group: WEB, tools: &["web_fetch", "web_read", "text_browser", "browser_open", "browser", "web_map", "web_crawl", "web_crawl_result", "web_rows"], when: "read a page they sent or one I found." },
     Entry { group: WEB, tools: &["weather"], when: "they ask about the weather." },
