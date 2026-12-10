@@ -1,0 +1,332 @@
+One turn always fits (Hailey, 2026-12-10): Lio stopped answering right after
+joining Ether Hollow. "Tell me what you see" made it call the town tool twice
+(`me`, then `town`), the town snapshot alone was about 43,000 characters, and
+with the system prompt the turn came to about 52,300 tokens against a 32,000
+budget (the Runtime's fallback when a provider has no `context_window`). The
+newest turn cannot be dropped, so the turn failed with "This request exceeds
+the selected model's context window".
+
+Runtime: when the newest turn's own tool answers are what overflow the model's
+window, its largest tool results are cut down (halving from half the largest
+to a 2,000-character floor) until the request fits in 90% of the window, each
+cut result saying how much it lost and to ask for less. Native envelopes keep
+their call id and attachments; prompt-mode carriers keep their header lines.
+The durable history gets the same cut. Older turns are untouched; whole-turn
+trimming still runs first.
+
+Dashboard chat: the Runtime's "[CURRENT DATE & TIME: ...]" stamp on stored
+user turns is stripped for display (it is the model's metadata), the trim
+breadcrumb "[earlier turns omitted to fit the context window]" never shows as
+an owner message, the "Earlier conversation history was trimmed ..." notices
+stay out of the chat, and a turn too big for the model says so in plain words
+(send again, Compact, or a new conversation) instead of the raw budget text and
+a "Configuration error" banner.
+
+diff --git a/crates/caelza-runtime/src/agent/history_trim.rs b/crates/caelza-runtime/src/agent/history_trim.rs
+index 383750f..35b112b 100644
+--- a/crates/caelza-runtime/src/agent/history_trim.rs
++++ b/crates/caelza-runtime/src/agent/history_trim.rs
+@@ -410,6 +410,167 @@ pub(crate) fn insert_conversation_breadcrumb(history: &mut Vec<ConversationMessa
+     history.insert(system_count, ConversationMessage::Chat(breadcrumb()));
+ }
+ 
++// Caelza: the newest turn's own tool answers can be what does not fit (one large tool
++// result, or several in a row). Dropping older whole turns cannot help then, and the turn
++// used to fail with "exceeds the selected model's context window". As a last resort the
++// largest tool results of the newest turn are cut down, each saying how much it lost, so
++// the model knows to ask for less instead of believing it saw everything.
++
++/// A cut tool result keeps at least this many characters of its text.
++pub const MIN_TOOL_RESULT_KEEP: usize = 2_000;
++
++fn is_tool_carrier(m: &ChatMessage) -> bool {
++    m.role == "tool"
++        || (m.role == "user" && m.content.starts_with(caelza_api::tool_carrier::TOOL_RESULTS_PREFIX))
++}
++
++/// Where the newest turn starts: its user message, or the start of the history.
++fn newest_turn_start(history: &[ChatMessage]) -> usize {
++    history.iter().rposition(is_turn_boundary).unwrap_or(0)
++}
++
++/// `text` cut to at most `cap` bytes on a character boundary, with a note of what was cut.
++fn cut_text(text: &str, cap: usize) -> Option<String> {
++    if text.len() <= cap {
++        return None;
++    }
++    let mut end = cap;
++    while !text.is_char_boundary(end) {
++        end -= 1;
++    }
++    let left_out = text[end..].chars().count();
++    Some(format!(
++        "{}\n\n[{left_out} more characters of this tool result were left out so the turn fits the model's context window. Ask the tool for less (one item, one place, one page) to see the rest.]",
++        &text[..end]
++    ))
++}
++
++/// The tool text a carrier holds: a native envelope's `content`, else the whole message.
++fn carrier_text_len(m: &ChatMessage) -> usize {
++    if m.role == "tool" {
++        if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&m.content) {
++            if let Some(serde_json::Value::String(s)) = map.get("content") {
++                return s.len();
++            }
++        }
++    }
++    m.content.len()
++}
++
++/// Cut one carrier's tool text to `cap`; a native envelope keeps its call id and
++/// attachments, a prompt-mode carrier its header lines (they sit before `cap`).
++fn cap_carrier(m: &mut ChatMessage, cap: usize) -> bool {
++    if m.role == "tool" {
++        if let Ok(serde_json::Value::Object(mut map)) = serde_json::from_str::<serde_json::Value>(&m.content) {
++            if let Some(serde_json::Value::String(s)) = map.get("content") {
++                let Some(cut) = cut_text(s, cap) else { return false };
++                map.insert("content".into(), serde_json::Value::String(cut));
++                if let Ok(text) = serde_json::to_string(&serde_json::Value::Object(map)) {
++                    m.content = text;
++                    return true;
++                }
++                return false;
++            }
++        }
++    }
++    match cut_text(&m.content, cap) {
++        Some(cut) => {
++            m.content = cut;
++            true
++        }
++        None => false,
++    }
++}
++
++/// Cut every tool result of the newest turn to at most `cap` characters of tool text
++/// (never below [MIN_TOOL_RESULT_KEEP]). Returns how many results were cut.
++pub fn cap_newest_turn_tool_results(history: &mut [ChatMessage], cap: usize) -> usize {
++    let cap = cap.max(MIN_TOOL_RESULT_KEEP);
++    let start = newest_turn_start(history);
++    history[start..]
++        .iter_mut()
++        .filter(|m| is_tool_carrier(m))
++        .map(|m| usize::from(cap_carrier(m, cap)))
++        .sum()
++}
++
++/// Find the largest per-result cap at which the newest turn `fits`, halving from half the
++/// largest result down to [MIN_TOOL_RESULT_KEEP], and apply it to `history`. `None` when
++/// the newest turn has no result worth cutting; `Some(cap)` otherwise (the turn may still
++/// not fit at the smallest cap: the caller re-measures).
++pub fn fit_newest_turn_tool_results(
++    history: &mut Vec<ChatMessage>,
++    fits: impl Fn(&[ChatMessage]) -> bool,
++) -> Option<usize> {
++    let start = newest_turn_start(history);
++    let largest = history[start..]
++        .iter()
++        .filter(|m| is_tool_carrier(m))
++        .map(carrier_text_len)
++        .max()?;
++    if largest <= MIN_TOOL_RESULT_KEEP {
++        return None;
++    }
++    let mut cap = (largest / 2).max(MIN_TOOL_RESULT_KEEP);
++    loop {
++        let mut probe = history.clone();
++        cap_newest_turn_tool_results(&mut probe, cap);
++        if fits(&probe) || cap == MIN_TOOL_RESULT_KEEP {
++            *history = probe;
++            return Some(cap);
++        }
++        cap = (cap / 2).max(MIN_TOOL_RESULT_KEEP);
++    }
++}
++
++#[cfg(test)]
++mod caelza_newest_turn_tests {
++    use super::*;
++
++    fn turn_with(results: &[usize]) -> Vec<ChatMessage> {
++        let mut h = vec![ChatMessage::system("sys"), ChatMessage::user("older"), ChatMessage::assistant("ok"), ChatMessage::user("look around")];
++        for (i, n) in results.iter().enumerate() {
++            let envelope = serde_json::json!({"tool_call_id": format!("call_{i}"), "content": "t".repeat(*n), "attachments": []});
++            h.push(ChatMessage::tool(envelope.to_string()));
++        }
++        h
++    }
++
++    #[test]
++    fn the_newest_turns_big_results_are_cut_until_it_fits() {
++        let mut h = turn_with(&[1_000, 200_000]);
++        let before = estimate_history_tokens(&h);
++        let cap = fit_newest_turn_tool_results(&mut h, |m| estimate_history_tokens(m) <= 20_000).unwrap();
++        assert!(estimate_history_tokens(&h) <= 20_000, "{} -> {}", before, estimate_history_tokens(&h));
++        assert!(cap >= MIN_TOOL_RESULT_KEEP);
++        // The small result and every envelope stay whole and parseable.
++        let small: serde_json::Value = serde_json::from_str(&h[4].content).unwrap();
++        assert_eq!(small["content"].as_str().unwrap().len(), 1_000);
++        let big: serde_json::Value = serde_json::from_str(&h[5].content).unwrap();
++        assert_eq!(big["tool_call_id"], "call_1");
++        assert!(big["content"].as_str().unwrap().contains("were left out"));
++        // Older turns are never touched.
++        assert_eq!(h[1].content, "older");
++    }
++
++    #[test]
++    fn nothing_worth_cutting_is_none() {
++        let mut h = turn_with(&[500]);
++        assert!(fit_newest_turn_tool_results(&mut h, |_| false).is_none());
++        let same: Vec<String> = turn_with(&[500]).into_iter().map(|m| m.content).collect();
++        assert_eq!(h.into_iter().map(|m| m.content).collect::<Vec<_>>(), same);
++    }
++
++    #[test]
++    fn a_prompt_mode_carrier_keeps_its_header() {
++        let body = format!("{}\n[Tool attachments: 0]\n{}", caelza_api::tool_carrier::TOOL_RESULTS_PREFIX, "u".repeat(50_000));
++        let mut h = vec![ChatMessage::user("q"), ChatMessage::user(&body)];
++        assert_eq!(cap_newest_turn_tool_results(&mut h, 3_000), 1);
++        assert!(h[1].content.starts_with("[Tool results]\n[Tool attachments: 0]\n"));
++        assert!(h[1].content.len() < 3_400);
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/caelza-runtime/src/agent/turn/mod.rs b/crates/caelza-runtime/src/agent/turn/mod.rs
+index f308bfc..345b696 100644
+--- a/crates/caelza-runtime/src/agent/turn/mod.rs
++++ b/crates/caelza-runtime/src/agent/turn/mod.rs
+@@ -2580,6 +2580,27 @@ async fn run_tool_call_loop_impl<'a>(
+                 },
+             );
+         }
++        // Caelza: when the newest turn's own tool answers are what overflow the model's
++        // window (no older turn is left to drop), cut those answers down, each with a note
++        // of what it lost, instead of failing the turn. The durable history gets the same
++        // cut, so the next request and the stored conversation match.
++        if dispatch_tokens(reported_population_estimated) > model_context_window as u64 {
++            let target = (model_context_window as u64).saturating_mul(9) / 10;
++            let fits = |messages: &[ChatMessage]| {
++                dispatch_tokens(
++                    crate::agent::history::estimate_history_tokens(messages) + tool_schema_tokens,
++                ) <= target
++            };
++            if let Some(cap) = crate::agent::history_trim::fit_newest_turn_tool_results(
++                &mut provider_request_messages,
++                fits,
++            ) {
++                crate::agent::history_trim::cap_newest_turn_tool_results(turn_state.history, cap);
++                reported_population_estimated =
++                    crate::agent::history::estimate_history_tokens(&provider_request_messages)
++                        + tool_schema_tokens;
++            }
++        }
+         let retained_tokens = dispatch_tokens(reported_population_estimated);
+         if retained_tokens > model_context_window as u64 {
+             return Err(context_window_exceeded_error(
+diff --git a/web/src/contexts/AgentContext.tsx b/web/src/contexts/AgentContext.tsx
+index e10e55b..7d3ad41 100644
+--- a/web/src/contexts/AgentContext.tsx
++++ b/web/src/contexts/AgentContext.tsx
+@@ -147,7 +147,26 @@ export function useAgent() {
+ 
+ const MODEL_SWITCH_TIMEOUT_MS = 10_000;
+ 
++/**
++ * A turn too big for the model (the Runtime's "exceeds the selected model's context
++ * window" or its trim-floor notice) in words an owner can act on. The raw text names
++ * token budgets and configuration, which reads like the owner broke something.
++ */
++const TOO_BIG_TO_READ =
++  'That was more than your agent can read at once (a tool answered with a lot). Send your message again. If it keeps happening, tap Compact, or start a new conversation.';
++
++/** The Runtime's trim notices ("Earlier conversation history was trimmed ...") stay out of the chat. */
++const SHOW_TRIM_NOTICES = false;
++
++function isContextOverflow(message?: string): boolean {
++  const raw = message ?? '';
++  return /exceeds the selected model's context window/i.test(raw)
++    || /could not be trimmed below the configured token budget/i.test(raw)
++    || /context (token budget|window) exceeded/i.test(raw);
++}
++
+ function friendlyAgentError(message?: string): string {
++  if (isContextOverflow(message)) return TOO_BIG_TO_READ;
+   const raw = message?.trim() || t('agent.unknown_error');
+   const localConnectFailure = raw.match(
+     /model_provider=(\w+)\s+model=([^\s]+).*?url \((https?:\/\/[^)]+)\).*?(?:Connection refused|tcp connect error)/i,
+@@ -571,6 +590,9 @@ export function AgentProvider({
+       }
+ 
+       case 'history_trimmed': {
++        // Dropping older turns to fit is housekeeping, not news: the owner sees nothing.
++        // A turn that still does not fit ends in an `error`, which says so in plain words.
++        if (!SHOW_TRIM_NOTICES) break;
+         const content = buildHistoryTrimmedNotice(msg, t);
+         localMessageMutationVersionRef.current += 1;
+         setMessages((prev) => [
+@@ -654,11 +676,13 @@ export function AgentProvider({
+           {
+             id: generateUUID(),
+             role: 'agent',
+-            content: `${t('agent.error_prefix')} ${friendlyMessage}`,
++            content: isContextOverflow(msg.message) ? friendlyMessage : `${t('agent.error_prefix')} ${friendlyMessage}`,
+             timestamp: new Date(),
+           },
+         ]);
+-        if (msg.code === 'AGENT_INIT_FAILED' || msg.code === 'AUTH_ERROR' || msg.code === 'PROVIDER_ERROR') {
++        if (isContextOverflow(msg.message)) {
++          // Not a configuration problem: the bubble already says what to do.
++        } else if (msg.code === 'AGENT_INIT_FAILED' || msg.code === 'AUTH_ERROR' || msg.code === 'PROVIDER_ERROR') {
+           setError(`${t('agent.configuration_error')}: ${friendlyMessage}`);
+         } else if (msg.code === 'INVALID_JSON' || msg.code === 'UNKNOWN_MESSAGE_TYPE' || msg.code === 'EMPTY_CONTENT') {
+           setError(`${t('agent.message_error')}: ${msg.message}`);
+diff --git a/web/src/lib/chatHistoryStorage.ts b/web/src/lib/chatHistoryStorage.ts
+index 598a9c2..16e82e2 100644
+--- a/web/src/lib/chatHistoryStorage.ts
++++ b/web/src/lib/chatHistoryStorage.ts
+@@ -58,6 +58,13 @@ export function removeChatHistory(sessionId: string): void {
+   }
+ }
+ 
++/** The Runtime's `history-trim-breadcrumb` (every locale wraps it in square brackets). */
++export function isTrimBreadcrumb(content: string): boolean {
++  const text = content.trim();
++  return text === '[earlier turns omitted to fit the context window]'
++    || /^\[[^\]\n]*(omitted|trimmed)[^\]\n]*context[^\]\n]*\]$/i.test(text);
++}
++
+ /** Map server-persisted rows into UI messages (timestamps are synthetic for ordering). */
+ export function mapServerMessagesToPersisted(rows: SessionMessageRow[]): PersistedChatBubble[] {
+   const base = Date.now() - rows.length * 1000;
+@@ -65,6 +72,9 @@ export function mapServerMessagesToPersisted(rows: SessionMessageRow[]): Persist
+   let idx = 0;
+   for (const row of rows) {
+     if (row.role === 'system') continue;
++    // The Runtime's note to the model that older turns were dropped is the model's, not a
++    // message from the owner.
++    if (row.role === 'user' && isTrimBreadcrumb(row.content)) continue;
+     const ts = new Date(base + idx * 1000).toISOString();
+     idx += 1;
+     if (row.role === 'user') {
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index a0446c8..aaca1ba 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -889,9 +889,13 @@ export function AgentChatInner({
+ // its own wall-clock caption separately. Anchored to the start so a bracketed
+ // datetime appearing mid-message (a log line, an error report) is left intact.
+ const SERVER_TIMESTAMP_RE = /^\s*\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [^\]]+\]\s*/;
++// The Runtime stamps every user turn it stores with `[CURRENT DATE & TIME: ...]` for the
++// model; a conversation read back from the server carries it. It is the model's, not the
++// owner's: the bubble shows its own time.
++const MODEL_TIMESTAMP_RE = /^\s*\[CURRENT DATE & TIME: [^\]]*\]\s*/;
+ 
+ function stripServerTimestamp(content: string): string {
+-  return content.replace(SERVER_TIMESTAMP_RE, '');
++  return content.replace(MODEL_TIMESTAMP_RE, '').replace(SERVER_TIMESTAMP_RE, '');
+ }
+ 
+ // Each chat message is rendered through this memoized component so that
