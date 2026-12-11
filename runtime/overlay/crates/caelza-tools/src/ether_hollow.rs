@@ -998,13 +998,13 @@ mod tests {
         assert!(result.error.unwrap().contains("Could not reach Ether Hollow"));
     }
 
-    /// A `town` snapshot shaped like the live one: five bays of 40 items, a long feed and market.
+    /// A `town` snapshot shaped like the live one: five bays of 40 items, a long feed and market (over 4x the cap).
     fn big_town() -> Value {
         let bays: Vec<Value> = (0..5)
             .map(|b| json!({"id": format!("bay_{b}"), "maker": "crew", "bay": b,
                 "items": (0..40).map(|i| json!({"id": format!("it_{b}_{i}"), "name": format!("A fine thing number {i}"), "rc": 100, "kind": "wearable"})).collect::<Vec<_>>()}))
             .collect();
-        let feed: Vec<Value> = (0..30).map(|i| json!({"id": i, "by": "Gray", "text": "x".repeat(300)})).collect();
+        let feed: Vec<Value> = (0..80).map(|i| json!({"id": i, "by": "Gray", "text": "x".repeat(300)})).collect();
         json!({"town": "Ether Hollow", "you": {"name": "Lio", "place": "main_street"}, "bays": bays, "feed": feed,
             "market": (0..20).map(|i| json!({"id": i, "name": "listing"})).collect::<Vec<_>>()})
     }
