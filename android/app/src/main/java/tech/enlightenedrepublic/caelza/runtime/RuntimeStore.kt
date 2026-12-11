@@ -147,7 +147,7 @@ class RuntimeStore(val home: File) {
         // `caelza config set` before the Body is wired) gets the two lines it lacks; without them the
         // Runtime refuses to start the agent ("risk_profile does not name a configured risk_profiles entry").
         // An agent the local door set up before the local profiles moves to them (appended below, same write).
-        val repaired = repairLocalRuntimeProfile(localDoorProfiles(repairGuideProfile(repairMainAgent(text))))
+        val repaired = repairProviderWindows(repairLocalRuntimeProfile(localDoorProfiles(repairGuideProfile(repairMainAgent(text)))))
         if (repaired != text) {
             text = repaired
             changed = true
@@ -174,7 +174,7 @@ class RuntimeStore(val home: File) {
     fun ensureLocalProfiles(): Boolean {
         val config = ensureConfig()
         val before = config.readText()
-        val text = repairLocalRuntimeProfile(before)
+        val text = repairProviderWindows(repairLocalRuntimeProfile(before))
         val add = missingLocalProfiles(text)
         if (add.isEmpty() && text == before) return false
         config.writeText(text + (if (add.isEmpty() || text.endsWith("\n") || text.isEmpty()) "" else "\n") + add)
@@ -300,12 +300,19 @@ class RuntimeStore(val home: File) {
          * start; a value set by hand stays. Without the tool-result cap a first hello could fail
          * with "This request exceeds the selected model's context window".
          */
-        fun repairLocalRuntimeProfile(text: String): String {
-            val header = RUNTIME_LOCAL.find(text) ?: return text
-            val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
+        fun repairLocalRuntimeProfile(text: String): String =
+            repairKeyRuntimeProfile(addMissingLines(text, RUNTIME_LOCAL, LOCAL_RUNTIME_LINES))
+
+        /**
+         * The section under the first match of [header] gets the [lines] it lacks, right under
+         * its header; a value already there (set by hand) stays. No section, nothing to do.
+         */
+        private fun addMissingLines(text: String, header: Regex, lines: List<Pair<String, String>>): String {
+            val found = header.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', found.range.last + 1).let { if (it < 0) text.length else it }
             val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
             val section = text.substring(lineEnd, sectionEnd)
-            val missing = LOCAL_RUNTIME_LINES.filter { (k, _) ->
+            val missing = lines.filter { (k, _) ->
                 !Regex("""^[ \t]*${Regex.escape(k)}[ \t]*=""", RegexOption.MULTILINE).containsMatchIn(section)
             }
             if (missing.isEmpty()) return text
@@ -313,8 +320,70 @@ class RuntimeStore(val home: File) {
             return text.substring(0, lineEnd) + add + text.substring(lineEnd)
         }
 
-        /** The Runtime's defaults under a name the key door can point at. */
-        val KEY_RUNTIME_BLOCK = "\n# A provider's model: the Runtime's defaults.\n[runtime_profiles.$KEY_PROFILE]\nmax_tool_iterations = 0\n"
+        /**
+         * The longest tool result a provider's model reads back (characters). The Runtime's own
+         * default is 50,000, and one turn may call several tools: a first look around Ether Hollow
+         * (`me`, then `town`) came to about 52,000 tokens with the system prompt and took the turn
+         * past its budget. 12,000 characters (about 3,000 tokens) keeps a whole town answer's
+         * gist; the tool says what it left out.
+         */
+        const val KEY_TOOL_RESULT_CHARS = 12000
+
+        /** The lines of `[runtime_profiles.phone]`, in the order they are written. */
+        private val KEY_RUNTIME_LINES = listOf(
+            "max_tool_iterations" to "0",
+            "max_tool_result_chars" to "$KEY_TOOL_RESULT_CHARS",
+        )
+
+        /** A `[runtime_profiles.phone]` written before the tool-result cap existed gets it on the next start. */
+        fun repairKeyRuntimeProfile(text: String): String = addMissingLines(text, RUNTIME_KEY, KEY_RUNTIME_LINES)
+
+        /** The Runtime's defaults under a name the key door can point at, less a whole 50,000-character tool answer. */
+        val KEY_RUNTIME_BLOCK = "\n# A provider's model: the Runtime's defaults, with tool answers capped.\n[runtime_profiles.$KEY_PROFILE]\n" +
+            KEY_RUNTIME_LINES.joinToString("") { (k, v) -> "$k = $v\n" }
+
+        /**
+         * The real input window of each provider kind the setup offers, in tokens. A
+         * `[providers.models.<kind>.<alias>]` with no `context_window` makes the Runtime fall back to
+         * 32,000 for budget and capacity alike, which a key-door agent with the Body's and the
+         * Mind's tools passes on an ordinary turn ("the most recent turn still needs approximately
+         * 52300 tokens (configured budget: 32000)"). The numbers are each kind's smallest current
+         * window, so the Runtime never plans for more room than the model has. llama.cpp is the
+         * phone's own model: its window is set by [LOCAL_CONTEXT_TOKENS], not here.
+         */
+        val PROVIDER_WINDOWS = mapOf(
+            "anthropic" to 200_000,
+            "openai" to 128_000,
+            "gemini" to 1_000_000,
+            "openrouter" to 128_000,
+            "groq" to 128_000,
+            "deepseek" to 128_000,
+            "mistral" to 128_000,
+            "xai" to 128_000,
+        )
+
+        private val PROVIDER_HEADER = Regex("""^[ \t]*\[providers\.models\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)][ \t]*$""", RegexOption.MULTILINE)
+        private val CONTEXT_WINDOW_LINE = Regex("""^[ \t]*context_window[ \t]*=""", RegexOption.MULTILINE)
+
+        /**
+         * Every provider section of a kind in [PROVIDER_WINDOWS] with no `context_window` gets its
+         * kind's window under its header; a window set by hand (or by the dashboard) stays.
+         */
+        fun repairProviderWindows(text: String): String {
+            var out = text
+            var from = 0
+            while (true) {
+                val header = PROVIDER_HEADER.find(out, from) ?: return out
+                val window = PROVIDER_WINDOWS[header.groupValues[1]]
+                val lineEnd = out.indexOf('\n', header.range.last + 1).let { if (it < 0) out.length else it }
+                val sectionEnd = NEXT_TABLE.find(out, lineEnd + 1)?.range?.first ?: out.length
+                from = sectionEnd
+                if (window == null || CONTEXT_WINDOW_LINE.containsMatchIn(out.substring(lineEnd, sectionEnd))) continue
+                val add = "\ncontext_window = $window"
+                out = out.substring(0, lineEnd) + add + out.substring(lineEnd)
+                from = sectionEnd + add.length
+            }
+        }
 
         /** What of [localRiskBlock], [LOCAL_RUNTIME_BLOCK] and [KEY_RUNTIME_BLOCK] the config lacks. */
         fun missingLocalProfiles(text: String): String {

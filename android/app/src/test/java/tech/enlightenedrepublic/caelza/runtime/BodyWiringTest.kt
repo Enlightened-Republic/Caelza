@@ -177,6 +177,37 @@ class BodyWiringTest {
     }
 
     @Test
+    fun a_provider_without_a_window_gets_its_real_one_and_the_key_profile_caps_tool_answers() {
+        // v0.8.10's config on a key: no context_window, so the Runtime budgeted 32,000 tokens.
+        val old = "[providers.models.anthropic.default]\nmodel = \"claude-sonnet-5-5\"\n\n" +
+            "[providers.models.llamacpp.local]\nmodel = \"gemma\"\n\n" +
+            "[providers.models.openai.work]\nmodel = \"gpt-6-luna\"\ncontext_window = 64000\n\n" +
+            "[runtime_profiles.phone]\nmax_tool_iterations = 0\n"
+        val fixed = RuntimeStore.repairProviderWindows(old)
+        assertTrue(fixed, "[providers.models.anthropic.default]\ncontext_window = 200000\nmodel = \"claude-sonnet-5-5\"\n" in fixed)
+        // The phone's own model and a window set by hand stay as they are.
+        assertTrue(fixed, "[providers.models.llamacpp.local]\nmodel = \"gemma\"\n\n" in fixed)
+        assertTrue(fixed, "context_window = 64000" in fixed && "context_window = 128000" !in fixed)
+        assertEquals("once is enough", fixed, RuntimeStore.repairProviderWindows(fixed))
+        // Two providers of known kinds both get one.
+        val two = "[providers.models.anthropic.a]\nmodel = \"x\"\n[providers.models.gemini.b]\nmodel = \"y\"\n"
+        val both = RuntimeStore.repairProviderWindows(two)
+        assertTrue(both, "context_window = 200000" in both && "context_window = 1000000" in both)
+        // The key profile from before gets the tool-answer cap; a new one is written with it.
+        val capped = RuntimeStore.repairKeyRuntimeProfile(old)
+        assertTrue(capped, "[runtime_profiles.phone]\nmax_tool_result_chars = 12000\nmax_tool_iterations = 0\n" in capped)
+        assertEquals(capped, RuntimeStore.repairKeyRuntimeProfile(capped))
+        assertTrue("max_tool_result_chars = 12000" in RuntimeStore.KEY_RUNTIME_BLOCK)
+        // The Body's wiring applies both at every start.
+        val store = RuntimeStore(tmp.root)
+        store.ensureConfig()
+        File(store.configDir, "config.toml").appendText("\n" + old)
+        store.ensureBodyWiring("abc")
+        val text = File(store.configDir, "config.toml").readText()
+        assertTrue(text, "context_window = 200000" in text && "max_tool_result_chars = 12000" in text)
+    }
+
+    @Test
     fun a_phone_on_the_local_door_from_before_moves_to_the_small_prompt_on_the_next_start() {
         val old = "[agents.main]\nmcp_bundles = [\"body\"]\nmodel_provider = \"llamacpp.local\"\nrisk_profile = \"phone\"\n\n[risk_profiles.phone]\nlevel = \"supervised\"\n"
         val moved = RuntimeStore.localDoorProfiles(old)
