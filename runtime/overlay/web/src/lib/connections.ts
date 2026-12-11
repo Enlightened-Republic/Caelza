@@ -28,6 +28,7 @@ import {
   type ConnectionId,
 } from "@/lib/connections.logic";
 import { FREE_REF } from "@/lib/freeTier.logic";
+import { pruneBrain } from "@/lib/backupBrains";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" && v !== "<unset>" ? v.trim() : null);
 
@@ -168,6 +169,8 @@ export async function removeKey(id: ConnectionId, st: ConnectionsState, target?:
       if (!local) throw new Error("Set up the free brain on this device first, so your agent still has a brain without the key.");
       await patchConfig([{ op: "replace", path: `agents.${st.agent}.model_provider`, value: local }]);
     }
+    // A backup list that still names this brain would stop the agent starting once its key is gone.
+    await pruneBrain(ref);
     await deleteProp(keyPath(ref));
     await reloadDaemon().catch(() => undefined);
     return;

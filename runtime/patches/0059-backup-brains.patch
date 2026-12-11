@@ -1,0 +1,155 @@
+Backup brains: an agent carries on when its brain runs out of credit.
+
+The Runtime's own per-brain list (`[providers.models.<kind>.<alias>] fallback`)
+already walks to the next brain on a failure. Caelza adds: an ordinary bad
+request stops the walk (caelza_fallback::stops_the_chain) instead of quietly
+switching; why a brain was left is kept for the note (remember_failure); and
+the chat says one plain line when the agent switches and when it's back
+(Agent::append_switch_note), in place of the Runtime's own notice across
+providers. The module is the overlay's crates/caelza-providers/src/caelza_fallback.rs;
+the Connections card and the backupBrains.logic.test.ts suite are in the overlay's web/.
+
+diff --git a/crates/caelza-providers/src/lib.rs b/crates/caelza-providers/src/lib.rs
+index 4a2e7e6..afc0f24 100644
+--- a/crates/caelza-providers/src/lib.rs
++++ b/crates/caelza-providers/src/lib.rs
+@@ -5,6 +5,7 @@ pub mod anthropic;
+ pub mod auth;
+ pub mod azure_openai;
+ pub mod bedrock;
++pub mod caelza_fallback;
+ pub mod catalog;
+ pub mod compatible;
+ pub mod copilot;
+diff --git a/crates/caelza-providers/src/reliable.rs b/crates/caelza-providers/src/reliable.rs
+index 094ada4..8b80833 100644
+--- a/crates/caelza-providers/src/reliable.rs
++++ b/crates/caelza-providers/src/reliable.rs
+@@ -3618,9 +3618,15 @@ impl ModelProvider for ReliableModelProvider {
+             .and_then(|refusal| refusal.attempted_candidate.clone());
+ 
+         let has_other_candidate = models.len().saturating_mul(self.eligible_provider_count()) > 1;
++        // Caelza (0059): an ordinary bad request ends the walk instead of quietly
++        // switching brains (caelza_fallback::stops_the_chain).
++        let mut caelza_chain_stopped = false;
+ 
+         for (model_slot, current_model) in models.iter().enumerate() {
+             for (entry_index, entry) in self.model_providers.iter().enumerate() {
++                if caelza_chain_stopped {
++                    continue;
++                }
+                 if !Self::provider_allowed_for_turn(entry) {
+                     Self::log_provider_policy_skip(entry);
+                     continue;
+@@ -3882,6 +3888,9 @@ impl ModelProvider for ReliableModelProvider {
+                                 if has_typed_non_retryable_marker(&e) {
+                                     terminal_provider_keys.insert(entry.cooldown_key.clone());
+                                 }
++                                if crate::caelza_fallback::stops_the_chain(&e) {
++                                    caelza_chain_stopped = true;
++                                }
+                                 final_cause = Some(e);
+                                 final_cause_provider = Some(entry.candidate_name().to_string());
+                                 break;
+@@ -3937,6 +3946,10 @@ impl ModelProvider for ReliableModelProvider {
+                         )),
+                     "Exhausted retries, trying next model_provider/model"
+                 );
++                // Caelza (0059): why this brain was left, for the chat's plain note.
++                if let Some(cause) = final_cause.as_ref() {
++                    crate::caelza_fallback::remember_failure(provider_name, cause);
++                }
+             }
+ 
+             if *current_model != model {
+diff --git a/crates/caelza-runtime/src/agent/agent.rs b/crates/caelza-runtime/src/agent/agent.rs
+index 3398cb7..edeb540 100644
+--- a/crates/caelza-runtime/src/agent/agent.rs
++++ b/crates/caelza-runtime/src/agent/agent.rs
+@@ -3396,6 +3396,37 @@ impl Agent {
+         with_notice
+     }
+ 
++    /// Caelza (0059): "Switched to Caelza Free: your Anthropic credits ran out."
++    /// when this turn was served by a backup brain from another provider, and
++    /// "Back on your Anthropic key." on the first turn the agent's own brain
++    /// answers again (caelza_providers::caelza_fallback::switch_note). Streamed
++    /// as a trailing chunk too, like the Runtime's own notice.
++    async fn append_switch_note(
++        &self,
++        response: String,
++        fallback: Option<&caelza_providers::reliable::ProviderFallbackInfo>,
++        event_tx: Option<&tokio::sync::mpsc::Sender<TurnEvent>>,
++    ) -> String {
++        let note = caelza_providers::caelza_fallback::switch_note(
++            &self.agent_alias,
++            &self.model_provider_name,
++            fallback,
++        );
++        let with_note =
++            caelza_providers::caelza_fallback::with_switch_note(response.clone(), note.as_deref());
++        if let Some(tx) = event_tx
++            && let Some(delta) = with_note.strip_prefix(&response)
++            && !delta.is_empty()
++        {
++            let _ = tx
++                .send(TurnEvent::Chunk {
++                    delta: delta.to_string(),
++                })
++                .await;
++        }
++        with_note
++    }
++
+     fn format_model_fallback_notice(
+         response: String,
+         fallback: Option<&caelza_providers::reliable::ProviderFallbackInfo>,
+@@ -3403,6 +3434,11 @@ impl Agent {
+         let Some(fallback) = fallback else {
+             return response;
+         };
++        // Caelza (0059): a switch to another provider gets the plain note
++        // (Agent::append_switch_note), once per switch, instead of this one.
++        if !caelza_providers::caelza_fallback::runtime_notice_wanted(fallback) {
++            return response;
++        }
+         // The wrapper also records plain retries (attempt > 0 on the primary
+         // entry); an identical requested/served pair is not a downgrade.
+         if fallback.actual_provider == fallback.requested_provider
+@@ -4348,6 +4384,9 @@ impl Agent {
+             response,
+             turn_safeguard_fallback.as_ref(),
+         );
++        let response = self
++            .append_switch_note(response, turn_provider_recovery.as_ref(), None)
++            .await;
+ 
+         // Store in the response cache only when the turn was a single
+         // tool-free exchange (exactly one assistant message), mirroring the
+@@ -5074,6 +5113,13 @@ impl Agent {
+                         &event_tx,
+                     )
+                     .await;
++                    let committed_response = self
++                        .append_switch_note(
++                            committed_response,
++                            turn_provider_recovery.as_ref(),
++                            Some(&event_tx),
++                        )
++                        .await;
+                     // Prefer the route that actually served the final call
+                     // (a per-call vision switch differs from the selected text
+                     // route); fall back to the selected route when no call was
+diff --git a/web/package.json b/web/package.json
+index f9c60be..41f3918 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",

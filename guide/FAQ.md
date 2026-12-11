@@ -19,7 +19,33 @@ device unless you moved it.
 No. Caelza works with no account and no API key: a free local model runs on
 your device and is the agent's default brain. A provider key is
 the other door: it gives the agent a bigger brain in the cloud. You can add
-one later at any time.
+one later at any time. With a key, your agent can still carry on when the key
+runs out of credit: see "What happens when my key runs out of credit?".
+
+## What happens when my key runs out of credit?
+
+Your agent switches to its next backup brain and keeps talking. The chat
+says so in one line, for example "Switched to Caelza Free: your Anthropic
+credits ran out.", and says "Back on your Anthropic key." once the key works
+again. It also switches when a key is refused, when a brain is busy (Caelza
+Free's shared pool is empty) or when it can't be reached. It does not switch
+for an ordinary bad request: then you see the real error. Without any backup,
+the agent shows the error and waits for you.
+
+## What are backup brains, and which should I pick?
+
+Backup brains are the list your agent goes down when its own brain can't
+answer. Set them in **Connections**, under **Backup brains**. The card shows
+the list we recommend for your setup, with one button to use it, and
+**Change the list** lets you move, add and take out brains yourself. Only
+brains that can really answer are offered: your saved keys, Caelza Free once
+it's on, and the model on your device. A good order: your key for big jobs,
+Caelza Free for everyday chat (it costs you nothing), and the model on your
+phone or hub last, because it's free and always there, just slower. If your
+agent is on Caelza Free, we don't add a paid key behind it, so nothing is
+spent without you choosing it. The list belongs to the brain, so every agent
+using that brain shares it. Cael runs on the model on your device, which
+needs no backup.
 
 ## What is an API key?
 
