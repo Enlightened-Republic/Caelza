@@ -22,7 +22,10 @@ test("starter set: every file says buddy, briefly, and keeps what upstream's tes
   for (const f of ["AGENTS.md", "TOOLS.md", "HEARTBEAT.md", "MEMORY.md", "USER.md"]) {
     assert.ok(!/Personal Assistant|Who You're Helping|\*\*Name:\*\* \{user\}|SaaS|Crash Recovery|Sub-task Scoping/.test(STARTERS[f]!), f);
   }
-  assert.ok(STARTERS["HEARTBEAT.md"]!.split("\n").every((l) => l === "" || l.startsWith("#")), "comments only: no heartbeat work");
+  // 0060: the check-in list, in the agent's own words; four short tasks.
+  const tasks = STARTERS["HEARTBEAT.md"]!.split("\n").filter((l) => l.startsWith("- "));
+  assert.equal(tasks.length, 4, "the check-in list");
+  assert.ok(tasks.some((t) => t.includes("tell my person in a short message")));
   // A phone's own model reads all of them with every prompt.
   const total = STARTER_FILES.reduce((n, f) => n + STARTERS[f]!.length, 0);
   assert.ok(total < 4_000, `starter set is ${total} characters`);
@@ -36,7 +39,10 @@ test("upgrade: upstream's assistant files become Caelza's, the agent's name carr
   assert.ok(agents!.startsWith("# AGENTS.md — Bob, a companion with a life of its own"));
   assert.equal(upgradedText("TOOLS.md", seeded("TOOLS.md", "upstream", "Bob"), "main"), STARTERS["TOOLS.md"]);
   assert.equal(upgradedText("MEMORY.md", seeded("MEMORY.md", "upstream", "Bob"), "main"), STARTERS["MEMORY.md"]);
-  assert.ok(upgradedText("HEARTBEAT.md", seeded("HEARTBEAT.md", "upstream", "Bob"), "main")!.includes("Things Bob checks on"));
+  assert.ok(upgradedText("HEARTBEAT.md", seeded("HEARTBEAT.md", "upstream", "Bob"), "main")!.includes("What Bob looks at on its own"));
+  // 0046's comments-only file (no heartbeat work) gets the check-in list too.
+  const old = "# HEARTBEAT.md\n# Things Bob checks on by itself now and then. Only comments: nothing yet.\n# Add a line like \"- Every evening, ask how my day went\" to give it one.\n";
+  assert.ok(upgradedText("HEARTBEAT.md", old, "main")!.includes("- Check my jobs"));
   // Upstream's "Rust-forged" soul too (an agent made before the buddy).
   const soul = upgradedText("SOUL.md", seeded("SOUL.md", "upstream", "Bob"), "main")!;
   assert.ok(soul.includes("You are **Bob**") && soul.includes(DEFAULT_COMM_STYLE) && !soul.includes("{"));

@@ -5,8 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 
 /**
- * The app: two notification channels, the Runtime's foreground service (quiet)
- * and Ether Hollow (the town woke the agent; the owner may want to know).
+ * The app: three notification channels, the Runtime's foreground service (quiet),
+ * Ether Hollow (the town woke the agent; the owner may want to know) and the
+ * agents' own messages to their person (check-ins).
  */
 class CaelzaApp : Application() {
     override fun onCreate() {
@@ -24,5 +25,11 @@ class CaelzaApp : Application() {
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply { description = getString(R.string.town_channel_description) }
         manager.createNotificationChannel(town)
+        val messages = NotificationChannel(
+            RuntimeService.MESSAGES_CHANNEL_ID,
+            getString(R.string.messages_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { description = getString(R.string.messages_channel_description) }
+        manager.createNotificationChannel(messages)
     }
 }

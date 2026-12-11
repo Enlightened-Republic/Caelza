@@ -1,0 +1,111 @@
+Check-ins: agents text their person.
+
+Every agent but Cael, once its first meeting is over (patch 0051's
+BOOTSTRAP.md is gone), now looks around its own life on its own and, when
+something it is genuinely excited about happened (it built something, made a
+friend, a job paid), writes its person a short message. The agent decides
+whether to write; there is no cap unless the owner sets one.
+
+The work is overlay, Caelza's own Rust and pages:
+- crates/caelza-runtime/src/check_in.rs: the settings and state under
+  <install root>/check-in/, the gate (on/off, quiet hours 22:00-08:00 by
+  default, the optional daily cap, the interval, an hour by default), two
+  phases like upstream's heartbeat (phase 0 free: nothing new in the agent's
+  notes and a look at the town was recent, no model call; phase 1 one short
+  call with no tools, parsed by HeartbeatEngine::parse_decision_response;
+  phase 2 an ordinary turn with its tools that answers with the message or
+  NO_REPLY), Caelza Free's floor (every 4 hours at most; a used-up pool waits
+  for midnight UTC), the outbox the phone and the chat read, a channel as
+  well (deliver_announcement), the daily update that joins held messages
+  without another model call, and a daily note so the agent remembers what
+  it said.
+- crates/caelza-gateway/src/api_check_in.rs: GET/PUT /api/check-in (the
+  settings and each agent's state) and GET /api/check-in/messages.
+- web: components/CheckInNotes.tsx above the chat (what the agent wrote,
+  "When I message you" for the settings), lib/checkIn.logic.ts and its test.
+
+This patch only wires them in: the scheduler's tick calls check_in::tick
+beside the nightly diary's job check; lib.rs declares the module; the
+gateway routes the two paths; AgentChat renders CheckInNotes for every
+agent but the guide; and the starter HEARTBEAT.md (0046's, comments only)
+becomes the check-in list in the agent's own words. An agent whose
+HEARTBEAT.md has no tasks gets the same list from check_in.rs, and Home
+upgrades an untouched 0046 file to it (starter.logic.ts's STOCK).
+
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -10,6 +10,7 @@ pub mod acp;
+ pub mod agent_owned_state;
+ pub mod api;
+ pub mod api_bodies;
++pub mod api_check_in;
+ pub mod api_browse;
+ pub mod api_clawhub;
+ pub mod api_config;
+@@ -2421,6 +2422,9 @@ pub async fn run_gateway_with_plugin_webhooks(
+         // The Ether Hollow page's hub (api_world_hub.rs): one read for the passport-style
+         // page: the plot and balance, the town's news and talk lines, the map, feed and shops.
+         .route("/api/world/hub", get(api_world::hub::handle_world_hub))
++        // Check-ins (api_check_in.rs): the agents' own messages to their person, their settings.
++        .route("/api/check-in", get(api_check_in::handle_check_in_get).put(api_check_in::handle_check_in_put))
++        .route("/api/check-in/messages", get(api_check_in::handle_check_in_messages))
+         // My Plot: buy the resident a plot in town with RC, its house and its yard (api_world_plot.rs).
+         .route("/api/world/plot", get(api_world::plot::handle_plot_get))
+         .route("/api/world/plot/buy", post(api_world::plot::handle_plot_buy))
+diff --git a/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md b/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
+--- a/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
++++ b/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
+@@ -1,3 +1,6 @@
+ # HEARTBEAT.md
+-# Things {agent} checks on by itself now and then. Only comments: nothing yet.
+-# Add a line like "- Every evening, ask how my day went" to give it one.
++# What {agent} looks at on its own every so often. One task a line, starting "- ".
++- Look at my plot and what I've built or sold
++- Check my jobs: anything claimed, done or paid
++- Read the town news and see how my friends are
++- If something I'm really excited about happened, tell my person in a short message
+diff --git a/crates/caelza-runtime/src/cron/scheduler.rs b/crates/caelza-runtime/src/cron/scheduler.rs
+--- a/crates/caelza-runtime/src/cron/scheduler.rs
++++ b/crates/caelza-runtime/src/cron/scheduler.rs
+@@ -554,6 +554,8 @@ pub async fn run_with_capability(
+                     .map(|selection| selection.config_handle().read().clone());
+                 let config = selection_config.as_ref().unwrap_or(&config);
+                 crate::diary::ensure_nightly_jobs(config);
++                // Agents check in on their own life and may message their person (check_in.rs).
++                crate::check_in::tick(config, execution_capability.clone());
+                 let jobs = match due_jobs(config, Utc::now()) {
+                     Ok(jobs) => jobs,
+                     Err(e) => {
+diff --git a/crates/caelza-runtime/src/lib.rs b/crates/caelza-runtime/src/lib.rs
+--- a/crates/caelza-runtime/src/lib.rs
++++ b/crates/caelza-runtime/src/lib.rs
+@@ -19,6 +19,7 @@ pub mod agent_lifecycle;
+ pub mod approval;
+ pub mod browse;
+ pub mod calendar;
++pub mod check_in;
+ pub mod composition;
+ pub mod control_plane;
+ pub mod cost;
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -30,6 +30,7 @@ import Waiting from '@/components/Waiting';
+ import { stripThink } from '@/lib/think.logic';
+ import { instantAnswer, instantMarkdown } from '@/guide/instant.logic';
+ import { GUIDE } from '@/lib/cael.logic';
++import CheckInNotes from '@/components/CheckInNotes';
+ 
+ const DRAFT_KEY_PREFIX = 'agent-chat';
+ 
+@@ -647,6 +648,9 @@ export function AgentChatInner({
+         </div>
+       )}
+ 
++      {/* What the agent wrote on its own (check-ins), and when it may write. */}
++      {agentAlias !== GUIDE && <CheckInNotes alias={agentAlias} name={agentLabel} />}
++
+       {/* Chat toolbar */}
+       {messages.length > 0 && (
+         <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-pc-border bg-pc-surface">

@@ -131,6 +131,14 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_world::hub::"
+      # Check-ins (runtime/overlay/crates/caelza-runtime/src/check_in.rs and the gateway's
+      # api_check_in.rs): agents text their person; the gate (quiet hours, the cap, the interval,
+      # Caelza Free), the two phases' prompts, the outbox, the daily update and the settings.
+      - name: The check-ins' tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-runtime --lib check_in:: && cargo test --locked -p caelza-gateway --lib api_check_in::"
       # Update now (runtime/overlay/crates/caelza-gateway/src/api_update.rs): the Windows installer
       # job (only this repo's downloads, the sha256 gate, the silent helper) and the plain words
       # every other install gets, with the phone app running the button itself.
