@@ -34,6 +34,8 @@ android {
         buildConfigField("String", "RELEASE_REPO", "\"Enlightened-Republic/Caelza\"")
         // The tag (v0.1.0) or `dev`: shown in the bug report's header beside the version.
         buildConfigField("String", "BUILD_ID", "\"$caelzaBuildId\"")
+        // The embedded town's engine (Godot) ships for phones only: the arm64 runtime is the only Android one.
+        ndk { abiFilters += setOf("arm64-v8a") }
     }
 
     signingConfigs {
@@ -78,6 +80,8 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES")
+        // Godot's engine library (~60 MB) stored compressed (~17 MB in the download), unpacked once at install.
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -97,6 +101,7 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     implementation(libs.commons.compress)
+    implementation(libs.godot)
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
