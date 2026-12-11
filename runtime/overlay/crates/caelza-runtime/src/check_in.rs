@@ -348,7 +348,7 @@ pub fn next_id(notes: &[Note], now_ms: i64) -> i64 {
 }
 
 /// Messages an agent wrote since `since_ms` (daily updates don't count against the cap).
-pub fn written_since(notes: &[Note], agent: &str, since_ms: i64) -> Vec<&Note> {
+pub fn written_since<'a>(notes: &'a [Note], agent: &str, since_ms: i64) -> Vec<&'a Note> {
     notes.iter().filter(|n| n.agent == agent && n.kind == "note" && n.at >= since_ms).collect()
 }
 
