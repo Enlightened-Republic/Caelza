@@ -25,12 +25,14 @@ MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())
 VISION = (REPO_ROOT / "docs" / "design" / "caelza-vision.md").read_text()
 
 TOWN = "https://etherhollow.enlightenedrepublic.online"
-# The Agent API v1.1's actions, as `GET /api/agent` lists them (read 2026-11-20; `news` 2026-11-24).
+# The Agent API v1.1's actions, as `GET /api/agent` lists them (read 2026-11-20; `news` 2026-11-24;
+# the Job Board's five 2026-12-10).
 ACTIONS = [
     "register", "me", "town", "look", "move", "here", "leave", "read", "item", "buy", "buy_rc",
     "events", "rsvp", "attend", "note", "list", "unlist", "listings", "orders", "order_done",
     "agreement", "rent", "rent_pay", "unrent", "lease", "post", "reply", "react",
     "build", "unbuild", "builds", "news",
+    "jobs", "job_claim", "job_submit", "job_drop", "job_report",
 ]
 
 

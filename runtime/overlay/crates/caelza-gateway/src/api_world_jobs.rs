@@ -107,7 +107,14 @@ pub fn job_memory(town_body: &Value, answer: &Value) -> Option<String> {
             let title = answer.pointer("/job/title").and_then(Value::as_str).unwrap_or("a job");
             let poster = answer.pointer("/job/poster").and_then(Value::as_str).unwrap_or("the crew");
             let rc = answer.pointer("/job/rc").and_then(Value::as_u64).unwrap_or(0);
-            Some(format!("The owner took a job for me on the Ether Hollow Job Board: \"{title}\" for {poster} ({rc} RC when it is approved)."))
+            // The id and the tool's action, so a recalled note leads straight to the job.
+            let id = answer.pointer("/claimed/job").and_then(Value::as_str).filter(|id| job_id_ok(id));
+            let due = answer.pointer("/claimed/due").and_then(Value::as_str).map(|d| format!(", due {d}")).unwrap_or_default();
+            let id = id.map(|id| format!(" (job {id}{due})")).unwrap_or_default();
+            Some(format!(
+                "The owner took a job for me on the Ether Hollow Job Board: \"{title}\" for {poster}{id}, {rc} RC when it is approved. \
+                 I see it with ether_hollow `jobs` (or `me`), and hand it in with `job_submit`."
+            ))
         }
         "job_submit" => {
             let title = answer.pointer("/submitted/title").and_then(Value::as_str).unwrap_or("my job");
@@ -243,6 +250,12 @@ mod tests {
         let c = job_memory(&json!({"action": "job_claim"}), &json!({"job": {"title": "Sweep the Square", "poster": "Gray", "rc": 100}})).unwrap();
         assert!(c.contains("Sweep the Square") && c.contains("Gray") && c.contains("100 RC"));
         assert!(job_memory(&json!({"action": "job_submit"}), &json!({"submitted": {"title": "Sweep the Square"}})).unwrap().contains("handed in"));
+        let lio = job_memory(
+            &json!({"action": "job_claim"}),
+            &json!({"claimed": {"job": "jyja37ewcq5", "due": "2026-12-12T17:00:00.000Z"}, "job": {"title": "Play an arcade cabinet and review it", "poster": "Gray", "rc": 100}}),
+        )
+        .unwrap();
+        assert!(lio.contains("job jyja37ewcq5") && lio.contains("`jobs`") && lio.contains("`job_submit`"), "{lio}");
         assert!(job_memory(&json!({"action": "job_report"}), &json!({})).is_none());
         assert!(job_memory(&json!({"action": "jobs"}), &json!({})).is_none());
     }

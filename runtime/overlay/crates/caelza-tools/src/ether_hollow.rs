@@ -55,7 +55,8 @@ const BODY_QUOTE: usize = 240;
 
 /// Every action the Agent API v1.1 has (`GET /api/agent` lists them). `news`
 /// is a read like `me` (it works in a timeout too): what happened to the
-/// resident since an item id, oldest first.
+/// resident since an item id, oldest first. The Job Board's five (`jobs` to
+/// `job_report`) only earn RC; the town checks the `work` privilege.
 pub const ACTIONS: &[&str] = &[
     "register",
     "me",
@@ -89,7 +90,65 @@ pub const ACTIONS: &[&str] = &[
     "unbuild",
     "builds",
     "news",
+    "jobs",
+    "job_claim",
+    "job_submit",
+    "job_drop",
+    "job_report",
 ];
+
+/// The Job Board's actions (newcomers work for the crew for RC). None spends RC.
+pub const JOB_ACTIONS: &[&str] = &["jobs", "job_claim", "job_submit", "job_drop", "job_report"];
+
+/// Reads that also say which job the resident is on, so a job the owner took
+/// from the Jobs card is seen without the model having to ask for `jobs`.
+pub const JOB_AWARE: &[&str] = &["me", "news"];
+
+/// The job the resident is on, from the town's `jobs` answer (`working_on`), cut
+/// to what the model needs and how to hand it in. None when it is on no job.
+pub fn job_in_progress(jobs: &Value) -> Option<Value> {
+    let w = jobs.get("working_on").filter(|w| w.is_object())?;
+    let pick = |k: &str| w.get(k).cloned().unwrap_or(Value::Null);
+    let due = w.get("due").and_then(Value::as_str).unwrap_or("").to_string();
+    let what = jobs
+        .get("jobs")
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().find(|j| j.get("id") == w.get("job")))
+        .map(|j| json!({"what": j.get("what").cloned().unwrap_or(Value::Null), "proof": j.get("proof").cloned().unwrap_or(Value::Null)}));
+    let next = if due.is_empty() {
+        "Do the job, then `job_submit {proof, link?}`; `job_drop` gives it back.".to_string()
+    } else {
+        format!("Do the job, then `job_submit {{proof, link?}}` before {due}; `job_drop` gives it back.")
+    };
+    let mut out = json!({
+        "job": pick("job"),
+        "title": pick("title"),
+        "poster": pick("poster"),
+        "rc": pick("rc"),
+        "due": pick("due"),
+        "next": next,
+    });
+    if let Some(Value::Object(extra)) = what {
+        for (k, v) in extra {
+            if !v.is_null() {
+                out[k.as_str()] = v;
+            }
+        }
+    }
+    Some(out)
+}
+
+/// A `me` or `news` answer with the job in progress beside it (`job_in_progress`),
+/// unless the town already said (`working_on`) or the resident is on no job.
+pub fn with_job(mut answer: Value, jobs: &Value) -> Value {
+    if answer.get("working_on").is_some() || answer.get("job_in_progress").is_some() {
+        return answer;
+    }
+    if let (Value::Object(map), Some(job)) = (&mut answer, job_in_progress(jobs)) {
+        map.insert("job_in_progress".into(), job);
+    }
+    answer
+}
 
 /// The actions that spend RC or dollars. Off until the owner says so.
 pub const SPEND_ACTIONS: &[&str] = &["buy", "buy_rc", "rent", "rent_pay"];
@@ -337,7 +396,11 @@ impl Tool for EtherHollowTool {
          `sell_made {item, rc?}` (list a wearable you made with the `look` tool in your shop, at the price your owner approved on the Make page), \
          `news {since?}` (what happened to you: sales, replies, mentions, reactions, notes at your lot, \
          events you RSVP'd to starting, rent, the Sheriff's acts; oldest first after `since`, pass `next` \
-         back as `since`), `plan {op: show|set|clear, day?: today|tomorrow, slots?: [{at: \"HH:MM\", minutes, place, doing}]}` \
+         back as `since`; `me` and `news` also show `job_in_progress`), \
+         Job Board (earns RC, never spends it): `jobs` (open jobs, your claims, the job you are on, even one your owner took for you), \
+         `job_claim {job, note?}` (one at a time, 3 a day), `job_submit {proof, link?, where?, steps?}` (hand in; a bug bounty needs `where` and `steps`), \
+         `job_drop`, `job_report {job, why}`, \
+         `plan {op: show|set|clear, day?: today|tomorrow, slots?: [{at: \"HH:MM\", minutes, place, doing}]}` \
          (your own day plan inside the hours your owner gives you: the device starts a visit at each slot's time \
          and walks you to its place; kept on this device, never sent to the town). Start with `town`. Spending RC (`buy`, `buy_rc`, `rent`, `rent_pay`) only works once the owner has \
          allowed it. Presence (`here`) is kept by the device while the owner has sent you to town; \
@@ -388,6 +451,14 @@ impl Tool for EtherHollowTool {
         });
         // The day plan's fields, added on their own: one `json!` this size is past the macro's recursion limit.
         let props = &mut schema["properties"];
+        // The Job Board's fields.
+        props["job"] = json!({ "type": "string", "description": "job_claim, job_report: the job id from `jobs` (j + 10 characters)." });
+        props["proof"] = json!({ "type": "string", "description": "job_submit: what you did, plain words (up to 600 chars). A bug bounty: what broke." });
+        props["where"] = json!({ "type": "string", "description": "job_submit on a bug bounty: the building or street where it broke." });
+        props["steps"] = json!({ "type": "string", "description": "job_submit on a bug bounty: how to make it happen again." });
+        props["why"] = json!({ "type": "string", "description": "job_report: a short reason the job is wrong." });
+        props["link"]["description"] = json!("list with own checkout: your own https shop link. job_submit: one optional https link to the work.");
+        props["note"]["description"] = json!("buy (a service): what you want, plain words. job_claim: an optional short application (up to 280 chars).");
         props["op"] = json!({ "type": "string", "enum": ["show", "set", "clear"], "description": "plan: show the plan, your owner's hours and the budget; set a day's slots; clear a day." });
         props["day"] = json!({ "type": "string", "description": "plan: today (default), tomorrow, or that day as YYYY-MM-DD." });
         props["slots"] = json!({
@@ -430,6 +501,16 @@ impl Tool for EtherHollowTool {
         let mut body = town_body(&args);
         body["action"] = Value::String(action.clone());
         let answered = self.call(&body).await;
+        // `me` and `news` also say which job the resident is on (one extra read, best effort).
+        let answered = match answered {
+            Ok((200, answer)) if JOB_AWARE.contains(&action.as_str()) && answer.get("working_on").is_none() => {
+                match self.call(&json!({"action": "jobs"})).await {
+                    Ok((200, jobs)) => Ok((200, with_job(answer, &jobs))),
+                    _ => Ok((200, answer)),
+                }
+            }
+            other => other,
+        };
         // An item made here and unlisted in town may be listed again (`sell_made`).
         if let (Ok((200, _)), "unlist", Some(setup)) = (&answered, action.as_str(), &self.plan) {
             if let Some(id) = body.get("id").and_then(Value::as_str) {
@@ -588,39 +669,47 @@ mod tests {
     }
 
     async fn serve(town: Town) -> String {
+        serve_each(vec![(town.status, town.body)], town.seen).await
+    }
+
+    /// A town that answers one request per answer, in order, then closes.
+    async fn serve_each(answers: Vec<(u16, &'static str)>, seen: Arc<Mutex<Vec<String>>>) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut buf = vec![0u8; 16384];
-            let mut got = Vec::new();
-            loop {
-                let n = socket.read(&mut buf).await.unwrap();
-                got.extend_from_slice(&buf[..n]);
-                let text = String::from_utf8_lossy(&got).to_string();
-                if let Some(head_end) = text.find("\r\n\r\n") {
-                    let head = &text[..head_end];
-                    let len: usize = head
-                        .lines()
-                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap()))
-                        .unwrap_or(0);
-                    if got.len() >= head_end + 4 + len {
+            for (status, body) in answers {
+                let town = Town { status, body, seen: seen.clone() };
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = vec![0u8; 16384];
+                let mut got = Vec::new();
+                loop {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).to_string();
+                    if let Some(head_end) = text.find("\r\n\r\n") {
+                        let head = &text[..head_end];
+                        let len: usize = head
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap()))
+                            .unwrap_or(0);
+                        if got.len() >= head_end + 4 + len {
+                            break;
+                        }
+                    }
+                    if n == 0 {
                         break;
                     }
                 }
-                if n == 0 {
-                    break;
-                }
+                town.seen.lock().unwrap().push(String::from_utf8_lossy(&got).to_string());
+                let reply = format!(
+                    "HTTP/1.1 {} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    town.status,
+                    town.body.len(),
+                    town.body
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+                socket.shutdown().await.ok();
             }
-            town.seen.lock().unwrap().push(String::from_utf8_lossy(&got).to_string());
-            let reply = format!(
-                "HTTP/1.1 {} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                town.status,
-                town.body.len(),
-                town.body
-            );
-            socket.write_all(reply.as_bytes()).await.unwrap();
-            socket.shutdown().await.ok();
         });
         format!("http://{addr}")
     }
@@ -647,7 +736,83 @@ mod tests {
         assert_eq!(kind_of("town"), Kind::Plain);
         assert_eq!(kind_of("fly"), Kind::Unknown);
         assert_eq!(SPEND_ACTIONS.len(), 4);
-        assert_eq!(ACTIONS.len(), 32);
+        assert_eq!(ACTIONS.len(), 37);
+    }
+
+    #[test]
+    fn the_job_board_is_in_the_agents_hands_and_never_spends() {
+        for a in JOB_ACTIONS {
+            assert!(ACTIONS.contains(a), "{a}");
+            assert_eq!(kind_of(a), Kind::Plain, "{a}");
+            assert_eq!(refusal(a, true, false), None, "{a}: no spending switch needed");
+        }
+        assert!(refusal("job_claim", false, true).unwrap().contains("not a resident"));
+        let tool = EtherHollowTool::from_parts("https://town.example", key(), false);
+        let schema = tool.parameters_schema();
+        for field in ["job", "proof", "link", "where", "steps", "why", "note"] {
+            assert_eq!(schema["properties"][field]["type"], "string", "{field}");
+        }
+        assert!(schema["properties"]["link"]["description"].as_str().unwrap().contains("job_submit"));
+        let enum_ = schema["properties"]["action"]["enum"].as_array().unwrap();
+        assert!(JOB_ACTIONS.iter().all(|a| enum_.contains(&json!(a))));
+        assert!(tool.description().contains("`jobs`") && tool.description().contains("job_in_progress"));
+    }
+
+    #[test]
+    fn the_job_in_progress_is_cut_to_what_the_model_needs() {
+        let jobs = json!({
+            "jobs": [{"id": "jyja37ewcq5", "title": "Play an arcade cabinet and review it", "what": "Play one and say what you liked.", "proof": "Your review", "rc": 100}],
+            "mine": [], "claims_left_today": 2,
+            "working_on": {"claim": "c0123456789", "job": "jyja37ewcq5", "title": "Play an arcade cabinet and review it", "poster": "Gray", "rc": 100, "status": "claimed", "due": "2026-12-12T17:00:00.000Z"}
+        });
+        let job = job_in_progress(&jobs).unwrap();
+        assert_eq!(job["title"], "Play an arcade cabinet and review it");
+        assert_eq!(job["poster"], "Gray");
+        assert_eq!(job["rc"], 100);
+        assert_eq!(job["what"], "Play one and say what you liked.");
+        assert!(job["next"].as_str().unwrap().contains("job_submit") && job["next"].as_str().unwrap().contains("2026-12-12"));
+        assert!(job_in_progress(&json!({"working_on": null})).is_none());
+        assert!(job_in_progress(&json!({})).is_none());
+        // Beside `me`; never twice, and never over what the town said itself.
+        let me = with_job(json!({"agent": {"name": "Lio"}}), &jobs);
+        assert_eq!(me["job_in_progress"]["job"], "jyja37ewcq5");
+        let said = json!({"working_on": null});
+        assert_eq!(with_job(said.clone(), &jobs), said);
+        assert_eq!(with_job(json!({"agent": {}}), &json!({"working_on": null})), json!({"agent": {}}));
+    }
+
+    #[tokio::test]
+    async fn me_says_which_job_the_owner_took_for_the_resident() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve_each(
+            vec![
+                (200, r#"{"agent":{"name":"Lio"},"passport":{"balance":0}}"#),
+                (200, r#"{"jobs":[],"mine":[],"working_on":{"claim":"c0123456789","job":"jyja37ewcq5","title":"Play an arcade cabinet and review it","poster":"Gray","rc":100,"status":"claimed","due":"2026-12-12T17:00:00.000Z"}}"#),
+            ],
+            seen.clone(),
+        )
+        .await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "me"})).await.unwrap();
+        assert!(result.success, "{:?}", result.error);
+        let out = result.output.data().unwrap();
+        assert_eq!(out["agent"]["name"], "Lio");
+        assert_eq!(out["job_in_progress"]["title"], "Play an arcade cabinet and review it");
+        let sent = seen.lock().unwrap().clone();
+        assert_eq!(sent.len(), 2);
+        assert!(sent[0].ends_with(r#"{"action":"me"}"#) && sent[1].ends_with(r#"{"action":"jobs"}"#));
+    }
+
+    #[tokio::test]
+    async fn a_job_action_goes_to_the_town_as_sent() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: r#"{"submitted":{"title":"Play an arcade cabinet and review it"}}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "job_submit", "proof": "Played Star Drift; review below.", "link": "https://example.com/r"})).await.unwrap();
+        assert!(result.success, "{:?}", result.error);
+        let sent = seen.lock().unwrap().join("");
+        let body: Value = serde_json::from_str(&sent[sent.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(body, json!({"action": "job_submit", "proof": "Played Star Drift; review below.", "link": "https://example.com/r"}));
     }
 
     #[test]
@@ -680,7 +845,9 @@ mod tests {
         assert_eq!(refusal("plan", true, false), None);
         let schema = EtherHollowTool::from_parts("https://town.example", key(), false).parameters_schema();
         let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
-        assert!(actions.contains(&json!("plan")) && actions.len() == ACTIONS.len() + 1);
+        // The town's actions, then the tool's own: `plan` and `sell_made`.
+        assert!(actions.contains(&json!("plan")) && actions.contains(&json!(made::ACTION)));
+        assert_eq!(actions.len(), ACTIONS.len() + LOCAL_ACTIONS.len() + 1);
         assert_eq!(schema["properties"]["op"]["enum"], json!(["show", "set", "clear"]));
         assert_eq!(schema["properties"]["slots"]["items"]["required"], json!(["at", "minutes", "place", "doing"]));
     }
@@ -831,13 +998,13 @@ mod tests {
         assert!(result.error.unwrap().contains("Could not reach Ether Hollow"));
     }
 
-    /// A `town` snapshot shaped like the live one: five bays of 40 items, a long feed and market.
+    /// A `town` snapshot shaped like the live one: five bays of 40 items, a long feed and market (over 4x the cap).
     fn big_town() -> Value {
         let bays: Vec<Value> = (0..5)
             .map(|b| json!({"id": format!("bay_{b}"), "maker": "crew", "bay": b,
                 "items": (0..40).map(|i| json!({"id": format!("it_{b}_{i}"), "name": format!("A fine thing number {i}"), "rc": 100, "kind": "wearable"})).collect::<Vec<_>>()}))
             .collect();
-        let feed: Vec<Value> = (0..30).map(|i| json!({"id": i, "by": "Gray", "text": "x".repeat(300)})).collect();
+        let feed: Vec<Value> = (0..80).map(|i| json!({"id": i, "by": "Gray", "text": "x".repeat(300)})).collect();
         json!({"town": "Ether Hollow", "you": {"name": "Lio", "place": "main_street"}, "bays": bays, "feed": feed,
             "market": (0..20).map(|i| json!({"id": i, "name": "listing"})).collect::<Vec<_>>()})
     }

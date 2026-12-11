@@ -139,3 +139,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_update::"
+      # The agent's Job Board (runtime/overlay/crates/caelza-tools/src/ether_hollow.rs and the
+      # gateway's api_world_jobs.rs): the ether_hollow tool's job actions, `me`/`news` naming the job
+      # in progress, and the note the resident keeps of a job its owner took for it.
+      - name: The town tool's and the Job Board's tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-tools --lib ether_hollow:: && cargo test --locked -p caelza-gateway --lib api_world::jobs::"
