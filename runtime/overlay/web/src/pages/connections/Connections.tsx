@@ -8,7 +8,9 @@
 // Below them: Caelza Free (one tap, off by default, needs crash and error
 // reports on), and ONE model picker over every saved brain (each key, Caelza
 // Free, the local model). Turning Caelza Free on or off, or picking a model,
-// only moves the agent: every saved key stays saved.
+// only moves the agent: every saved key stays saved. Last: Backup brains, the
+// list the agent carries on with when its brain runs out of credit or can't be
+// reached (BackupBrains.tsx).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Eye, EyeOff, KeyRound, MessageCircleQuestion } from "lucide-react";
@@ -35,6 +37,7 @@ import { brainName } from "@/lib/simple.logic";
 import { defaultModel, modelRows, providerById, type Catalog } from "../setup/setup.logic";
 import catalogJson from "../setup/models.json";
 import ModelPicker from "./ModelPicker";
+import BackupBrains from "./BackupBrains";
 
 const catalog = catalogJson as unknown as Catalog;
 const MUTED = { color: "var(--pc-text-muted)" } as const;
@@ -440,6 +443,8 @@ export default function Connections() {
         ),
       )}
       <FreeCard st={st} onChanged={refresh} onGate={() => setFreeTick((n) => n + 1)} />
+      {/* What the agent carries on with when its brain runs out of credit or can't be reached. */}
+      <BackupBrains st={st} freeTick={freeTick} company={(kind) => providerById(catalog, kind)?.label} onChanged={refresh} />
     </div>
   );
 }

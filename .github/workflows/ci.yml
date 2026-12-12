@@ -147,3 +147,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-tools --lib ether_hollow:: && cargo test --locked -p caelza-gateway --lib api_world::jobs::"
+      # Backup brains (runtime/overlay/crates/caelza-providers/src/caelza_fallback.rs): why a brain
+      # was left (credit, key, busy, down; a plain bad request stays put) and the chat's one-line
+      # notes on the switch and on the way back.
+      - name: The backup brains' tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-providers --lib caelza_fallback::"
