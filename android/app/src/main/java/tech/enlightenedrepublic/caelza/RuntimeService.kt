@@ -29,6 +29,8 @@ import tech.enlightenedrepublic.caelza.body.BodyShell
 import tech.enlightenedrepublic.caelza.body.BodyTools
 import tech.enlightenedrepublic.caelza.body.BodyVoice
 import tech.enlightenedrepublic.caelza.body.ShizukuShell
+import tech.enlightenedrepublic.caelza.checkin.CheckInNote
+import tech.enlightenedrepublic.caelza.checkin.CheckInWatcher
 import tech.enlightenedrepublic.caelza.guide.CaelCorpus
 import tech.enlightenedrepublic.caelza.runtime.CaelzaCli
 import tech.enlightenedrepublic.caelza.model.LlamaRuntime
@@ -328,6 +330,49 @@ class RuntimeService : Service() {
     private fun stopTownWatcher() {
         townWatcher?.stop()
         townWatcher = null
+        checkInWatcher?.stop()
+        checkInWatcher = null
+    }
+
+    /**
+     * An agent wrote its person on its own (check-ins, the Runtime's check_in.rs): each new
+     * message in check-in/outbox.jsonl becomes a notification; tapping it opens that agent's chat.
+     */
+    private var checkInWatcher: CheckInWatcher? = null
+
+    private fun startCheckInWatcher() {
+        if (checkInWatcher != null) return
+        checkInWatcher = try {
+            CheckInWatcher(this, store.configDir) { note -> notifyCheckIn(note) }.also { it.start() }
+        } catch (e: Exception) {
+            Log.w(TAG, "the check-in watcher did not start", e)
+            null
+        }
+    }
+
+    private fun notifyCheckIn(note: CheckInNote) {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        note.chatPath()?.let { intent.putExtra(MainActivity.EXTRA_OPEN_PATH, it) }
+        // One pending intent per agent, so each notification opens its own agent's chat.
+        val open = PendingIntent.getActivity(
+            this, CHECK_IN_NOTIFICATION_BASE + (note.agent.hashCode() and 0xffff), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, MESSAGES_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(note.title(getString(R.string.town_your_agent)))
+            .setContentText(note.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(note.text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(CHECK_IN_NOTIFICATION_BASE + (note.agent.hashCode() and 0xffff), notification)
+        } catch (_: SecurityException) {
+            // Notifications denied: the message still waits above the agent's chat.
+        }
     }
 
     private fun notifyTownWake(wake: TownWake) {
@@ -354,6 +399,7 @@ class RuntimeService : Service() {
     private fun startRuntime() {
         stopping = false
         startTownWatcher()
+        startCheckInWatcher()
         job = scope.launch {
             try {
                 supervise()
@@ -606,6 +652,10 @@ class RuntimeService : Service() {
         /** Ether Hollow woke the agent: its own channel, so the owner can mute it apart from the Runtime's. */
         const val TOWN_CHANNEL_ID = "town"
         const val TOWN_NOTIFICATION_ID = 2
+        /** An agent's own message to its person (check-ins): its own channel, on by default. */
+        const val MESSAGES_CHANNEL_ID = "messages"
+        /** Check-in notifications are this plus a number per agent, so each agent keeps its newest. */
+        const val CHECK_IN_NOTIFICATION_BASE = 0x10000
         const val ACTION_START = "tech.enlightenedrepublic.caelza.START"
         const val ACTION_STOP = "tech.enlightenedrepublic.caelza.STOP"
         const val ACTION_RESTART = "tech.enlightenedrepublic.caelza.RESTART"

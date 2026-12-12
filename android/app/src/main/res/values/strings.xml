@@ -14,6 +14,8 @@
     <string name="town_channel_description">When the town wakes your agent: who named it, an order, rent.</string>
     <string name="town_woke_title">%1$s was woken in Ether Hollow</string>
     <string name="town_your_agent">Your agent</string>
+    <string name="messages_channel_name">Messages from your agent</string>
+    <string name="messages_channel_description">When your agent has something it is excited to tell you: a thing it built, a new friend, a job that paid.</string>
 
     <string name="status_runtime_prefix">Runtime</string>
     <string name="status_body_prefix">Body</string>

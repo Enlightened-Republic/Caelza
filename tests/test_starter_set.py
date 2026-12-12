@@ -22,6 +22,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PATCHES = REPO_ROOT / "runtime" / "patches"
 PATCH = (PATCHES / "0046-starter-set.patch").read_text(encoding="utf-8")
 BUDDY = (PATCHES / "0032-buddy.patch").read_text(encoding="utf-8")
+# 0060 (check-ins) gives HEARTBEAT.md its tasks: the check-in list in the agent's own words.
+CHECK_INS = (PATCHES / "0060-check-ins.patch").read_text(encoding="utf-8")
 WEB = REPO_ROOT / "runtime" / "overlay" / "web" / "src"
 LOGIC = (WEB / "lib" / "starter.logic.ts").read_text(encoding="utf-8")
 CLIENT = (WEB / "lib" / "starter.ts").read_text(encoding="utf-8")
@@ -63,7 +65,8 @@ def test_the_dashboard_carries_the_patchs_files_word_for_word():
     s = starters()
     assert sorted(s) == sorted(FILES)
     for f in FILES:
-        assert s[f] == after(PATCH, TEMPLATES + f), f
+        patch = CHECK_INS if f == "HEARTBEAT.md" else PATCH
+        assert s[f] == after(patch, TEMPLATES + f), f
 
 
 def test_the_starters_keep_what_upstreams_tests_and_the_dashboard_check():
@@ -78,7 +81,8 @@ def test_the_starters_keep_what_upstreams_tests_and_the_dashboard_check():
     assert "Daily notes" in s["AGENTS.md"] and "a companion with a life of its own" in s["AGENTS.md"] and "`IDENTITY.md`" in s["AGENTS.md"]
     assert 'memory.backend = "none"' in s["AGENTS.no-memory.md"]
     assert "Doing tasks" in s["AGENTS.md"], "a buddy still does what it is asked"
-    assert all(line == "" or line.startswith("#") for line in s["HEARTBEAT.md"].splitlines()), "no heartbeat work"
+    tasks = [line for line in s["HEARTBEAT.md"].splitlines() if line.startswith("- ")]
+    assert len(tasks) == 4 and "tell my person in a short message" in tasks[-1], "the check-in list"
     # Short: a phone's own model reads all of them with every prompt.
     assert sum(len(s[f]) for f in FILES if f != "AGENTS.no-memory.md") < 4_000
 
@@ -91,6 +95,7 @@ def test_the_texts_it_upgrades_are_what_0046_replaces_and_0032_wrote():
         assert body.count("\n@@ ") == 0 and body.startswith("@@ "), f"{f}: one hunk"
         before = "\n".join(line[1:] for line in body.split("\n") if line.startswith(("-", " "))) + "\n"
         assert (f, before) in known, f
+    assert ("HEARTBEAT.md", after(PATCH, TEMPLATES + "HEARTBEAT.md")) in known, "0046's comments-only file upgrades"
     # ...and what 0032 wrote into SOUL.md and AGENTS.md is in it.
     for f in ("SOUL.md", "AGENTS.md", "AGENTS.no-memory.md"):
         body = BUDDY.split(f"+++ b/{TEMPLATES}{f}\n", 1)[1].split("\n--- a/", 1)[0]

@@ -72,6 +72,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
+        openPath = openPathOf(intent)
         setContentView(binding.root)
         store = RuntimeStore(filesDir)
 
@@ -420,6 +421,18 @@ class MainActivity : AppCompatActivity() {
         binding.emptyState.visibility = if (show) View.GONE else View.VISIBLE
     }
 
+    /** Where the dashboard opens next: an agent's chat when a check-in notification was tapped. */
+    private var openPath: String? = null
+
+    private fun openPathOf(intent: Intent?): String? =
+        intent?.getStringExtra(EXTRA_OPEN_PATH)?.takeIf { it.startsWith("/agent/") && !it.contains("..") }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val path = openPathOf(intent) ?: return
+        if (dashboardShown) binding.dashboard.loadUrl(Gateway.url(dashboardPort, path)) else openPath = path
+    }
+
     private var handoffToken: String? = null
     private var handoffTarget: String? = null
     /** The gateway's port the shell is showing: the one origin the WebView stays on and the token goes to. */
@@ -438,7 +451,8 @@ class MainActivity : AppCompatActivity() {
             binding.dashboard.clearCache(true)
             seen.edit().putString(DASHBOARD_RUNTIME, runtime).apply()
         }
-        val target = Gateway.url(port)
+        // A check-in notification opens its agent's chat; otherwise Home.
+        val target = Gateway.url(port, openPath?.also { openPath = null } ?: "/")
         if (token == null) {
             binding.dashboard.loadUrl(target)
             showDashboard(true)
@@ -541,11 +555,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private companion object {
-        const val UPDATE_PREFS = "app_update"
-        const val UPDATE_LAST_CHECK = "last_check"
-        const val UPDATE_DECLINED = "declined_tag"
+    companion object {
+        /** A dashboard path to open (`/agent/<alias>`): the check-in notification's tap. */
+        const val EXTRA_OPEN_PATH = "tech.enlightenedrepublic.caelza.OPEN_PATH"
+        private const val UPDATE_PREFS = "app_update"
+        private const val UPDATE_LAST_CHECK = "last_check"
+        private const val UPDATE_DECLINED = "declined_tag"
         /** The Runtime whose dashboard the WebView last loaded. */
-        const val DASHBOARD_RUNTIME = "dashboard_runtime"
+        private const val DASHBOARD_RUNTIME = "dashboard_runtime"
     }
 }
