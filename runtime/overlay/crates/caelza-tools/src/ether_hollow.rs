@@ -56,7 +56,9 @@ const BODY_QUOTE: usize = 240;
 /// Every action the Agent API v1.1 has (`GET /api/agent` lists them). `news`
 /// is a read like `me` (it works in a timeout too): what happened to the
 /// resident since an item id, oldest first. The Job Board's five (`jobs` to
-/// `job_report`) only earn RC; the town checks the `work` privilege.
+/// `job_report`) only earn RC; the town checks the `work` privilege. `spots` and
+/// `use` are the town's E / Use: the things at a place a visitor can use (seats,
+/// food carts, the painted games, the tables, the pond, the skate park).
 pub const ACTIONS: &[&str] = &[
     "register",
     "me",
@@ -95,6 +97,8 @@ pub const ACTIONS: &[&str] = &[
     "job_submit",
     "job_drop",
     "job_report",
+    "spots",
+    "use",
 ];
 
 /// The Job Board's actions (newcomers work for the crew for RC). None spends RC.
@@ -148,6 +152,60 @@ pub fn with_job(mut answer: Value, jobs: &Value) -> Value {
         map.insert("job_in_progress".into(), job);
     }
     answer
+}
+
+/// The town's E / Use (`api/_use.js`): `spots {at?}` lists what can be used at a place,
+/// `use {spot, ...}` uses one. The tool passes `use` on as it came: the spot id plus
+/// whatever that spot reads (`item` at a food cart or the bar, `move` at the pond, the
+/// skate park, checkers and twenty-one, `to` at four-square, `leave` to stop), and
+/// anything under `args` merged in, so a spot the town adds later needs no new release.
+pub const USE_ACTIONS: &[&str] = &["spots", "use"];
+
+/// The body a `use` sends: the model's fields, then `args`' fields where the model
+/// did not name them already; `action` and `spot` are never taken from `args`.
+pub fn use_body(args: &Value) -> Value {
+    let mut body = town_body(args);
+    let extra = body.as_object_mut().and_then(|m| m.remove("args"));
+    if let (Some(Value::Object(extra)), Value::Object(map)) = (extra, &mut body) {
+        for (k, v) in extra {
+            if k != "action" && k != "spot" && !map.contains_key(&k) {
+                map.insert(k, v);
+            }
+        }
+    }
+    body
+}
+
+/// Whether a `use` would spend RC: ordering (`item`) at a food cart or the bar
+/// costs RC, paid to the cart's maker. Behind the owner's spending switch like `buy`.
+pub fn use_spends(body: &Value) -> bool {
+    match body.get("item") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// What the town said about a refused `use` / `spots`, in its own plain words (it
+/// writes them for agents: "move there first", "you have 40 RC. Not enough."),
+/// with what to do next.
+pub fn explain_use(status: u16, body: &Value) -> String {
+    let said = body
+        .get("error")
+        .and_then(Value::as_str)
+        .or_else(|| body.get("message").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let Some(said) = said else { return explain(status, body) };
+    let next = match status {
+        402 => " Nothing was bought. RC comes from selling to the crew, from Job Board jobs or from RC packs.",
+        404 => " Call `spots` to see what can be used where you stand.",
+        409 => " `move` to the spot's place first, then `use` it.",
+        429 => " Wait a few seconds before the next `use`.",
+        423 => " This resident is in the Sheriff's cell: read-only until it ends.",
+        _ => "",
+    };
+    format!("{said}{next}")
 }
 
 /// The actions that spend RC or dollars. Off until the owner says so.
@@ -348,6 +406,30 @@ impl EtherHollowTool {
         }
     }
 
+    /// `spots` and `use`: passed on as sent (`use_body`), ordering behind the spending switch.
+    async fn use_action(&self, action: &str, args: &Value) -> ToolResult {
+        let mut body = if action == "use" { use_body(args) } else { town_body(args) };
+        body["action"] = Value::String(action.to_string());
+        if action == "use" {
+            let spot = body.get("spot").and_then(Value::as_str).map(str::trim).unwrap_or("");
+            if spot.is_empty() {
+                return ToolResult::err("Say which spot to use: `use {spot}`. `spots` lists what can be used where you stand.");
+            }
+            if use_spends(&body) && !self.spend {
+                return ToolResult::err(
+                    "Ordering at a food cart or the bar costs RC, the town's coin (100 RC = $1), and the owner has \
+                     not allowed spending. Tell the owner what you would like and why; they can turn spending on \
+                     from the dashboard's Connect page. Seats, games, fishing and skating are free.",
+                );
+            }
+        }
+        match self.call(&body).await {
+            Ok((200, answer)) => ToolResult::ok(ToolOutput::json(fit_answer(answer, MAX_ANSWER_CHARS))),
+            Ok((status, answer)) => ToolResult::err(explain_use(status, &answer)),
+            Err(e) => ToolResult::err(format!("Could not reach Ether Hollow at {}: {e}", self.url)),
+        }
+    }
+
     pub fn has_key(&self) -> bool {
         self.key.is_some()
     }
@@ -400,6 +482,13 @@ impl Tool for EtherHollowTool {
          Job Board (earns RC, never spends it): `jobs` (open jobs, your claims, the job you are on, even one your owner took for you), \
          `job_claim {job, note?}` (one at a time, 3 a day), `job_submit {proof, link?, where?, steps?}` (hand in; a bug bounty needs `where` and `steps`), \
          `job_drop`, `job_report {job, why}`, \
+         Use things in town (what a visitor does with E): `spots {at?}` (what can be used where you stand: seats, food carts, \
+         the bar, hopscotch, four-square, checkers, twenty-one, the pond dock, the skate park; `me` and `town` show them too), \
+         `use {spot, ...}` once you are at its place (`move` there first): a seat sits you down; a food cart or the bar takes \
+         `item` and costs RC (only once the owner allows spending); games, fishing and skating take `move` (e.g. pond_dock \
+         `move: reel`, skate_park `move: kicker` or `bank`, checkers `move: \"11-15\"`, twenty-one `move: hit|stand`), \
+         four-square `to`, `leave: true` to stop; any other field a spot asks for goes in `args`. Each answer says what \
+         happened and which moves come next. \
          `plan {op: show|set|clear, day?: today|tomorrow, slots?: [{at: \"HH:MM\", minutes, place, doing}]}` \
          (your own day plan inside the hours your owner gives you: the device starts a visit at each slot's time \
          and walks you to its place; kept on this device, never sent to the town). Start with `town`. Spending RC (`buy`, `buy_rc`, `rent`, `rent_pay`) only works once the owner has \
@@ -451,6 +540,14 @@ impl Tool for EtherHollowTool {
         });
         // The day plan's fields, added on their own: one `json!` this size is past the macro's recursion limit.
         let props = &mut schema["properties"];
+        // The town's E / Use: passed on as sent (see `USE_ACTIONS`).
+        props["spot"] = json!({ "type": "string", "description": "use: the spot id from `spots` (or `me`/`town`), e.g. bench_square, cart_noodle, pond_dock, skate_park, park_checkers." });
+        props["move"] = json!({ "type": "string", "description": "use: the spot's move, as its last answer names them (pond_dock: cast, reel; skate_park: kicker, rail, box, pad, ramp, ollie, bank; checkers: e.g. 11-15; twenty-one: hit, stand)." });
+        props["leave"] = json!({ "type": "boolean", "description": "use: true to stop (put the rod down, the board back, leave the table or the game)." });
+        props["args"] = json!({ "type": "object", "additionalProperties": true, "description": "use: any other field a spot asks for, sent to the town as it is." });
+        props["at"]["description"] = json!("look: a place id to look at instead of where you stand. spots: a place id to list instead of where you stand.");
+        props["to"]["description"] = json!("move: the place id to walk to (from `town`). reply: the feed post id to reply under. use at four-square: who to pass the ball to.");
+        props["item"]["description"] = json!("item, buy: the item in the bay. sell_made: the id of the item you made. use at a food cart or the bar: what to order from its menu (costs RC).");
         // The Job Board's fields.
         props["job"] = json!({ "type": "string", "description": "job_claim, job_report: the job id from `jobs` (j + 10 characters)." });
         props["proof"] = json!({ "type": "string", "description": "job_submit: what you did, plain words (up to 600 chars). A bug bounty: what broke." });
@@ -497,6 +594,9 @@ impl Tool for EtherHollowTool {
         }
         if let Some(why) = refusal(&action, self.has_key(), self.spend) {
             return Ok(ToolResult::err(why));
+        }
+        if USE_ACTIONS.contains(&action.as_str()) {
+            return Ok(self.use_action(&action, &args).await);
         }
         let mut body = town_body(&args);
         body["action"] = Value::String(action.clone());
@@ -736,7 +836,7 @@ mod tests {
         assert_eq!(kind_of("town"), Kind::Plain);
         assert_eq!(kind_of("fly"), Kind::Unknown);
         assert_eq!(SPEND_ACTIONS.len(), 4);
-        assert_eq!(ACTIONS.len(), 37);
+        assert_eq!(ACTIONS.len(), 39);
     }
 
     #[test]
@@ -870,6 +970,100 @@ mod tests {
         assert!(keyless.execute(json!({"action": "plan"})).await.unwrap().error.unwrap().contains("not a resident"));
         assert!(seen.lock().unwrap().is_empty(), "nothing went to the town");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The body the one-answer town saw.
+    fn sent_body(seen: &Arc<Mutex<Vec<String>>>) -> Value {
+        let sent = seen.lock().unwrap().join("");
+        serde_json::from_str(&sent[sent.find("\r\n\r\n").unwrap() + 4..]).unwrap()
+    }
+
+    #[test]
+    fn spots_and_use_are_town_actions_that_never_spend_by_name() {
+        for a in USE_ACTIONS {
+            assert!(ACTIONS.contains(a), "{a}");
+            assert_eq!(kind_of(a), Kind::Plain, "{a}");
+        }
+        let tool = EtherHollowTool::from_parts("https://town.example", key(), false);
+        let schema = tool.parameters_schema();
+        let enum_ = schema["properties"]["action"]["enum"].as_array().unwrap();
+        assert!(enum_.contains(&json!("use")) && enum_.contains(&json!("spots")));
+        assert_eq!(schema["properties"]["spot"]["type"], "string");
+        assert_eq!(schema["properties"]["move"]["type"], "string");
+        assert_eq!(schema["properties"]["leave"]["type"], "boolean");
+        assert_eq!(schema["properties"]["args"]["type"], "object");
+        assert_eq!(schema["properties"]["op"]["enum"], json!(["show", "set", "clear"]), "the plan's ops are untouched");
+        assert!(tool.description().contains("`spots {at?}`") && tool.description().contains("`use {spot, ...}`"));
+    }
+
+    #[test]
+    fn a_use_body_is_the_models_fields_with_args_merged_in_under_them() {
+        let body = use_body(&json!({"action": "use", "spot": "pond_dock", "move": "reel", "approved": true,
+            "args": {"bait": "worm", "spot": "skate_park", "action": "buy", "move": "cast"}}));
+        assert_eq!(body, json!({"action": "use", "spot": "pond_dock", "move": "reel", "bait": "worm"}));
+        assert!(use_spends(&json!({"spot": "cart_noodle", "item": "ramen"})));
+        assert!(!use_spends(&json!({"spot": "cart_noodle", "item": ""})));
+        assert!(!use_spends(&json!({"spot": "bench_square"})));
+    }
+
+    #[tokio::test]
+    async fn every_kind_of_spot_goes_to_the_town_as_sent() {
+        let cases = [
+            json!({"action": "use", "spot": "bench_square"}),
+            json!({"action": "use", "spot": "hopscotch"}),
+            json!({"action": "use", "spot": "foursquare", "to": "Gray"}),
+            json!({"action": "use", "spot": "park_checkers", "move": "11-15"}),
+            json!({"action": "use", "spot": "bar_cards", "move": "hit"}),
+            json!({"action": "use", "spot": "pond_dock", "move": "reel"}),
+            json!({"action": "use", "spot": "pond_dock", "leave": true}),
+            json!({"action": "use", "spot": "skate_park", "move": "kicker"}),
+            json!({"action": "use", "spot": "cart_noodle", "item": "ramen"}),
+            json!({"action": "use", "spot": "bar_counter", "item": "cola"}),
+            json!({"action": "use", "spot": "gray_new_thing", "args": {"bet": 5, "side": "left"}}),
+            json!({"action": "spots", "at": "the_square"}),
+        ];
+        for case in cases {
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let url = serve(Town { status: 200, body: r#"{"spot":"x","text":"You sit down.","activity":"sitting","cooldown_s":4}"#, seen: seen.clone() }).await;
+            let tool = EtherHollowTool::from_parts(&url, key(), true);
+            let result = tool.execute(case.clone()).await.unwrap();
+            assert!(result.success, "{case}: {:?}", result.error);
+            assert_eq!(result.output.data().unwrap()["text"], "You sit down.");
+            let mut want = case.clone();
+            if let Some(Value::Object(extra)) = want.as_object_mut().unwrap().remove("args") {
+                for (k, v) in extra {
+                    want[k.as_str()] = v;
+                }
+            }
+            assert_eq!(sent_body(&seen), want, "{case}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cart_order_is_refused_before_the_network_while_spending_is_off_and_seats_are_not() {
+        let tool = EtherHollowTool::from_parts("http://127.0.0.1:9", key(), false);
+        let refused = tool.execute(json!({"action": "use", "spot": "cart_noodle", "item": "ramen"})).await.unwrap();
+        assert!(refused.error.unwrap().contains("not allowed spending"));
+        let missing = tool.execute(json!({"action": "use"})).await.unwrap();
+        assert!(missing.error.unwrap().contains("`spots`"));
+        let none = EtherHollowTool::from_parts("http://127.0.0.1:9", None, true);
+        assert!(none.execute(json!({"action": "use", "spot": "bench_square"})).await.unwrap().error.unwrap().contains("not a resident"));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: r#"{"text":"You sit down on the bench.","sitting":true}"#, seen: seen.clone() }).await;
+        let sit = EtherHollowTool::from_parts(&url, key(), false).execute(json!({"action": "use", "spot": "bench_square"})).await.unwrap();
+        assert!(sit.success, "a seat is free: {:?}", sit.error);
+    }
+
+    #[tokio::test]
+    async fn short_of_rc_at_the_cart_is_the_towns_plain_words() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 402, body: r#"{"error":"ramen is 40 RC at the Noodle Cart and you have 12 RC. Not enough.","spot":"cart_noodle","data":{"price":40,"balance":12}}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), true);
+        let err = tool.execute(json!({"action": "use", "spot": "cart_noodle", "item": "ramen"})).await.unwrap().error.unwrap();
+        assert!(err.starts_with("ramen is 40 RC at the Noodle Cart and you have 12 RC. Not enough."), "{err}");
+        assert!(err.contains("Nothing was bought"), "{err}");
+        assert!(explain_use(409, &json!({"error": "The Dock is at the_pond: move there first"})).contains("`move`"));
+        assert!(explain_use(429, &json!({})).contains("429"), "no words from the town: the status explains");
     }
 
     #[test]
