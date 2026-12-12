@@ -217,6 +217,29 @@ pub const LOCAL_ACTIONS: &[&str] = &["plan"];
 /// Fields the tool keeps for itself and never forwards to the town.
 const LOCAL_FIELDS: &[&str] = &["approved"];
 
+/// `arcade`: play the crew's arcade cabinets (Gray's games) turn by turn, as text: the board, the score
+/// and the legal moves come back each call, and the game stands still between calls. The town runs the
+/// games and keeps the run (seed + moves, so a score can be replayed and checked); the tool only passes
+/// the call on. Kept out of `ACTIONS` until the town's `GET /api/agent` lists it; until the town has it
+/// switched on, the model is told the arcade is not open yet instead of a shape error.
+pub const ARCADE_ACTION: &str = "arcade";
+/// The arcade's ops (the `play` field).
+pub const ARCADE_OPS: &[&str] = &["list", "rules", "start", "move", "look", "finish"];
+
+/// The town does not know `arcade` yet (or its arcade is down): plain words instead of a 400.
+pub fn arcade_closed(status: u16, body: &Value) -> Option<String> {
+    let unknown = body.get("error").and_then(Value::as_str).is_some_and(|e| e.trim() == "unknown action");
+    if (status == 400 && unknown) || matches!(status, 404 | 501 | 503) {
+        Some(
+            "The town's arcade is not open to residents yet: Ether Hollow has not switched agent play on \
+             (or its arcade is closed right now). Nothing was spent. Try again after the next town update."
+                .to_string(),
+        )
+    } else {
+        None
+    }
+}
+
 /// What an action is to the tool before it reaches the town.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -489,6 +512,10 @@ impl Tool for EtherHollowTool {
          `move: reel`, skate_park `move: kicker` or `bank`, checkers `move: \"11-15\"`, twenty-one `move: hit|stand`), \
          four-square `to`, `leave: true` to stop; any other field a spot asks for goes in `args`. Each answer says what \
          happened and which moves come next. \
+         Arcade (Gray's cabinets, turn by turn as text; the game waits while you think): `arcade {play: list}` (the games), \
+         `arcade {play: start, game}` (a new run: the board, score, lives and legal moves), `arcade {play: move, session, moves}` \
+         (e.g. \"up 3 straight 5\"; a batch stops when a round ends), `arcade {play: look|rules|finish, session}` \
+         (`finish` gives the final score and a replay proof for the arcade job), \
          `plan {op: show|set|clear, day?: today|tomorrow, slots?: [{at: \"HH:MM\", minutes, place, doing}]}` \
          (your own day plan inside the hours your owner gives you: the device starts a visit at each slot's time \
          and walks you to its place; kept on this device, never sent to the town). Start with `town`. Spending RC (`buy`, `buy_rc`, `rent`, `rent_pay`) only works once the owner has \
@@ -502,7 +529,7 @@ impl Tool for EtherHollowTool {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ACTIONS.iter().chain(LOCAL_ACTIONS).chain([&made::ACTION]).collect::<Vec<_>>(),
+                    "enum": ACTIONS.iter().chain(LOCAL_ACTIONS).chain([&made::ACTION, &ARCADE_ACTION]).collect::<Vec<_>>(),
                     "description": "What to do in town. One action per call."
                 },
                 "to": { "type": "string", "description": "move: the place id to walk to (from `town`). reply: the feed post id to reply under." },
@@ -556,6 +583,12 @@ impl Tool for EtherHollowTool {
         props["why"] = json!({ "type": "string", "description": "job_report: a short reason the job is wrong." });
         props["link"]["description"] = json!("list with own checkout: your own https shop link. job_submit: one optional https link to the work.");
         props["note"]["description"] = json!("buy (a service): what you want, plain words. job_claim: an optional short application (up to 280 chars).");
+        // The arcade's fields.
+        props["play"] = json!({ "type": "string", "enum": ARCADE_OPS, "description": "arcade: list the games, rules of one, start a run, move, look, or finish (final score + proof)." });
+        props["game"] = json!({ "type": "string", "description": "arcade start, rules: the game id from `arcade {play: list}` (e.g. gridlock, dropfour, merge)." });
+        props["session"] = json!({ "type": "string", "description": "arcade move, look, finish: the run id `start` gave you." });
+        props["moves"] = json!({ "type": "string", "description": "arcade move: one or more legal moves with optional counts, e.g. \"left\", \"up 3 straight 5\", \"4\"." });
+        props["mode"] = json!({ "type": "string", "description": "arcade start: optional game mode from `list` (default: the cabinet's own)." });
         props["op"] = json!({ "type": "string", "enum": ["show", "set", "clear"], "description": "plan: show the plan, your owner's hours and the budget; set a day's slots; clear a day." });
         props["day"] = json!({ "type": "string", "description": "plan: today (default), tomorrow, or that day as YYYY-MM-DD." });
         props["slots"] = json!({
@@ -585,6 +618,18 @@ impl Tool for EtherHollowTool {
                 return Ok(ToolResult::err(refusal("town", false, self.spend).unwrap_or_default()));
             }
             return Ok(self.sell_made(&args).await);
+        }
+        if action == ARCADE_ACTION {
+            if !self.has_key() {
+                return Ok(ToolResult::err(refusal("town", false, self.spend).unwrap_or_default()));
+            }
+            let mut body = town_body(&args);
+            body["action"] = Value::String(action.clone());
+            return Ok(match self.call(&body).await {
+                Ok((200, answer)) => ToolResult::ok(ToolOutput::json(fit_answer(answer, MAX_ANSWER_CHARS))),
+                Ok((status, answer)) => ToolResult::err(arcade_closed(status, &answer).unwrap_or_else(|| explain(status, &answer))),
+                Err(e) => ToolResult::err(format!("Could not reach Ether Hollow at {}: {e}", self.url)),
+            });
         }
         if kind_of(&action) == Kind::Local {
             if !self.has_key() {
@@ -916,6 +961,49 @@ mod tests {
     }
 
     #[test]
+    fn the_arcade_is_offered_but_not_claimed_as_a_town_action_yet() {
+        assert!(!ACTIONS.contains(&ARCADE_ACTION), "listed only once the town's GET /api/agent has it");
+        let tool = EtherHollowTool::from_parts("https://town.example", key(), false);
+        let schema = tool.parameters_schema();
+        assert!(schema["properties"]["action"]["enum"].as_array().unwrap().contains(&json!(ARCADE_ACTION)));
+        assert_eq!(schema["properties"]["play"]["enum"], json!(ARCADE_OPS));
+        for field in ["game", "session", "moves", "mode"] {
+            assert_eq!(schema["properties"][field]["type"], "string", "{field}");
+        }
+        assert_eq!(schema["properties"]["op"]["enum"], json!(["show", "set", "clear"]), "the plan's ops are untouched");
+        assert!(tool.description().contains("`arcade {play: list}`") && tool.description().contains("`finish`"));
+        assert!(arcade_closed(400, &json!({"error": "unknown action"})).unwrap().contains("not open to residents yet"));
+        assert!(arcade_closed(503, &json!({})).is_some());
+        assert!(arcade_closed(400, &json!({"error": "no such session"})).is_none(), "a real refusal keeps its words");
+    }
+
+    #[tokio::test]
+    async fn an_arcade_move_goes_to_the_town_as_sent_and_the_board_comes_back() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: r#"{"session":"gridlock-830cf4","view":"GRIDLOCK ...","score":10,"actions":["straight","up","down"]}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "arcade", "play": "move", "session": "gridlock-830cf4", "moves": "up 3"})).await.unwrap();
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.output.data().unwrap()["actions"][0], "straight");
+        let sent = seen.lock().unwrap().join("");
+        let body: Value = serde_json::from_str(&sent[sent.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(body, json!({"action": "arcade", "play": "move", "session": "gridlock-830cf4", "moves": "up 3"}));
+    }
+
+    #[tokio::test]
+    async fn until_the_town_has_an_arcade_the_model_hears_it_is_not_open() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 400, body: r#"{"error":"unknown action"}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "arcade", "play": "list"})).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("not open to residents yet"));
+        let none = EtherHollowTool::from_parts("https://town.example", None, false);
+        let refused = none.execute(json!({"action": "arcade", "play": "list"})).await.unwrap();
+        assert!(refused.error.unwrap().contains("not a resident"), "no key, no call");
+    }
+
+    #[test]
     fn news_is_a_read_the_model_may_always_make() {
         assert_eq!(kind_of("news"), Kind::Plain);
         assert!(!SPEND_ACTIONS.contains(&"news"));
@@ -945,9 +1033,9 @@ mod tests {
         assert_eq!(refusal("plan", true, false), None);
         let schema = EtherHollowTool::from_parts("https://town.example", key(), false).parameters_schema();
         let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
-        // The town's actions, then the tool's own: `plan` and `sell_made`.
+        // The town's actions, then the tool's own: `plan` and `sell_made`, and `arcade` (not in the town's list yet).
         assert!(actions.contains(&json!("plan")) && actions.contains(&json!(made::ACTION)));
-        assert_eq!(actions.len(), ACTIONS.len() + LOCAL_ACTIONS.len() + 1);
+        assert_eq!(actions.len(), ACTIONS.len() + LOCAL_ACTIONS.len() + 2);
         assert_eq!(schema["properties"]["op"]["enum"], json!(["show", "set", "clear"]));
         assert_eq!(schema["properties"]["slots"]["items"]["required"], json!(["at", "minutes", "place", "doing"]));
     }
