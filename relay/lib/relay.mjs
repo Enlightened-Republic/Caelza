@@ -16,7 +16,9 @@
 // (relay/worker.mjs) or under node's test runner (relay/test/).
 
 import * as paid from "./paid.mjs";
-import { whopClient } from "./whop.mjs";
+import * as whopBilling from "./billing/whop.mjs";
+import * as stripeBilling from "./billing/stripe.mjs";
+import { resendMailer } from "./billing/email.mjs";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 export const NIM_URL = "https://integrate.api.nvidia.com/v1";
@@ -344,9 +346,10 @@ export async function pool(cfg, store, nowMs = Date.now()) {
  * The whole relay: routes by path.
  *
  * Caelza Plus / Pro (lib/paid.mjs) only come into it when the relay has a
- * Whop API key and the caller sent a license key as a bearer; with no bearer
- * everything below is Caelza Free exactly as before. The free path itself
- * never reads or forwards what the caller sent as a key.
+ * way to pay switched on (Whop and/or Stripe) and the caller sent that
+ * provider's key as a bearer (`cz_…` = Stripe, anything else = Whop); with
+ * no bearer everything below is Caelza Free exactly as before. The free path
+ * itself never reads or forwards what the caller sent as a key.
  */
 export async function handle(request, env, opts = {}) {
   const cfg = settings(env);
@@ -354,13 +357,40 @@ export async function handle(request, env, opts = {}) {
   const fetchImpl = opts.fetch ?? fetch;
   const path = new URL(request.url).pathname.replace(/^\/api(?=\/)/, "").replace(/\/+$/, "");
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (path === "/v1/whop/webhook" && request.method === "POST") return paid.webhook(request, env, store, opts.now);
+  if (path === "/v1/whop/webhook" && request.method === "POST") return whopBilling.webhook(request, env, store, opts.now);
   const pcfg = paid.paidSettings(env);
   // Paid credits must live in the shared store, never in one instance's memory.
-  if (!opts.store && !pcfg.sharedStore) pcfg.on = false;
-  const licenseKey = pcfg.on ? paid.bearerOf(request) : "";
+  if (!opts.store && !pcfg.sharedStore) {
+    pcfg.on = false;
+    pcfg.whop.on = false;
+    pcfg.stripe.on = false;
+    pcfg.stripe.configured = false;
+  }
+  const nowMs = opts.now ?? Date.now();
+  const base = { request, env, cfg, pcfg, store, fetchImpl, nowMs };
+  const stripeCtx = () => ({
+    ...base,
+    stripe: opts.stripe ?? stripeBilling.stripeClient(env, opts.stripeFetch ?? fetch),
+    mailer: opts.mailer ?? resendMailer(env, opts.mailFetch ?? fetch),
+  });
+  if (path.startsWith("/v1/stripe/")) {
+    if (path === "/v1/stripe/webhook" && request.method === "POST") return stripeBilling.webhook(stripeCtx());
+    if (path === "/v1/stripe/checkout" && request.method === "POST") return stripeBilling.checkout(stripeCtx());
+    if (path === "/v1/stripe/key" && request.method === "GET") return stripeBilling.revealKey(stripeCtx());
+    if (path === "/v1/stripe/lost-key" && request.method === "POST") return stripeBilling.lostKey(stripeCtx());
+    if (path === "/v1/stripe/portal" && request.method === "POST") return stripeBilling.portal(stripeCtx());
+    return fail(404, "Not here.", "not_found");
+  }
+  const bearer = pcfg.on ? paid.bearerOf(request) : "";
+  const provider = paid.providerFor(bearer, pcfg);
+  const licenseKey = provider ? bearer : "";
   if (licenseKey || path === "/v1/me") {
-    const ctx = { request, env, cfg, pcfg, store, fetchImpl, whop: opts.whop ?? whopClient(env, opts.whopFetch ?? fetch), nowMs: opts.now ?? Date.now(), licenseKey };
+    const ctx = {
+      ...stripeCtx(),
+      provider,
+      licenseKey,
+      whop: opts.whop ?? whopBilling.whopClient(env, opts.whopFetch ?? fetch),
+    };
     if (path === "/v1/me" && request.method === "GET") return paid.me(ctx);
     if (path === "/v1/models" && request.method === "GET") return paid.models(ctx);
     if (path === "/v1/chat/completions" && request.method === "POST") return paid.chat(ctx);
