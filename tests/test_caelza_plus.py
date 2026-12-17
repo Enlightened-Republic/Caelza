@@ -102,7 +102,7 @@ def test_save_writes_the_device_id_once_and_moves_no_agent():
 
 
 def test_one_plans_page_and_manage_billing_per_shop():
-    assert 'export const PLANS_URL = "https://enlightenedrepublic.tech/caelza/plans";' in LOGIC
+    assert 'export const PLANS_URL = "https://www.enlightenedrepublic.tech/caelza/plans/";' in LOGIC
     assert "href={PLANS_URL}" in CARD
     assert "href={manageUrl(billing)}" in CARD
     assert 'export const WHOP_MANAGE_URL = "https://whop.com/hub";' in LOGIC
