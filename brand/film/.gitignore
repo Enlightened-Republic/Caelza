@@ -1,0 +1,8 @@
+node_modules/
+assets/
+rec/
+frames/
+stills/
+out/
+score.wav
+package-lock.json
