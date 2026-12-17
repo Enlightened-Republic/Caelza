@@ -153,11 +153,19 @@ secret, at most 5 minutes old):
 - `payment.succeeded` for a credit-pack plan (`WHOP_PACK_PLANS`) adds the pack
   to that Whop user's balance, once per payment id (Whop delivers at least once).
 - `refund.created` / `refund.updated` whose status is `succeeded`, for a
-  credit-pack payment, takes that pack's credits back from the user's pack
-  balance (never below 0: credits already spent aren't owed back). Once per
-  payment, even when both events arrive or there are two refunds. A refund
-  that arrives before its payment's `payment.succeeded` stops the pack being
-  credited at all. Refunds are taken back in full, even a partial refund.
+  credit-pack payment, takes back the refunded share of that pack: pack
+  credits × (refunded so far ÷ the payment's `total`), rounded down to the
+  micro-dollar. Whop's refund webhook carries the refund's `amount` and the
+  payment's `total` (major units) but not the running refunded total, so the
+  relay sums the refunds itself, each refund id (`rf_…`) once: `refund.created`
+  then `refund.updated` for the same refund counts once, two partial refunds
+  add up, and a full refund after a partial takes only the rest. Never more
+  than the pack, never below 0 (credits already spent aren't owed back; the
+  share is still counted, so a later refund of the same payment only takes
+  its difference). If the amount or the total is missing, the whole pack is
+  taken. A refund that arrives before its payment's `payment.succeeded`
+  credits only the part not refunded when the payment lands (nothing for a
+  full refund).
 - any `membership.*` event (Whop's current API sends `membership.updated` when
   a membership deactivates; there is no `went_invalid` event any more) drops
   that membership's cached lookup, so a cancel or failed payment stops access
@@ -222,8 +230,11 @@ itself is in the buyer's email, on the success page once, and in the app.
    `invoice.paid` / `invoice.payment_failed` webhooks, cached for an hour; on
    a miss the relay asks Stripe.
 4. **Packs** are credited from the one-time checkout (once per payment), and
-   `charge.refunded` takes a refunded pack back, clamped at 0, once per
-   payment, in full even for a partial refund (same as Whop).
+   `charge.refunded` takes back the refunded share: pack credits ×
+   (`amount_refunded` ÷ `amount` on the charge, which is the running total),
+   rounded down, clamped at 0. A repeat delivery carries the same running
+   total and takes nothing; a full refund after a partial takes the rest; a
+   refund before the checkout event credits only the rest (same as Whop).
 5. **Lost key.** `POST /v1/stripe/lost-key {"email"}`: if a customer with that
    email has an active or trialing plan, the old key stops working and a new
    one is emailed to the address on file. The answer is always the same,

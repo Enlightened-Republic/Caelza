@@ -20,7 +20,19 @@
 
 import { b64, hmacSha256, sameString, sha256Hex } from "../crypto.mjs";
 import { fail, json } from "../relay.mjs";
-import { asDollars, clawBack, creditPack, paidSettings } from "../paid.mjs";
+import { asDollars, clawBack, creditPack, paidSettings, PAYMENT_TTL, refundShare } from "../paid.mjs";
+
+/**
+ * A Whop amount in thousandths of a major unit, or null. Webhook payloads
+ * carry plain numbers in major units (refund `amount` 10.43, payment `total`
+ * 6.9); the current API's Money objects carry `{ amount: "10.43" }`.
+ */
+export function minorOf(v) {
+  const raw = v !== null && typeof v === "object" ? v.amount : v;
+  if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1000) : null;
+}
 
 export { sameString, sha256Hex };
 
@@ -170,8 +182,9 @@ export const whopProvider = {
  *  - payment.succeeded for a credit-pack plan → add the pack to that Whop
  *    user's balance, once per payment id;
  *  - refund.created / refund.updated with status `succeeded` for a pack
- *    payment → take that pack's credits back (clamped at 0), once per
- *    payment even when both events arrive;
+ *    payment → take back the refunded share of that pack (refund `amount`
+ *    over the payment's `total`; clamped at 0), each refund id counted once
+ *    even when both events arrive;
  *  - any membership.* event → forget the cached lookup, so a cancel or a
  *    failed payment bites on the next message instead of in 10 minutes.
  * Everything else is acknowledged and ignored.
@@ -199,12 +212,12 @@ export async function webhook(request, env, store, nowMs = Date.now()) {
     if (!user) return json(200, { ok: true, ignored: "no_user" });
     let added;
     try {
-      added = await creditPack(store, { packKey: `paid:pack:whop:${user}`, markerKey: `paid:payment:whop:${d.id}`, credits }, nowMs);
+      added = await creditPack(store, { packKey: `paid:pack:whop:${user}`, provider: "whop", paymentId: d.id, credits }, nowMs);
     } catch {
       return fail(500, "Couldn't add the pack; Whop will retry.", "store_failed");
     }
     if (!added) return json(200, { ok: true, duplicate: true });
-    return json(200, { ok: true, credited: asDollars(credits) });
+    return json(200, { ok: true, credited: asDollars(added) });
   }
 
   if (type === "refund.created" || type === "refund.updated") {
@@ -214,9 +227,32 @@ export async function webhook(request, env, store, nowMs = Date.now()) {
     if (!credits || !p.id) return json(200, { ok: true, ignored: "not_a_pack" });
     if (String(d.status ?? "") !== "succeeded") return json(200, { ok: true, ignored: "refund_not_final" });
     if (!user) return json(200, { ok: true, ignored: "no_user" });
+    // The refunded share so far: Whop's refund webhook carries this refund's
+    // `amount` and the payment's `total` (major units), not the running
+    // refunded total, so the relay sums the refunds itself, each refund id
+    // (rf_…) once. When either amount is missing, the whole pack is taken.
+    const amount = minorOf(d.amount);
+    const paid = minorOf(p.total);
     let took;
     try {
-      took = await clawBack(store, { packKey: `paid:pack:whop:${user}`, markerKey: `paid:payment:whop:${p.id}`, refundKey: `paid:refund:whop:${p.id}`, credits }, nowMs);
+      let share = { full: true };
+      if (d.id && amount !== null && paid) {
+        const rfKey = `paid:rf:whop:${d.id}`;
+        const sumKey = `paid:refundsum:whop:${p.id}`;
+        let sum;
+        if (await store.set(rfKey, String(amount), { ttl: PAYMENT_TTL, nx: true }, nowMs)) {
+          try {
+            sum = await store.incrBy(sumKey, amount, PAYMENT_TTL, nowMs);
+          } catch (err) {
+            await store.del(rfKey).catch(() => {});
+            throw err;
+          }
+        } else {
+          sum = await store.get(sumKey, nowMs);
+        }
+        share = refundShare(sum, paid);
+      }
+      took = await clawBack(store, { packKey: `paid:pack:whop:${user}`, provider: "whop", paymentId: p.id, credits, share }, nowMs);
     } catch {
       return fail(500, "Couldn't take the pack back; Whop will retry.", "store_failed");
     }

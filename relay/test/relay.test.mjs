@@ -593,6 +593,79 @@ test("webhook: a refund clamps at 0 when the pack was already spent, and a refun
   assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
 });
 
+const whopRefund = (type, refund, payment, amount, total, plan = "plan_large", status = "succeeded") => ({
+  type,
+  data: { id: refund, amount, currency: "usd", status, payment: { id: payment, total, plan: { id: plan }, user: { id: "user_plus" } } },
+});
+const whopPay = (id, plan = "plan_large") => ({ type: "payment.succeeded", data: { id, variant_id: plan, user: { id: "user_plus" } } });
+const hookJson = async (ev, opts) => (await handle(await signedWebhook(ev), PAID_ENV, opts)).json();
+
+test("whop partial refunds: each takes its share of the pack; refunds add up; a full refund after a partial takes the rest; each refund id counts once", async () => {
+  const opts = paidOpts({ store: memoryStore() });
+  await hookJson(whopPay("pay_p"), opts); // $12 of credits, paid $20
+  await hookJson(whopPay("pay_o", "plan_small"), opts); // $2.50 elsewhere, so nothing clamps
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 14.5);
+  // $5 of $20 back: a quarter of the pack.
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_a", "pay_p", 5, 20), opts)).refunded, 3);
+  // refund.updated for the same refund, and a repeat delivery: counted once.
+  assert.equal((await hookJson(whopRefund("refund.updated", "rf_a", "pay_p", 5, 20), opts)).duplicate, true);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_a", "pay_p", 5, 20), opts)).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 11.5);
+  // A second partial adds up: half refunded, half the pack gone.
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_b", "pay_p", 5, 20), opts)).refunded, 3);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 8.5);
+  // The rest refunded: the rest of the pack, and never more than the pack.
+  assert.equal((await hookJson(whopRefund("refund.updated", "rf_c", "pay_p", 10, 20), opts)).refunded, 6);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_d", "pay_p", 20, 20), opts)).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
+  // Rounded down to the micro-dollar: $1 of $7 on the $5.50 pack is $0.785714.
+  await hookJson(whopPay("pay_m", "plan_medium"), opts);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_m", "pay_m", 1, 7, "plan_medium"), opts)).refunded, 0.785714);
+  // The current API's Money objects work too.
+  await hookJson(whopPay("pay_q"), opts);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_q", "pay_q", { amount: "10.00", currency: "usd" }, { amount: "20.00", currency: "usd" }), opts)).refunded, 6);
+});
+
+test("whop partial refunds: without a payment total the whole pack goes; spent credits clamp at 0 but the target still counts", async () => {
+  const opts = paidOpts({ store: memoryStore(), fetch: fakeOpenRouter(9) });
+  await hookJson(whopPay("pay_n", "plan_medium"), opts);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_n", "pay_n", 1, null, "plan_medium"), opts)).refunded, 5.5);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
+
+  await hookJson(whopPay("pay_c", "plan_medium"), opts); // $5.50, paid $10
+  await handle(paidReq(PLUS_KEY), PAID_ENV, opts); // $4 plan + $5 of the pack
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0.5);
+  // Half refunded: $2.75 owed, only $0.50 left to take.
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_c1", "pay_c", 5, 10, "plan_medium"), opts)).refunded, 0.5);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
+  // A new pack, then the other half refunded: only the second $2.75, not the first one again.
+  await hookJson(whopPay("pay_c2", "plan_medium"), opts);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_c2", "pay_c", 5, 10, "plan_medium"), opts)).refunded, 2.75);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.75);
+});
+
+test("whop refunds before the payment: a partial refund credits only the rest when the payment lands; a full one blocks it", async () => {
+  const opts = paidOpts({ store: memoryStore() });
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_e", "pay_e", 5, 20), opts)).refunded, 0);
+  assert.equal((await hookJson(whopRefund("refund.updated", "rf_e", "pay_e", 5, 20), opts)).duplicate, true);
+  const late = await hookJson(whopPay("pay_e"), opts);
+  assert.equal(late.credited, 9);
+  assert.equal((await hookJson(whopPay("pay_e"), opts)).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 9);
+  // Then the rest refunded: the remaining $9.
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_e2", "pay_e", 15, 20), opts)).refunded, 9);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
+  // Two partials before the payment add up too.
+  await hookJson(whopRefund("refund.created", "rf_f1", "pay_f", 5, 20), opts);
+  await hookJson(whopRefund("refund.created", "rf_f2", "pay_f", 5, 20), opts);
+  assert.equal((await hookJson(whopPay("pay_f"), opts)).credited, 6);
+  // A full refund first: nothing is credited.
+  await hookJson(whopRefund("refund.created", "rf_g", "pay_g", 20, 20), opts);
+  assert.equal((await hookJson(whopPay("pay_g"), opts)).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 6);
+});
+
 test("webhook: a membership going invalid clears its cache, so the next message is refused right away", async () => {
   const table = { [PLUS_KEY]: membership(PLUS_KEY) };
   const calls = [];
@@ -1017,6 +1090,50 @@ test("stripe packs: credited once per payment, spent after plan credits, and tak
   const late = await handle(await stripeHook("checkout.session.completed", packSession("pi_3", "pack_large")), STRIPE_ENV, opts);
   assert.equal((await late.json()).duplicate, true);
   assert.equal((await me(key, opts, STRIPE_ENV)).body.credits.pack, 0);
+});
+
+test("stripe partial refunds: the charge's running amount_refunded takes the matching share; repeats are no-ops; refunds before checkout credit the rest", async () => {
+  const opts = stripeOpts();
+  const { key } = await buyPlan(opts);
+  const packSession = (pi, kind = "pack_large") => ({ id: `cs_test_${pi}`, mode: "payment", customer: "cus_1", payment_intent: pi, payment_status: "paid", metadata: { kind } });
+  const refund = async (pi, amount_refunded, amount = 2000) =>
+    (await handle(await stripeHook("charge.refunded", { id: `ch_${pi}`, payment_intent: pi, amount, amount_refunded, refunded: amount_refunded >= amount }), STRIPE_ENV, opts)).json();
+  const pack = async () => (await me(key, opts, STRIPE_ENV)).body.credits.pack;
+
+  await handle(await stripeHook("checkout.session.completed", packSession("pi_a")), STRIPE_ENV, opts); // $12, paid $20
+  await handle(await stripeHook("checkout.session.completed", packSession("pi_o", "pack_small")), STRIPE_ENV, opts);
+  assert.equal(await pack(), 14.5);
+  assert.equal((await refund("pi_a", 500)).refunded, 3); // a quarter
+  assert.equal((await refund("pi_a", 500)).duplicate, true); // same running total again
+  assert.equal(await pack(), 11.5);
+  assert.equal((await refund("pi_a", 1000)).refunded, 3); // half now: three more
+  assert.equal((await refund("pi_a", 2000)).refunded, 6); // full: the rest
+  assert.equal((await refund("pi_a", 2000)).duplicate, true);
+  assert.equal(await pack(), 2.5);
+
+  // Before its checkout: half refunded, then the pack lands with half its credits.
+  await refund("pi_b", 1000);
+  const late = await handle(await stripeHook("checkout.session.completed", packSession("pi_b")), STRIPE_ENV, opts);
+  assert.equal((await late.json()).credited, 6);
+  assert.equal((await (await handle(await stripeHook("checkout.session.completed", packSession("pi_b")), STRIPE_ENV, opts)).json()).duplicate, true);
+  assert.equal(await pack(), 8.5);
+  assert.equal((await refund("pi_b", 2000)).refunded, 6);
+  assert.equal(await pack(), 2.5);
+  // Fully refunded before its checkout: nothing credited.
+  await refund("pi_c", 2000);
+  assert.equal((await (await handle(await stripeHook("checkout.session.completed", packSession("pi_c")), STRIPE_ENV, opts)).json()).duplicate, true);
+  assert.equal(await pack(), 2.5);
+});
+
+test("refunds: a payment PR #151 already took back in full (its old marker) is never taken again", async () => {
+  const store = memoryStore();
+  const opts = paidOpts({ store });
+  await hookJson(whopPay("pay_old"), opts);
+  await hookJson(whopPay("pay_keep", "plan_small"), opts);
+  await store.incrBy("paid:pack:whop:user_plus", -12_000_000, 0, NOW); // what #151 took
+  await store.set("paid:refund:whop:pay_old", "1", {}, NOW);
+  assert.equal((await hookJson(whopRefund("refund.created", "rf_new", "pay_old", 5, 20), opts)).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
 });
 
 test("stripe lost key: an active plan gets a new key by email and the old one stops; every answer looks the same", async () => {

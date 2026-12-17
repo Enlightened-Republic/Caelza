@@ -249,45 +249,147 @@ export async function charge(store, acct, costMicro, nowMs) {
   if (fromPack > 0) await store.incrBy(acct.packKey, -fromPack, 0, nowMs);
 }
 
-/**
- * Adds a credit pack to a balance, once per payment (`markerKey`). Returns
- * true when it was added, false when this payment was already handled (or
- * refunded before it arrived). Throws (marker undone) when the store fails,
- * so the webhook answers 500 and the provider retries.
+/*
+ * Refunds of credit packs. A refund takes back the refunded share of the
+ * pack: pack credits × (refunded so far ÷ amount paid), rounded down to the
+ * micro-dollar. Per payment the store keeps:
+ *   paid:payment:<p>:<pay>   "1" once credited, "refunded" while a refund beat the credit
+ *   paid:refunded:<p>:<pay>  the refunded share so far, JSON { refunded, paid } or { full: true }
+ *   paid:clawed:<p>:<pay>    micro-dollars of this pack taken back so far (the target,
+ *                            even when the balance was already spent and less came off)
+ * so each refund only takes the difference: partial refunds add up, a full
+ * refund after a partial takes the rest, and a repeat delivery takes nothing.
+ * `paid:refund:<p>:<pay>` is the marker the whole-pack version (PR #151) set;
+ * when it is there the whole pack was already taken back.
+ *
+ * Known gap: a refund and the late credit of its own payment handled in the
+ * very same instant can be off by that refund's share (no transactions in
+ * the store); the webhooks for one payment are seconds to days apart.
  */
-export async function creditPack(store, { packKey, markerKey, credits }, nowMs) {
-  const first = await store.set(markerKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-  if (!first) return false;
+const payKeys = (provider, paymentId) => ({
+  markerKey: `paid:payment:${provider}:${paymentId}`,
+  shareKey: `paid:refunded:${provider}:${paymentId}`,
+  clawKey: `paid:clawed:${provider}:${paymentId}`,
+  legacyKey: `paid:refund:${provider}:${paymentId}`,
+});
+
+/** A refunded share from cumulative amounts (any one unit); unknown amounts mean the whole pack. */
+export function refundShare(refunded, paid) {
+  const r = Number(refunded);
+  const p = Number(paid);
+  if (!Number.isFinite(r) || !Number.isFinite(p) || p <= 0 || r < 0) return { full: true };
+  if (r >= p) return { full: true };
+  return { refunded: Math.round(r), paid: Math.round(p) };
+}
+
+/** The micro-dollars of a `credits` pack a share covers, rounded down. */
+export function shareOf(credits, share) {
+  if (!share) return 0;
+  if (share.full) return credits;
+  if (!(share.paid > 0)) return credits;
+  return Math.min(credits, Math.floor((credits * Math.max(0, share.refunded)) / share.paid));
+}
+
+/** The larger of two shares (a refund only ever grows). */
+function moreOf(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.full) return a;
+  if (b.full) return b;
+  return a.refunded * b.paid >= b.refunded * a.paid ? a : b;
+}
+
+const readShare = async (store, key, nowMs) => {
   try {
-    await store.incrBy(packKey, credits, 0, nowMs);
+    return JSON.parse((await store.getStr(key, nowMs)) ?? "null");
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Adds a credit pack to a balance, once per payment. When a refund beat the
+ * payment, only the part not refunded is credited (once). Returns the
+ * micro-dollars added, or null when nothing was (a repeat, or the whole pack
+ * was refunded first). Throws (markers undone) when the store fails, so the
+ * webhook answers 500 and the provider retries.
+ */
+export async function creditPack(store, { packKey, provider, paymentId, credits }, nowMs) {
+  const { markerKey, shareKey, clawKey, legacyKey } = payKeys(provider, paymentId);
+  const first = await store.set(markerKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+  if (first) {
+    try {
+      await store.incrBy(packKey, credits, 0, nowMs);
+    } catch (err) {
+      await store.del(markerKey).catch(() => {});
+      throw err;
+    }
+    return credits;
+  }
+  if ((await store.getStr(markerKey, nowMs)) !== "refunded") return null;
+  // The refund came first: credit what's left of the pack, once.
+  const lateKey = `${markerKey}:late`;
+  if (!(await store.set(lateKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs))) return null;
+  try {
+    await store.set(markerKey, "1", { ttl: PAYMENT_TTL }, nowMs);
+    const legacy = await store.getStr(legacyKey, nowMs);
+    const target = legacy ? credits : Math.max(await store.get(clawKey, nowMs), shareOf(credits, await readShare(store, shareKey, nowMs)));
+    const taken = Math.min(credits, target);
+    await store.set(clawKey, String(taken), { ttl: PAYMENT_TTL }, nowMs);
+    const rest = credits - taken;
+    if (rest > 0) await store.incrBy(packKey, rest, 0, nowMs);
+    return rest > 0 ? rest : null;
   } catch (err) {
-    await store.del(markerKey).catch(() => {});
+    await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL }, nowMs).catch(() => {});
+    await store.del(lateKey).catch(() => {});
     throw err;
   }
-  return true;
 }
 
 /**
- * Takes a refunded pack's credits back from a pack balance, once per payment.
- * `markerKey` is the "this payment was credited" marker `creditPack` sets.
- * Clamped at 0 (credits already spent are not owed back). If the refund lands
- * before the payment's own webhook, the payment marker is set here so the
- * late credit is skipped. Returns what was taken, in micro-dollars, or null
- * when this refund was already handled.
+ * Takes the refunded share of a pack back from a pack balance. `share` is the
+ * payment's refunded share so far (from `refundShare`; cumulative, so a
+ * repeat delivery changes nothing). `credits` is the pack's size, or 0 when
+ * the pack isn't known yet (the refund beat the payment): then only the share
+ * is recorded and the payment marker set, so the late credit adds just the
+ * rest. Clamped at 0 (credits already spent are not owed back), but the
+ * target is still recorded. Returns the micro-dollars taken (0 when nothing
+ * could come off the balance), or null when this refund was already counted.
  */
-export async function clawBack(store, { packKey, markerKey, refundKey, credits }, nowMs) {
-  const first = await store.set(refundKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-  if (!first) return null;
-  // Never credited (refund arrived first): block the credit, take nothing.
+export async function clawBack(store, { packKey, provider, paymentId, credits, share }, nowMs) {
+  const { markerKey, shareKey, clawKey, legacyKey } = payKeys(provider, paymentId);
+  if (await store.getStr(legacyKey, nowMs)) return null; // whole pack already taken back
+  const prev = await readShare(store, shareKey, nowMs);
+  const next = moreOf(prev, share);
+  const grew = !prev || next !== prev;
+  if (grew) await store.set(shareKey, JSON.stringify(next), { ttl: PAYMENT_TTL }, nowMs);
+
+  // Mark the payment so a credit that hasn't landed yet credits only the rest.
   const notCredited = await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-  if (notCredited) return 0;
+  const pending = notCredited || (await store.getStr(markerKey, nowMs)) === "refunded";
+  if (!credits) return grew ? 0 : null;
+
+  // How much more of this pack to take: the new target less what was already taken.
+  const target = shareOf(credits, next);
+  const before = await store.get(clawKey, nowMs);
+  if (target <= before) return pending && grew ? 0 : null;
+  let delta = target - before;
+  const after = await store.incrBy(clawKey, delta, PAYMENT_TTL, nowMs);
+  if (after > target) {
+    // Another refund for this payment counted at the same time: never past the target.
+    const back = Math.min(delta, after - target);
+    await store.incrBy(clawKey, -back, 0, nowMs);
+    delta -= back;
+    if (delta <= 0) return null;
+  }
+  if (pending) return 0; // the late credit subtracts it
   try {
     const have = Math.max(0, await store.get(packKey, nowMs));
-    const take = Math.min(have, credits);
+    const take = Math.min(have, delta);
     if (take > 0) await store.incrBy(packKey, -take, 0, nowMs);
     return take;
   } catch (err) {
-    await store.del(refundKey).catch(() => {});
+    await store.incrBy(clawKey, -delta, 0, nowMs).catch(() => {});
     throw err;
   }
 }

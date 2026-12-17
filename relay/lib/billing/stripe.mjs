@@ -33,7 +33,7 @@
 
 import { hex, hmacSha256, randomB64url, sameString, seal, sha256Hex, unseal } from "../crypto.mjs";
 import { clientAddress, fail, json } from "../relay.mjs";
-import { asDollars, bearerOf, clawBack, creditPack, micro, PACK_SIZES, PAYMENT_TTL } from "../paid.mjs";
+import { asDollars, bearerOf, clawBack, creditPack, micro, PACK_SIZES, PAYMENT_TTL, refundShare } from "../paid.mjs";
 import { keyEmail } from "./email.mjs";
 
 export const STRIPE_API = "https://api.stripe.com";
@@ -465,8 +465,8 @@ async function onCheckoutDone(ctx, s, ev) {
     if (s.payment_status !== "paid") return { ignored: "not_paid_yet" };
     if (!customerId) return { ignored: "no_customer" };
     await store.set(`stripe:pi:${pi}`, JSON.stringify({ customerId, credits }), { ttl: PAYMENT_TTL }, nowMs);
-    const added = await creditPack(store, { packKey: `paid:pack:stripe:${customerId}`, markerKey: `paid:payment:stripe:${pi}`, credits }, nowMs);
-    return added ? { credited: asDollars(credits) } : { duplicate: true };
+    const added = await creditPack(store, { packKey: `paid:pack:stripe:${customerId}`, provider: "stripe", paymentId: pi, credits }, nowMs);
+    return added ? { credited: asDollars(added) } : { duplicate: true };
   }
   return { ignored: "mode" };
 }
@@ -498,10 +498,15 @@ async function onRefund(ctx, charge) {
   const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
   if (!pi) return { ignored: "not_a_pack" };
   const pack = parse(await store.getStr(`stripe:pi:${pi}`, nowMs));
-  // Not a pack we know of yet: still mark it, so a pack credit arriving after its own refund is skipped.
+  // The charge carries the running total: `amount_refunded` of `amount` (cents),
+  // so a repeat delivery is the same share and takes nothing more. Without
+  // those numbers the whole pack is taken.
+  const share = refundShare(charge.amount_refunded, charge.amount);
+  // Not a pack we know of yet: still record the share, so a pack credit
+  // arriving after its own refund adds only the part not refunded.
   const took = await clawBack(
     store,
-    { packKey: pack ? `paid:pack:stripe:${pack.customerId}` : "paid:pack:stripe:unknown", markerKey: `paid:payment:stripe:${pi}`, refundKey: `paid:refund:stripe:${pi}`, credits: pack?.credits ?? 0 },
+    { packKey: pack ? `paid:pack:stripe:${pack.customerId}` : "paid:pack:stripe:unknown", provider: "stripe", paymentId: pi, credits: pack?.credits ?? 0, share },
     nowMs,
   );
   if (took === null) return { duplicate: true };
