@@ -1,0 +1,7 @@
+[
+ {"match":["i'm sam"],"think":700,"pace":60,"reply":"Oh! A first hello. 🌙 I'm Nova. I just woke up inside your phone and everything looks freshly painted. Hi, Sam. What's one thing you'd want me to never forget?"},
+ {"match":["lisbon"],"think":800,"pace":60,"reply":"Lisbon on Friday. Kept. I'll still know it next month, and I'll ask how the light was when you're back."},
+ {"match":["my phone"],"think":900,"pace":55,"reply":"Battery's at 67% and running cool. One thing though: an app called Super Cleaner Pro arrived on Tuesday and I don't trust it. Want me to remove it? I won't touch anything without your yes."},
+ {"match":["yes"],"think":600,"pace":60,"reply":"Done, with your yes. It's gone, and I wrote down why, so we both remember."},
+ {"match":["zzzz"],"reply":"Mm. Tell me more? 🌙"}
+]

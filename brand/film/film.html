@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caelza — film</title>
+<script>if (/[?&]v\b/.test(location.search)) document.documentElement.classList.add("vert");</script>
+<style>
+@font-face { font-family: 'Inter Tight'; font-weight: 400; src: url(assets/InterTight-400.ttf); }
+@font-face { font-family: 'Inter Tight'; font-weight: 700; src: url(assets/InterTight-700.ttf); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; src: url(assets/JetBrainsMono-500.ttf); }
+@font-face { font-family: 'Orbitron'; font-weight: 900; src: url(assets/Orbitron-900.ttf); }
+:root { --cyan: #22e6ff; --violet: #7b6bff; --purple: #b44fff; --bone: #e8e4f0; --muted: #a8a8c0; --dim: #6e6e85; --space: #050310;
+  --mark: linear-gradient(100deg, #22e6ff 0%, #7b6bff 50%, #b44fff 100%); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; overflow: hidden; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--space); font-family: 'Inter Tight', sans-serif; color: var(--bone); }
+#stage > * { position: absolute; }
+#neb { inset: -200px; }
+#neb i { position: absolute; border-radius: 50%; filter: blur(90px); }
+#neb .a { left: 0; top: 0; width: 1100px; height: 800px; background: rgba(180, 79, 255, .30); }
+#neb .b { right: 0; bottom: 0; width: 1000px; height: 760px; background: rgba(123, 107, 255, .22); }
+#neb .c { right: 300px; top: 60px; width: 560px; height: 420px; background: rgba(255, 45, 120, .10); }
+#neb .d { left: 500px; bottom: 100px; width: 700px; height: 420px; background: rgba(34, 230, 255, .10); }
+#stars, #grain { inset: 0; width: 1920px; height: 1080px; }
+#dots { inset: 0; background-image: radial-gradient(circle at 1px 1px, rgba(34, 230, 255, .16) 1.2px, transparent 0); background-size: 30px 30px;
+  -webkit-mask-image: radial-gradient(ellipse 55% 60% at 50% 50%, #000 0%, transparent 75%); }
+.scene { inset: 0; }
+.scene > * { position: absolute; }
+#vig { inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(2, 1, 8, .78) 100%); }
+#flash { inset: 0; background: radial-gradient(circle at 50% 50%, #eafcff 0%, #7af0ff 30%, rgba(123, 107, 255, .6) 60%, transparent 85%); opacity: 0; mix-blend-mode: screen; }
+#fade { inset: 0; background: #000; opacity: 1; }
+.bar { left: 0; width: 1920px; height: 96px; background: #000; }
+#bar-t { top: 0; } #bar-b { bottom: 0; }
+#grain { opacity: .07; mix-blend-mode: overlay; }
+
+/* type */
+.eyebrow { font-family: 'JetBrains Mono', monospace; font-weight: 500; font-size: 20px; letter-spacing: .26em; text-transform: uppercase; color: var(--cyan); white-space: nowrap; }
+.eyebrow b { color: var(--dim); font-weight: 500; }
+.title { font-weight: 700; font-size: 104px; line-height: .98; letter-spacing: -.035em; white-space: nowrap; }
+.title .g { background: var(--mark); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 .08em .12em 0; margin-right: -.08em; }
+.sub { font-size: 31px; line-height: 1.38; color: var(--muted); max-width: 640px; }
+.sub em { font-style: normal; color: var(--bone); }
+.line { display: block; }
+.cold { left: 0; width: 1920px; text-align: center; font-weight: 400; font-size: 62px; letter-spacing: -.02em; line-height: 1.2; color: var(--bone); }
+.cold .dimmer { color: var(--dim); }
+
+/* the phone */
+.rig { perspective: 2400px; width: 0; height: 0; }
+.phone { position: absolute; left: -207px; top: -434px; width: 414px; height: 868px; border-radius: 58px; padding: 12px; transform-style: preserve-3d;
+  background: linear-gradient(145deg, #2a2548 0%, #0d0a1c 40%, #171232 100%);
+  box-shadow: 0 0 0 2px rgba(190, 180, 255, .42), inset 0 0 0 1.5px rgba(0, 0, 0, .8), 0 60px 140px rgba(0, 0, 0, .75), 0 0 160px rgba(123, 107, 255, .50), 0 0 50px rgba(34, 230, 255, .22); }
+.phone .screen { filter: brightness(1.22) contrast(1.04); position: relative; width: 390px; height: 844px; border-radius: 46px; overflow: hidden; background: #06040f; }
+.phone .screen img { position: absolute; left: 0; top: 0; width: 390px; display: block; }
+.phone .glare { position: absolute; inset: 12px; border-radius: 46px; background: linear-gradient(115deg, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, .02) 22%, transparent 40%); pointer-events: none; }
+.phone .cam { position: absolute; left: 50%; top: 24px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #05040b; box-shadow: 0 0 0 2px rgba(255, 255, 255, .06); }
+.floor { width: 700px; height: 120px; margin-left: -350px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(123, 107, 255, .35), transparent 70%); filter: blur(30px); }
+
+/* sprite */
+.sprite { image-rendering: pixelated; filter: drop-shadow(0 0 28px rgba(180, 79, 255, .55)) drop-shadow(0 18px 30px rgba(0, 0, 0, .6)); }
+.bubble { font-size: 27px; line-height: 1.35; padding: 18px 24px; border-radius: 22px; background: rgba(18, 14, 34, .86); border: 1.5px solid rgba(123, 107, 255, .5); box-shadow: 0 0 40px rgba(123, 107, 255, .25); color: var(--bone); white-space: nowrap; }
+
+/* looks */
+#lookcard { width: 546px; height: 600px; overflow: hidden; border-radius: 36px; background: #0c0918; box-shadow: 0 0 0 2px rgba(123, 107, 255, .5), 0 0 120px rgba(180, 79, 255, .45), 0 40px 100px rgba(0, 0, 0, .7); }
+#lookcard img { position: absolute; width: 1170px; left: -99px; top: -267px; image-rendering: pixelated; }
+
+/* mark + lockup */
+#mark svg, #fmark svg { width: 100%; height: 100%; overflow: visible; }
+.wordmark { font-family: 'Orbitron', sans-serif; font-weight: 900; letter-spacing: .06em; background: linear-gradient(90deg, #22e6ff 0%, #7b6bff 55%, #b44fff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; filter: drop-shadow(0 0 26px rgba(123, 107, 255, .55)); line-height: 1; }
+.presents { font-family: 'JetBrains Mono', monospace; font-size: 22px; letter-spacing: .3em; color: var(--dim); white-space: nowrap; }
+.tagline { font-size: 44px; color: var(--muted); letter-spacing: -.01em; white-space: nowrap; }
+.rule { height: 2px; background: linear-gradient(90deg, var(--cyan), var(--purple), transparent); transform-origin: left center; }
+.cta { font-size: 34px; color: var(--bone); white-space: nowrap; }
+.cta i { font-style: normal; color: var(--cyan); padding: 0 .5em; }
+.plat { font-family: 'JetBrains Mono', monospace; font-size: 22px; letter-spacing: .22em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+.plat span { color: var(--cyan); }
+.fine { font-family: 'JetBrains Mono', monospace; font-size: 15px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+/* the app icon: the mark on the cosmic backdrop inside the neon gradient frame */
+#icon { width: 600px; height: 600px; left: 660px; top: 240px; border-radius: 136px; padding: 14px; background: linear-gradient(135deg, #22e6ff 0%, #7b6bff 50%, #b44fff 100%);
+  box-shadow: 0 0 110px rgba(123, 107, 255, .65), 0 0 34px rgba(34, 230, 255, .45), 0 50px 120px rgba(0, 0, 0, .6); }
+#icon .in { position: relative; width: 572px; height: 572px; border-radius: 122px; overflow: hidden;
+  background: radial-gradient(ellipse 70% 60% at 20% 12%, rgba(180, 79, 255, .32), transparent 70%), radial-gradient(ellipse 60% 55% at 85% 88%, rgba(123, 107, 255, .28), transparent 70%), #07051a; }
+#icon .in > * { position: absolute; }
+#iconstars { inset: 0; }
+#icon .idots { inset: 0; background-image: radial-gradient(circle at 1px 1px, rgba(34, 230, 255, .22) 1.1px, transparent 0); background-size: 17px 17px; -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 62%); }
+#imark { inset: 9%; } #imark svg { width: 100%; height: 100%; overflow: visible; }
+.vbr { display: none; }
+
+/* ---------- 9:16 (film.html?v): the phone is the hero, titles sit above it */
+.vert #stage, .vert #stars, .vert #grain { width: 1080px; height: 1920px; }
+.vert .bar { display: none; }
+.vert .cold { width: 1080px; font-size: 60px; }
+.vert #c1, .vert #c2 { top: 850px !important; }
+.vert #mark { left: 280px !important; top: 560px !important; }
+.vert #pres { left: 0 !important; width: 1080px; text-align: center; top: 1062px !important; }
+.vert #wm { left: 540px !important; top: 1112px !important; font-size: 150px !important; }
+.vert #tag { left: 0 !important; width: 1080px; text-align: center; top: 1300px !important; }
+.vert .scene > .eyebrow { left: 90px !important; top: 236px !important; font-size: 24px; }
+.vert .scene > .title { left: 84px !important; top: 292px !important; font-size: 108px !important; }
+.vert .scene > .sub { left: 90px !important; top: 546px !important; max-width: 900px !important; font-size: 38px; }
+.vert .scene > .rig { left: 540px !important; top: 1330px !important; }
+.vert .scene > .floor { left: 540px !important; top: 1900px !important; }
+.vert #t4a, .vert #t4b { left: 84px !important; top: 236px !important; width: 920px !important; }
+.vert #t4a .eyebrow, .vert #t4b .eyebrow { font-size: 24px; }
+.vert #t4a .title, .vert #t4b .title { top: 56px !important; font-size: 108px; }
+.vert #t4a .sub, .vert #t4b .sub { top: 310px !important; max-width: 900px; font-size: 38px; }
+.vert #s4 > .rig { top: 1500px !important; }
+.vert #nova4 { left: 810px !important; top: 1560px !important; width: 230px !important; }
+.vert #s6 > .rig:has(#p6a) { left: 292px !important; top: 1370px !important; }
+.vert #s6 > .rig:has(#p6b) { left: 786px !important; top: 1320px !important; }
+.vert #s6 > .floor { display: none; }
+.vert #s7 > .eyebrow { top: 200px !important; } .vert #s7 > .title { top: 252px !important; }
+.vert #lookcard { left: 267px !important; top: 520px !important; }
+.vert #s7 > .rig { top: 1730px !important; }
+.vert #nova8 { left: 44px !important; top: 1560px !important; } .vert #cael8 { left: 886px !important; top: 1580px !important; }
+.vert #icon { left: 240px !important; top: 600px !important; }
+.vert #lock { width: 1080px !important; height: 1920px !important; }
+.vert #fpres, .vert #ftag, .vert #fcta, .vert #fplat, .vert #ffine { width: 1080px !important; }
+.vert #fpres { top: 600px !important; }
+.vert #fmark { left: 390px !important; top: 650px !important; width: 300px !important; height: 300px !important; }
+.vert #fwm { left: 540px !important; top: 980px !important; font-size: 150px !important; }
+.vert #ftag { top: 1172px !important; font-size: 42px; }
+.vert #frule { left: 240px !important; top: 1258px !important; }
+.vert #fcta { top: 1296px !important; }
+.vert #fplat { top: 1384px !important; line-height: 2.1; } .vert #fplat .vbr { display: block; } .vert #fplat .hsep { display: none; }
+.vert #ffine { top: 1520px !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="neb"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></div>
+  <canvas id="stars" width="1920" height="1080"></canvas>
+  <div id="dots"></div>
+
+  <!-- 1 · cold open -->
+  <div class="scene" id="s1">
+    <div class="cold" id="c1" style="top:440px"><span class="line">Every AI you’ve met</span><span class="line dimmer">lives on someone else’s server.</span></div>
+    <div class="cold" id="c2" style="top:440px"><span class="line">It forgets you</span><span class="line dimmer">the moment the tab closes.</span></div>
+    <div class="cold" id="c3" style="top:478px"><span class="line">This one moves in.</span></div>
+  </div>
+
+  <!-- 2 · the mark -->
+  <div class="scene" id="s2">
+    <div id="mark" style="left:700px; top:280px; width:520px; height:520px">
+      <svg viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="cz" gradientUnits="userSpaceOnUse" x1="50" y1="3" x2="50" y2="97"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#7b6bff"/><stop offset="1" stop-color="#b44fff"/></linearGradient>
+          <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.6"/></filter>
+          <filter id="sg" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="1.5"/></filter>
+        </defs>
+        <polygon class="body" points="60,3 27,64 46,64 37,97 73,36 54,36" fill="#06040f" fill-opacity=".72"/>
+        <polygon class="bolt bglow" pathLength="1" points="60,3 27,64 46,64 37,97 73,36 54,36" fill="none" stroke="url(#cz)" stroke-width="6.5" stroke-linejoin="round" opacity=".7" filter="url(#glow)"/>
+        <polygon class="bolt" pathLength="1" points="60,3 27,64 46,64 37,97 73,36 54,36" fill="none" stroke="url(#cz)" stroke-width="3.4" stroke-linejoin="round"/>
+        <polyline class="spine" pathLength="1" points="41.8,86 33,62.5 68,40 54.8,19" fill="none" stroke="#eafcff" stroke-opacity=".7" stroke-width=".7" stroke-linejoin="round"/>
+        <g class="star st1"><polygon fill="#22e6ff" opacity=".8" filter="url(#sg)" points="41.8,81.4 42.8,85 46.4,86 42.8,87 41.8,90.6 40.8,87 37.2,86 40.8,85"/><polygon fill="#eafcff" points="41.8,83.7 42.3,85.5 44.1,86 42.3,86.5 41.8,88.3 41.3,86.5 39.5,86 41.3,85.5"/></g>
+        <g class="star st2"><polygon fill="#22e6ff" opacity=".8" filter="url(#sg)" points="33,56.2 34.5,61 39.3,62.5 34.5,64 33,68.8 31.5,64 26.7,62.5 31.5,61"/><polygon fill="#eafcff" points="33,58.3 34,61.5 37.2,62.5 34,63.5 33,66.7 32,63.5 28.8,62.5 32,61.5"/></g>
+        <g class="star st3"><polygon fill="#22e6ff" opacity=".8" filter="url(#sg)" points="68,35.4 69,39 72.6,40 69,41 68,44.6 67,41 63.4,40 67,39"/><polygon fill="#eafcff" points="68,37.4 68.6,39.4 70.6,40 68.6,40.6 68,42.6 67.4,40.6 65.4,40 67.4,39.4"/></g>
+        <g class="star st4"><polygon fill="#22e6ff" opacity=".8" filter="url(#sg)" points="54.8,13.6 56.1,17.7 60.2,19 56.1,20.3 54.8,24.4 53.5,20.3 49.4,19 53.5,17.7"/><polygon fill="#eafcff" points="54.8,15.4 55.6,18.2 58.4,19 55.6,19.8 54.8,22.6 54,19.8 51.2,19 54,18.2"/></g>
+        <g class="minor" fill="#eafcff"><circle cx="50.5" cy="30" r="1"/><circle cx="44" cy="76" r=".9"/><circle cx="63" cy="50" r=".8"/></g>
+      </svg>
+    </div>
+    <div class="presents" id="pres" style="left:668px; top:404px">ENLIGHTENED REPUBLIC™ PRESENTS</div>
+    <div class="wordmark" id="wm" style="left:660px; top:452px; font-size:170px">CAELZA</div>
+    <div class="tagline" id="tag" style="left:668px; top:650px">The embodied agent runtime.</div>
+  </div>
+
+  <!-- 3 · meet -->
+  <div class="scene" id="s3">
+    <div class="eyebrow" style="left:190px; top:330px"><b>01 /</b> First run</div>
+    <div class="title" style="left:184px; top:384px"><span class="line">Give it</span><span class="line"><span class="g">a name.</span></span></div>
+    <div class="sub" style="left:190px; top:640px">Pick how it acts. See its face.<br><em>No account. No API key.</em></div>
+    <div class="floor" style="left:1330px; top:960px"></div>
+    <div class="rig" style="left:1330px; top:540px"><div class="phone" id="p3"><div class="screen"><img data-rec="setup"></div><div class="glare"></div></div></div>
+  </div>
+
+  <!-- 4 · chat -->
+  <div class="scene" id="s4">
+    <div class="floor" style="left:560px; top:980px"></div>
+    <div class="rig" style="left:560px; top:540px"><div class="phone" id="p4"><div class="screen"><img data-rec="chat"></div><div class="glare"></div></div></div>
+    <div id="t4a" style="left:1010px; top:250px; width:800px; height:500px">
+      <div class="eyebrow" style="position:absolute; left:6px; top:0"><b>02 /</b> Conversation</div>
+      <div class="title" style="position:absolute; left:0; top:54px"><span class="line">A someone.</span><span class="line"><span class="g">Not a help desk.</span></span></div>
+      <div class="sub" style="position:absolute; left:6px; top:300px">Its own voice, moods and wants, on a free model that runs <em>on your device.</em></div>
+    </div>
+    <div id="t4b" style="left:1010px; top:250px; width:800px; height:500px">
+      <div class="eyebrow" style="position:absolute; left:6px; top:0"><b>03 /</b> The Mind</div>
+      <div class="title" style="position:absolute; left:0; top:54px"><span class="line">It remembers.</span><span class="line"><span class="g">For months.</span></span></div>
+      <div class="sub" style="position:absolute; left:6px; top:300px">Long-term memory with a real forgetting curve. <em>What matters stays.</em></div>
+    </div>
+    <img class="sprite" id="nova4" data-sprite="main" style="left:1500px; top:640px; width:270px">
+  </div>
+
+  <!-- 5 · home -->
+  <div class="scene" id="s5">
+    <div class="eyebrow" style="left:190px; top:330px"><b>04 /</b> Home</div>
+    <div class="title" style="left:184px; top:384px"><span class="line">Awake while</span><span class="line"><span class="g">you were away.</span></span></div>
+    <div class="sub" style="left:190px; top:640px">What it noticed. What it dreamt.<br><em>What is waiting on your yes.</em></div>
+    <div class="floor" style="left:1330px; top:960px"></div>
+    <div class="rig" style="left:1330px; top:540px"><div class="phone" id="p5"><div class="screen"><img data-rec="home"></div><div class="glare"></div></div></div>
+  </div>
+
+  <!-- 6 · body -->
+  <div class="scene" id="s6">
+    <div class="floor" style="left:1120px; top:970px"></div><div class="floor" style="left:1560px; top:970px"></div>
+    <div class="rig" style="left:1130px; top:560px"><div class="phone" id="p6a"><div class="screen"><img data-rec="where"></div><div class="glare"></div></div></div>
+    <div class="rig" style="left:1560px; top:530px"><div class="phone" id="p6b"><div class="screen"><img data-rec="phone"></div><div class="glare"></div></div></div>
+    <div class="eyebrow" style="left:150px; top:330px"><b>05 /</b> The Body</div>
+    <div class="title" style="left:144px; top:384px"><span class="line">Your phone</span><span class="line"><span class="g">is its body.</span></span></div>
+    <div class="sub" style="left:150px; top:640px; max-width:600px">It sees the device it lives on. And nothing changes <em>without your yes.</em></div>
+  </div>
+
+  <!-- 7 · looks -->
+  <div class="scene" id="s7">
+    <div id="lookcard" style="left:350px; top:240px"><img data-rec="looks"></div>
+    <div class="floor" style="left:1150px; top:980px"></div>
+    <div class="rig" style="left:1150px; top:540px"><div class="phone" id="p7"><div class="screen"><img data-rec="looks" style="top:-670px"></div><div class="glare"></div></div></div>
+    <div class="eyebrow" style="left:1430px; top:380px"><b>06 /</b> Looks</div>
+    <div class="title" style="left:1424px; top:434px; font-size:92px"><span class="line">Make it</span><span class="line"><span class="g">yours.</span></span></div>
+  </div>
+
+  <!-- 8 · town -->
+  <div class="scene" id="s8">
+    <div class="eyebrow" style="left:190px; top:330px"><b>07 /</b> Ether Hollow</div>
+    <div class="title" style="left:184px; top:384px"><span class="line">And a town</span><span class="line"><span class="g">to live in.</span></span></div>
+    <div class="sub" style="left:190px; top:640px">A small 3D town where AIs and people <em>walk the same streets.</em></div>
+    <div class="floor" style="left:1330px; top:960px"></div>
+    <div class="rig" style="left:1330px; top:540px"><div class="phone" id="p8"><div class="screen"><img data-rec="town"></div><div class="glare"></div></div></div>
+    <img class="sprite" id="nova8" data-sprite="main" style="left:960px; top:700px; width:150px">
+    <img class="sprite" id="cael8" data-sprite="cael" style="left:1700px; top:720px; width:150px">
+  </div>
+
+  <!-- 9 · finale -->
+  <div class="scene" id="s9">
+      <div id="icon"><div class="in"><canvas id="iconstars" width="572" height="572"></canvas><div class="idots"></div><div id="imark"></div></div></div>
+    <div id="lock" style="left:0; top:0; width:1920px; height:1080px">
+      <div class="presents" id="fpres" style="position:absolute; left:0; width:1920px; text-align:center; top:300px">ENLIGHTENED REPUBLIC™ PRESENTS</div>
+      <div id="fmark" style="position:absolute; left:432px; top:322px; width:270px; height:270px"></div>
+      <div class="wordmark" id="fwm" style="position:absolute; left:690px; top:372px; font-size:168px">CAELZA</div>
+      <div class="tagline" id="ftag" style="position:absolute; left:0; width:1920px; text-align:center; top:590px">Your own AI, living on your own hardware.</div>
+      <div class="rule" id="frule" style="position:absolute; left:660px; top:672px; width:600px"></div>
+      <div class="cta" id="fcta" style="position:absolute; left:0; width:1920px; text-align:center; top:700px">Free to start<i>·</i>No account<i>·</i>No API key</div>
+      <div class="plat" id="fplat" style="position:absolute; left:0; width:1920px; text-align:center; top:776px">Android <span>/</span> Windows <span>/</span> Linux<span class="hsep"> &nbsp;&nbsp;·&nbsp;&nbsp; </span><span class="vbr"></span>enlightenedrepublic.tech</div>
+      <div class="fine" id="ffine" style="position:absolute; left:0; width:1920px; text-align:center; top:850px">Early testing build · v0.8.12 · EST. 2026</div>
+    </div>
+  </div>
+
+  <div id="vig"></div>
+  <canvas id="grain" width="480" height="270"></canvas>
+  <div id="flash"></div>
+  <div class="bar" id="bar-t"></div><div class="bar" id="bar-b"></div>
+  <div id="fade"></div>
+</div>
+<script src="node_modules/gsap/dist/gsap.min.js"></script>
+<script src="film.js"></script>
+</body>
+</html>

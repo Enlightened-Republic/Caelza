@@ -1,0 +1,6 @@
+{
+  "name": "caelza-film",
+  "private": true,
+  "description": "The Caelza commercial: filmed from the running dashboard, composed in HTML, rendered frame by frame.",
+  "dependencies": { "gsap": "^3.13.0" }
+}
