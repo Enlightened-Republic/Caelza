@@ -15,6 +15,9 @@
 // runs as a Vercel function (relay/api/*), a Cloudflare Worker
 // (relay/worker.mjs) or under node's test runner (relay/test/).
 
+import * as paid from "./paid.mjs";
+import { whopClient } from "./whop.mjs";
+
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 export const NIM_URL = "https://integrate.api.nvidia.com/v1";
 
@@ -84,22 +87,68 @@ export function dayKey(nowMs) {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
-/** A counter that only lives in this instance: for tests and a first try, not for a real pool. */
+/**
+ * A counter that only lives in this instance: for tests and a first try, not for a real pool.
+ * Besides `incr`/`get` (Caelza Free), the paid plans use `incrBy`, `getStr`,
+ * `set` (with ttl / nx), `del` and `addMember` (a capped set, for devices).
+ * Money is always whole micro-dollars, so every count stays an integer.
+ */
 export function memoryStore() {
-  const counts = new Map();
+  const items = new Map(); // key -> { v, until } (until = Infinity when it never expires)
+  const live = (key, nowMs) => {
+    const hit = items.get(key);
+    if (hit && hit.until <= nowMs) {
+      items.delete(key);
+      return undefined;
+    }
+    return hit;
+  };
+  const until = (ttlSeconds, nowMs) => (ttlSeconds ? nowMs + ttlSeconds * 1000 : Infinity);
   return {
     async incr(key, ttlSeconds, nowMs = Date.now()) {
-      const hit = counts.get(key);
-      if (!hit || hit.until <= nowMs) {
-        counts.set(key, { n: 1, until: nowMs + ttlSeconds * 1000 });
+      const hit = live(key, nowMs);
+      if (!hit) {
+        items.set(key, { v: 1, until: until(ttlSeconds, nowMs) });
         return 1;
       }
-      hit.n += 1;
-      return hit.n;
+      hit.v += 1;
+      return hit.v;
     },
     async get(key, nowMs = Date.now()) {
-      const hit = counts.get(key);
-      return hit && hit.until > nowMs ? hit.n : 0;
+      const hit = live(key, nowMs);
+      return hit ? Number(hit.v) || 0 : 0;
+    },
+    async incrBy(key, n, ttlSeconds, nowMs = Date.now()) {
+      const hit = live(key, nowMs);
+      if (!hit) {
+        items.set(key, { v: n, until: until(ttlSeconds, nowMs) });
+        return n;
+      }
+      hit.v = (Number(hit.v) || 0) + n;
+      return hit.v;
+    },
+    async getStr(key, nowMs = Date.now()) {
+      const hit = live(key, nowMs);
+      return hit ? String(hit.v) : null;
+    },
+    async set(key, value, { ttl, nx } = {}, nowMs = Date.now()) {
+      if (nx && live(key, nowMs)) return false;
+      items.set(key, { v: String(value), until: until(ttl, nowMs) });
+      return true;
+    },
+    async del(...keys) {
+      for (const k of keys) items.delete(k);
+    },
+    async addMember(key, member, limit, ttlSeconds, nowMs = Date.now()) {
+      let hit = live(key, nowMs);
+      if (!hit) {
+        hit = { v: new Set(), until: until(ttlSeconds, nowMs) };
+        items.set(key, hit);
+      }
+      if (hit.v.has(member)) return { ok: true, count: hit.v.size };
+      if (hit.v.size >= limit) return { ok: false, count: hit.v.size };
+      hit.v.add(member);
+      return { ok: true, count: hit.v.size };
     },
   };
 }
@@ -128,6 +177,43 @@ export function upstashStore(url, token, fetchImpl = fetch) {
       const out = await call([["GET", key]]);
       return Number(out?.[0]?.result ?? 0);
     },
+    async incrBy(key, n, ttlSeconds) {
+      const cmds = [["INCRBY", key, String(Math.trunc(n))]];
+      if (ttlSeconds) cmds.push(["EXPIRE", key, String(ttlSeconds), "NX"]);
+      const out = await call(cmds);
+      return Number(out?.[0]?.result ?? 0);
+    },
+    async getStr(key) {
+      const out = await call([["GET", key]]);
+      const v = out?.[0]?.result;
+      return v === null || v === undefined ? null : String(v);
+    },
+    async set(key, value, { ttl, nx } = {}) {
+      const cmd = ["SET", key, String(value)];
+      if (ttl) cmd.push("EX", String(ttl));
+      if (nx) cmd.push("NX");
+      const out = await call([cmd]);
+      return out?.[0]?.result === "OK";
+    },
+    async del(...keys) {
+      if (keys.length) await call([["DEL", ...keys]]);
+    },
+    async addMember(key, member, limit, ttlSeconds) {
+      // Add, then count; one too many and the new one comes straight back out.
+      const cmds = [
+        ["SADD", key, member],
+        ["SCARD", key],
+      ];
+      if (ttlSeconds) cmds.push(["EXPIRE", key, String(ttlSeconds)]);
+      const out = await call(cmds);
+      const added = Number(out?.[0]?.result ?? 0);
+      const count = Number(out?.[1]?.result ?? 0);
+      if (added === 1 && count > limit) {
+        await call([["SREM", key, member]]);
+        return { ok: false, count: count - 1 };
+      }
+      return { ok: true, count };
+    },
   };
 }
 
@@ -138,21 +224,21 @@ export function storeFor(env, fetchImpl = fetch) {
   return url && token ? upstashStore(url, token, fetchImpl) : memoryStore();
 }
 
-const CORS = {
+export const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Caelza-Device",
   "Access-Control-Max-Age": "86400",
 };
 
-function json(status, body, extra = {}) {
+export function json(status, body, extra = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS, ...extra },
   });
 }
 
-function fail(status, message, code) {
+export function fail(status, message, code) {
   return json(status, { error: { message, type: code, code } });
 }
 
@@ -254,13 +340,31 @@ export async function pool(cfg, store, nowMs = Date.now()) {
   return json(200, { used, limit: cfg.dailyRequests, resets: "00:00 UTC" });
 }
 
-/** The whole relay: routes by path. */
+/**
+ * The whole relay: routes by path.
+ *
+ * Caelza Plus / Pro (lib/paid.mjs) only come into it when the relay has a
+ * Whop API key and the caller sent a license key as a bearer; with no bearer
+ * everything below is Caelza Free exactly as before. The free path itself
+ * never reads or forwards what the caller sent as a key.
+ */
 export async function handle(request, env, opts = {}) {
   const cfg = settings(env);
   const store = opts.store ?? storeFor(env, opts.fetch);
   const fetchImpl = opts.fetch ?? fetch;
   const path = new URL(request.url).pathname.replace(/^\/api(?=\/)/, "").replace(/\/+$/, "");
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (path === "/v1/whop/webhook" && request.method === "POST") return paid.webhook(request, env, store, opts.now);
+  const pcfg = paid.paidSettings(env);
+  // Paid credits must live in the shared store, never in one instance's memory.
+  if (!opts.store && !pcfg.sharedStore) pcfg.on = false;
+  const licenseKey = pcfg.on ? paid.bearerOf(request) : "";
+  if (licenseKey || path === "/v1/me") {
+    const ctx = { request, env, cfg, pcfg, store, fetchImpl, whop: opts.whop ?? whopClient(env, opts.whopFetch ?? fetch), nowMs: opts.now ?? Date.now(), licenseKey };
+    if (path === "/v1/me" && request.method === "GET") return paid.me(ctx);
+    if (path === "/v1/models" && request.method === "GET") return paid.models(ctx);
+    if (path === "/v1/chat/completions" && request.method === "POST") return paid.chat(ctx);
+  }
   if (path === "/v1/models" && request.method === "GET") return listModels(cfg);
   if (path === "/v1/pool" && request.method === "GET") return pool(cfg, store, opts.now);
   if (path === "/v1/chat/completions" && request.method === "POST") return chat(request, cfg, store, fetchImpl, opts.now);

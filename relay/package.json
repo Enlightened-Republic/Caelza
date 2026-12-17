@@ -2,7 +2,7 @@
   "name": "caelza-free-relay",
   "private": true,
   "type": "module",
-  "description": "Caelza Free: forwards OpenAI-compatible chats to free OpenRouter / NVIDIA NIM models with ER's keys, from one shared daily pool.",
+  "description": "Caelza Free: forwards OpenAI-compatible chats to free OpenRouter / NVIDIA NIM models with ER's keys, from one shared daily pool; with a Whop license key, Caelza Plus / Pro on paid OpenRouter models, metered against monthly credits and credit packs.",
   "scripts": {
     "test": "node --test test/relay.test.mjs"
   },
