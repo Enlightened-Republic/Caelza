@@ -1,24 +1,35 @@
-// Caelza Plus / Pro: the paid side of the relay (Whop license keys).
+// Caelza Plus / Pro: the paid side of the relay.
 //
-// The person buys Caelza Plus or Pro on Whop and gets a license key by email.
-// The app sends it as `Authorization: Bearer <key>`, plus `X-Caelza-Device`.
-// Here we:
-//   1. look the key up on Whop (lib/whop.mjs), cached ~10 min, keyed by the
-//      key's SHA-256 (the key itself is never stored, logged or echoed);
-//   2. hold it to 3 devices;
-//   3. pick the tier from the membership's Whop plan (variant) id;
-//   4. check this period's credits (plan credits, then credit packs) and
+// Two ways to pay, each behind the same small billing interface:
+//   - Whop (lib/billing/whop.mjs): the buyer gets a Whop license key by email.
+//   - Stripe (lib/billing/stripe.mjs): the relay mints a `cz_` key after
+//     Stripe Checkout, shows it once on the success page and emails it.
+// The app sends the key as `Authorization: Bearer <key>`, plus `X-Caelza-Device`.
+// A bearer starting `cz_` goes to Stripe, anything else to Whop. Each
+// adapter's `lookupKey(key, ctx)` answers with
+//   { info: { provider, userId, accountId, tier, status, periodStart, periodEnd, active, message } }
+// or { error: Response }, and everything after that is the same here:
+//   1. hold a key to 3 devices;
+//   2. allow only the tier's models;
+//   3. check this period's credits (plan credits, then credit packs) and
 //      refuse with a plain 402 when they're gone (no switching to free);
-//   5. forward to OpenRouter with ER's key, asking for `usage`, and charge the
+//   4. forward to OpenRouter with ER's key, asking for `usage`, and charge the
 //      real `usage.cost` (streamed or not) to the ledger.
-// `POST /v1/whop/webhook` adds credit packs (idempotent on the payment id)
-// and drops a membership's cache when Whop says it changed.
+//
+// Every money key is provider-qualified, so a Whop user id and a Stripe
+// customer id can never meet:
+//   paid:pack:<provider>:<user id>                 pack balance
+//   paid:used:<provider>:<account id>:<period>     plan credits used
+//   paid:dev:<provider>:<sha256(key)>              the key's devices
+//   paid:burst:<sha256(key)>:<minute>              burst limit
 //
 // Money in the store is whole micro-dollars (1 = $0.000001), so every count
 // is an integer and Upstash's INCRBY does the sums.
 
 import { cleanChat, fail, json, CORS, OPENROUTER_URL } from "./relay.mjs";
-import { sha256Hex, sameString, verifyWebhook } from "./whop.mjs";
+import { sha256Hex } from "./crypto.mjs";
+import { whopProvider } from "./billing/whop.mjs";
+import { stripeProvider } from "./billing/stripe.mjs";
 
 export const MICRO = 1_000_000;
 
@@ -40,16 +51,16 @@ export const DEFAULT_PLUS_MODELS = [
  */
 export const DEFAULT_PRO_EXTRA = ["anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen"];
 
-/** Credit pack sizes by name, for WHOP_PACK_PLANS entries like `plan_x:small`. */
+/** Credit pack sizes by name, for WHOP_PACK_PLANS entries like `plan_x:small` and the Stripe pack prices. */
 export const PACK_SIZES = { small: 2.5, medium: 5.5, large: 12 };
 
-/** Membership states that get answers (Whop: `active` and `trialing` grant access; `completed` one-time purchases keep it). */
-export const GOOD_STATUS = new Set(["active", "trialing", "completed"]);
-
 const DEVICE_TTL = 400 * 86400;
-const PAYMENT_TTL = 400 * 86400;
+export const PAYMENT_TTL = 400 * 86400;
 
-function list(v) {
+/** The billing adapters, in the order a bearer is offered to them (a function: the adapters import this module back). */
+export const providers = () => [stripeProvider, whopProvider];
+
+export function list(v) {
   return String(v ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -61,14 +72,20 @@ function int(v, fallback) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+function intOrZero(v, fallback) {
+  if (v === undefined || v === null || String(v).trim() === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+}
+
 function dollars(v, fallback) {
   if (v === undefined || v === null || String(v).trim() === "") return fallback;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-const micro = (d) => Math.round(d * MICRO);
-const asDollars = (m) => Math.round(m) / MICRO;
+export const micro = (d) => Math.round(d * MICRO);
+export const asDollars = (m) => Math.round(m) / MICRO;
 
 /** `plan_a:2.5,plan_b:medium` → Map(plan id → micro-dollars). */
 export function parsePacks(v) {
@@ -84,21 +101,52 @@ export function parsePacks(v) {
   return out;
 }
 
-/** The paid side's settings, from the environment. `on` only when both a Whop key and an OpenRouter key are set (and, in handle(), Upstash). */
+const str = (v, fallback = "") => String(v ?? fallback).trim();
+
+/**
+ * The paid side's settings, from the environment. `on` when an OpenRouter
+ * key and at least one way to pay (Whop or Stripe) are set (and, in
+ * handle(), Upstash).
+ */
 export function paidSettings(env) {
   const e = env ?? {};
-  const whopKey = String(e.WHOP_API_KEY ?? "").trim();
-  const openrouterKey = String(e.OPENROUTER_API_KEY ?? "").trim();
+  const whopKey = str(e.WHOP_API_KEY);
+  const stripeKey = str(e.STRIPE_SECRET_KEY);
+  const openrouterKey = str(e.OPENROUTER_API_KEY);
   const plusModels = list(e.PLUS_MODELS).length ? list(e.PLUS_MODELS) : DEFAULT_PLUS_MODELS;
   const proModels = list(e.PRO_MODELS).length ? list(e.PRO_MODELS) : [...new Set([...plusModels, ...DEFAULT_PRO_EXTRA])];
+  const packPrices = {
+    pack_small: str(e.STRIPE_PRICE_PACK_SMALL),
+    pack_medium: str(e.STRIPE_PRICE_PACK_MEDIUM),
+    pack_large: str(e.STRIPE_PRICE_PACK_LARGE),
+  };
   return {
-    on: whopKey !== "" && openrouterKey !== "",
+    on: openrouterKey !== "" && (whopKey !== "" || stripeKey !== ""),
     sharedStore: Boolean(e.UPSTASH_REDIS_REST_URL && e.UPSTASH_REDIS_REST_TOKEN),
     openrouterKey,
-    referer: String(e.FREE_REFERER ?? "https://enlightenedrepublic.tech").trim(),
-    plans: { plus: list(e.WHOP_PLAN_PLUS), pro: list(e.WHOP_PLAN_PRO) },
-    packs: parsePacks(e.WHOP_PACK_PLANS),
-    webhookSecret: String(e.WHOP_WEBHOOK_SECRET ?? "").trim(),
+    referer: str(e.FREE_REFERER, "https://enlightenedrepublic.tech"),
+    whop: {
+      on: whopKey !== "" && openrouterKey !== "",
+      plans: { plus: list(e.WHOP_PLAN_PLUS), pro: list(e.WHOP_PLAN_PRO) },
+      packs: parsePacks(e.WHOP_PACK_PLANS),
+      webhookSecret: str(e.WHOP_WEBHOOK_SECRET),
+      cacheSeconds: int(e.WHOP_CACHE_SECONDS, 600),
+    },
+    stripe: {
+      on: stripeKey !== "" && openrouterKey !== "",
+      configured: stripeKey !== "",
+      webhookSecret: str(e.STRIPE_WEBHOOK_SECRET),
+      prices: { plus: list(e.STRIPE_PRICE_PLUS), pro: list(e.STRIPE_PRICE_PRO) },
+      packPrices,
+      successUrl: str(e.STRIPE_SUCCESS_URL),
+      cancelUrl: str(e.STRIPE_CANCEL_URL),
+      portalReturnUrl: str(e.STRIPE_PORTAL_RETURN_URL, e.STRIPE_CANCEL_URL),
+      portalLoginUrl: str(e.STRIPE_PORTAL_LOGIN_URL),
+      lostKeyUrl: str(e.CAELZA_LOST_KEY_URL),
+      trialDays: intOrZero(e.STRIPE_TRIAL_DAYS, 3),
+      syncSeconds: int(e.STRIPE_SYNC_SECONDS, 3600),
+      revealSeconds: int(e.STRIPE_REVEAL_SECONDS, 86400),
+    },
     tiers: {
       plus: { id: "plus", name: "Caelza Plus", models: plusModels, credits: dollars(e.PLUS_MONTHLY_CREDITS, 4), maxTokens: int(e.PLUS_MAX_TOKENS, 4096) },
       pro: { id: "pro", name: "Caelza Pro", models: proModels, credits: dollars(e.PRO_MONTHLY_CREDITS, 12), maxTokens: int(e.PRO_MAX_TOKENS, 8192) },
@@ -106,31 +154,30 @@ export function paidSettings(env) {
     trialCredits: dollars(e.TRIAL_CREDITS, 0.5),
     perMinute: int(e.PAID_PER_MINUTE, 30),
     maxDevices: int(e.PAID_MAX_DEVICES, 3),
-    cacheSeconds: int(e.WHOP_CACHE_SECONDS, 600),
     fallbackCost: dollars(e.PAID_FALLBACK_COST, 0.01),
     maxBodyBytes: int(e.PAID_MAX_BODY_BYTES, 1_000_000),
     paused: /^(1|true|yes|on)$/i.test(String(e.PAID_PAUSED ?? "")),
   };
 }
 
-/** The license key the caller sent as a bearer, or "" for none. */
+/** The key the caller sent as a bearer, or "" for none. */
 export function bearerOf(request) {
   const h = request.headers.get("authorization") ?? "";
   const m = /^Bearer\s+(.+)$/i.exec(h.trim());
   return m ? m[1].trim() : "";
 }
 
-/** Which tier a Whop plan (variant) id buys, or null. */
-export function tierOf(variantId, pcfg) {
-  if (pcfg.plans.pro.includes(variantId)) return pcfg.tiers.pro;
-  if (pcfg.plans.plus.includes(variantId)) return pcfg.tiers.plus;
-  return null;
+/** The billing adapter a bearer belongs to (`cz_…` → Stripe, else Whop), or null when that way to pay isn't switched on. */
+export function providerFor(key, pcfg) {
+  if (!key) return null;
+  const p = providers().find((x) => x.owns(key));
+  return p && p.configured(pcfg) ? p : null;
 }
 
-/** The billing period the credits belong to: Whop's current period, else the calendar month (UTC). */
-export function periodOf(rec, nowMs) {
-  const s = Date.parse(rec.start ?? "");
-  const e = Date.parse(rec.end ?? "");
+/** The billing period the credits belong to: the provider's current period, else the calendar month (UTC). */
+export function periodOf(info, nowMs) {
+  const s = Date.parse(info.periodStart ?? "");
+  const e = Date.parse(info.periodEnd ?? "");
   if (Number.isFinite(s) && Number.isFinite(e) && e > s) return { id: new Date(s).toISOString(), startMs: s, endMs: e };
   const d = new Date(nowMs);
   const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
@@ -144,74 +191,40 @@ function dateWords(ms) {
 
 export function outOfCreditsMessage(acct) {
   const when = dateWords(acct.period.endMs);
-  if (acct.rec.status === "trialing") {
+  if (acct.info.status === "trialing") {
     return `You've used the trial's credits. Your full monthly credits start on ${when}. Grab a credit pack or pick another model.`;
   }
   return `You've used this month's credits. They refill on ${when}. Grab a credit pack or pick another model.`;
 }
 
-function statusMessage(status) {
-  if (status === "past_due" || status === "unresolved") return "Your last Caelza payment didn't go through. Update your card on Whop and your key works again.";
-  if (status === "scheduled") return "Your Caelza plan hasn't started yet.";
-  return "This Caelza key isn't active anymore (canceled or expired). Renew it on Whop to keep using it, or pick another model.";
-}
-
-const slim = (m) => ({
-  found: true,
-  id: m.id,
-  status: String(m.status ?? ""),
-  userId: m.user_id ?? null,
-  variantId: m.variant_id ?? m.plan_id ?? m.plan?.id ?? null,
-  start: m.current_period_start ?? null,
-  end: m.current_period_end ?? null,
-});
-
 /**
- * The caller's account from their license key: { acct } when it may chat,
- * { inactive: acct } for a real key on a lapsed membership, or { error: Response }.
+ * The caller's account from their key: { acct } when it may chat,
+ * { inactive: acct } for a real key on a lapsed plan, or { error: Response }.
  */
 export async function resolve(ctx) {
-  const { licenseKey, store, whop, pcfg, nowMs } = ctx;
-  const notRecognised = () => fail(401, "That Caelza key wasn't recognised. Check it's copied in full from your Whop email.", "invalid_key");
-  // Whop's lookup also takes a `mem_` id; only a real license key is a login here.
-  if (!licenseKey || /^mem_/i.test(licenseKey) || licenseKey.length > 256) return { error: notRecognised() };
-  const hash = await sha256Hex(licenseKey);
-  const cacheKey = `paid:lic:${hash}`;
-  let rec = null;
-  const cached = await store.getStr(cacheKey, nowMs);
-  if (cached) {
-    try {
-      rec = JSON.parse(cached);
-    } catch {
-      rec = null;
-    }
-  }
-  if (!rec) {
-    let got;
-    try {
-      got = await whop.membershipByLicenseKey(licenseKey);
-    } catch {
-      return { error: fail(503, "We couldn't check your Caelza key just now. Try again in a minute.", "whop_unreachable") };
-    }
-    rec = got.found && sameString(got.membership.license_key ?? "", licenseKey) ? slim(got.membership) : { found: false };
-    // A wrong key is remembered for a minute, so a typo loop doesn't hammer Whop.
-    await store.set(cacheKey, JSON.stringify(rec), { ttl: rec.found ? pcfg.cacheSeconds : 60 }, nowMs);
-    if (rec.found) await store.set(`paid:memkey:${rec.id}`, hash, { ttl: pcfg.cacheSeconds + 120 }, nowMs);
-  }
-  if (!rec.found) return { error: notRecognised() };
-  const tier = tierOf(rec.variantId, pcfg);
+  const { licenseKey, pcfg, nowMs } = ctx;
+  const provider = ctx.provider ?? providerFor(licenseKey, pcfg);
+  if (!provider) return { error: fail(401, "That Caelza key wasn't recognised.", "invalid_key") };
+  const r = await provider.lookupKey(licenseKey, ctx);
+  if (r.error) return { error: r.error };
+  const info = r.info;
+  const tier = pcfg.tiers[info.tier];
   if (!tier) return { error: fail(403, "That key isn't for Caelza Plus or Pro.", "not_a_caelza_plan") };
-  const trial = rec.status === "trialing";
+  const hash = await sha256Hex(licenseKey);
+  const period = periodOf(info, nowMs);
+  const p = info.provider;
   const acct = {
     hash,
-    rec,
+    provider: p,
+    info,
     tier,
-    period: periodOf(rec, nowMs),
-    allowance: micro(trial ? pcfg.trialCredits : tier.credits),
-    packKey: `paid:pack:${rec.userId ?? rec.id}`,
+    period,
+    allowance: micro(info.status === "trialing" ? pcfg.trialCredits : tier.credits),
+    packKey: `paid:pack:${p}:${info.userId}`,
+    usedKey: `paid:used:${p}:${info.accountId}:${period.id}`,
+    devKey: `paid:dev:${p}:${hash}`,
   };
-  acct.usedKey = `paid:used:${rec.id}:${acct.period.id}`;
-  if (!GOOD_STATUS.has(rec.status)) return { inactive: acct, error: fail(403, statusMessage(rec.status), "membership_inactive") };
+  if (!info.active) return { inactive: acct, error: fail(403, info.message, "membership_inactive") };
   return { acct };
 }
 
@@ -234,6 +247,151 @@ export async function charge(store, acct, costMicro, nowMs) {
   const ttl = Math.max(86400, Math.ceil((acct.period.endMs - nowMs) / 1000) + 45 * 86400);
   if (fromPlan + overage > 0) await store.incrBy(acct.usedKey, fromPlan + overage, ttl, nowMs);
   if (fromPack > 0) await store.incrBy(acct.packKey, -fromPack, 0, nowMs);
+}
+
+/*
+ * Refunds of credit packs. A refund takes back the refunded share of the
+ * pack: pack credits × (refunded so far ÷ amount paid), rounded down to the
+ * micro-dollar. Per payment the store keeps:
+ *   paid:payment:<p>:<pay>   "1" once credited, "refunded" while a refund beat the credit
+ *   paid:refunded:<p>:<pay>  the refunded share so far, JSON { refunded, paid } or { full: true }
+ *   paid:clawed:<p>:<pay>    micro-dollars of this pack taken back so far (the target,
+ *                            even when the balance was already spent and less came off)
+ * so each refund only takes the difference: partial refunds add up, a full
+ * refund after a partial takes the rest, and a repeat delivery takes nothing.
+ * `paid:refund:<p>:<pay>` is the marker the whole-pack version (PR #151) set;
+ * when it is there the whole pack was already taken back.
+ *
+ * Known gap: a refund and the late credit of its own payment handled in the
+ * very same instant can be off by that refund's share (no transactions in
+ * the store); the webhooks for one payment are seconds to days apart.
+ */
+const payKeys = (provider, paymentId) => ({
+  markerKey: `paid:payment:${provider}:${paymentId}`,
+  shareKey: `paid:refunded:${provider}:${paymentId}`,
+  clawKey: `paid:clawed:${provider}:${paymentId}`,
+  legacyKey: `paid:refund:${provider}:${paymentId}`,
+});
+
+/** A refunded share from cumulative amounts (any one unit); unknown amounts mean the whole pack. */
+export function refundShare(refunded, paid) {
+  const r = Number(refunded);
+  const p = Number(paid);
+  if (!Number.isFinite(r) || !Number.isFinite(p) || p <= 0 || r < 0) return { full: true };
+  if (r >= p) return { full: true };
+  return { refunded: Math.round(r), paid: Math.round(p) };
+}
+
+/** The micro-dollars of a `credits` pack a share covers, rounded down. */
+export function shareOf(credits, share) {
+  if (!share) return 0;
+  if (share.full) return credits;
+  if (!(share.paid > 0)) return credits;
+  return Math.min(credits, Math.floor((credits * Math.max(0, share.refunded)) / share.paid));
+}
+
+/** The larger of two shares (a refund only ever grows). */
+function moreOf(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.full) return a;
+  if (b.full) return b;
+  return a.refunded * b.paid >= b.refunded * a.paid ? a : b;
+}
+
+const readShare = async (store, key, nowMs) => {
+  try {
+    return JSON.parse((await store.getStr(key, nowMs)) ?? "null");
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Adds a credit pack to a balance, once per payment. When a refund beat the
+ * payment, only the part not refunded is credited (once). Returns the
+ * micro-dollars added, or null when nothing was (a repeat, or the whole pack
+ * was refunded first). Throws (markers undone) when the store fails, so the
+ * webhook answers 500 and the provider retries.
+ */
+export async function creditPack(store, { packKey, provider, paymentId, credits }, nowMs) {
+  const { markerKey, shareKey, clawKey, legacyKey } = payKeys(provider, paymentId);
+  const first = await store.set(markerKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+  if (first) {
+    try {
+      await store.incrBy(packKey, credits, 0, nowMs);
+    } catch (err) {
+      await store.del(markerKey).catch(() => {});
+      throw err;
+    }
+    return credits;
+  }
+  if ((await store.getStr(markerKey, nowMs)) !== "refunded") return null;
+  // The refund came first: credit what's left of the pack, once.
+  const lateKey = `${markerKey}:late`;
+  if (!(await store.set(lateKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs))) return null;
+  try {
+    await store.set(markerKey, "1", { ttl: PAYMENT_TTL }, nowMs);
+    const legacy = await store.getStr(legacyKey, nowMs);
+    const target = legacy ? credits : Math.max(await store.get(clawKey, nowMs), shareOf(credits, await readShare(store, shareKey, nowMs)));
+    const taken = Math.min(credits, target);
+    await store.set(clawKey, String(taken), { ttl: PAYMENT_TTL }, nowMs);
+    const rest = credits - taken;
+    if (rest > 0) await store.incrBy(packKey, rest, 0, nowMs);
+    return rest > 0 ? rest : null;
+  } catch (err) {
+    await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL }, nowMs).catch(() => {});
+    await store.del(lateKey).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Takes the refunded share of a pack back from a pack balance. `share` is the
+ * payment's refunded share so far (from `refundShare`; cumulative, so a
+ * repeat delivery changes nothing). `credits` is the pack's size, or 0 when
+ * the pack isn't known yet (the refund beat the payment): then only the share
+ * is recorded and the payment marker set, so the late credit adds just the
+ * rest. Clamped at 0 (credits already spent are not owed back), but the
+ * target is still recorded. Returns the micro-dollars taken (0 when nothing
+ * could come off the balance), or null when this refund was already counted.
+ */
+export async function clawBack(store, { packKey, provider, paymentId, credits, share }, nowMs) {
+  const { markerKey, shareKey, clawKey, legacyKey } = payKeys(provider, paymentId);
+  if (await store.getStr(legacyKey, nowMs)) return null; // whole pack already taken back
+  const prev = await readShare(store, shareKey, nowMs);
+  const next = moreOf(prev, share);
+  const grew = !prev || next !== prev;
+  if (grew) await store.set(shareKey, JSON.stringify(next), { ttl: PAYMENT_TTL }, nowMs);
+
+  // Mark the payment so a credit that hasn't landed yet credits only the rest.
+  const notCredited = await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+  const pending = notCredited || (await store.getStr(markerKey, nowMs)) === "refunded";
+  if (!credits) return grew ? 0 : null;
+
+  // How much more of this pack to take: the new target less what was already taken.
+  const target = shareOf(credits, next);
+  const before = await store.get(clawKey, nowMs);
+  if (target <= before) return pending && grew ? 0 : null;
+  let delta = target - before;
+  const after = await store.incrBy(clawKey, delta, PAYMENT_TTL, nowMs);
+  if (after > target) {
+    // Another refund for this payment counted at the same time: never past the target.
+    const back = Math.min(delta, after - target);
+    await store.incrBy(clawKey, -back, 0, nowMs);
+    delta -= back;
+    if (delta <= 0) return null;
+  }
+  if (pending) return 0; // the late credit subtracts it
+  try {
+    const have = Math.max(0, await store.get(packKey, nowMs));
+    const take = Math.min(have, delta);
+    if (take > 0) await store.incrBy(packKey, -take, 0, nowMs);
+    return take;
+  } catch (err) {
+    await store.incrBy(clawKey, -delta, 0, nowMs).catch(() => {});
+    throw err;
+  }
 }
 
 /** OpenRouter's `usage.cost` (dollars) as micro-dollars, or null when it isn't there. */
@@ -340,9 +498,10 @@ export async function me(ctx) {
   return json(200, {
     tier: acct.tier.id,
     name: acct.tier.name,
-    status: acct.rec.status,
+    billing: acct.provider,
+    status: acct.info.status,
     active: Boolean(r.acct),
-    message: r.acct ? null : statusMessage(acct.rec.status),
+    message: r.acct ? null : acct.info.message,
     credits: {
       currency: "usd",
       plan: asDollars(acct.allowance),
@@ -374,9 +533,10 @@ export async function chat(ctx) {
 
   const device = (request.headers.get("x-caelza-device") ?? "").trim();
   if (!device || device.length > 200) return fail(400, "This version of Caelza can't use Caelza Plus yet. Update the app and try again.", "no_device");
-  const seat = await store.addMember(`paid:dev:${acct.hash}`, await sha256Hex(device), pcfg.maxDevices, DEVICE_TTL, nowMs);
+  const seat = await store.addMember(acct.devKey, await sha256Hex(device), pcfg.maxDevices, DEVICE_TTL, nowMs);
   if (!seat.ok) {
-    return fail(403, `This Caelza key is already in use on ${pcfg.maxDevices} devices. Reset your license key on Whop to start over with this one.`, "device_limit");
+    const reset = acct.provider === "stripe" ? "Ask for a new key (\"Lost your key?\")" : "Reset your license key on Whop";
+    return fail(403, `This Caelza key is already in use on ${pcfg.maxDevices} devices. ${reset} to start over with this one.`, "device_limit");
   }
 
   const minute = Math.floor(nowMs / 60000);
@@ -449,104 +609,4 @@ export async function chat(ctx) {
     return new Response(answer, { status: 200, headers: out });
   }
   return fail(last === 429 ? 429 : 502, "That model is busy right now. Try again in a minute or pick another.", "upstream_busy");
-}
-
-/**
- * Takes a refunded pack's credits back from a pack balance, once per payment.
- * `markerKey` is the "this payment was credited" marker the credit side sets.
- * Clamped at 0 (credits already spent are not owed back). If the refund lands
- * before the payment's own webhook, the payment marker is set here so the
- * late credit is skipped. Returns what was taken, in micro-dollars, or null
- * when this refund was already handled.
- */
-export async function clawBack(store, { packKey, markerKey, refundKey, credits }, nowMs) {
-  const first = await store.set(refundKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-  if (!first) return null;
-  // Never credited (refund arrived first): block the credit, take nothing.
-  const notCredited = await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-  if (notCredited) return 0;
-  try {
-    const have = Math.max(0, await store.get(packKey, nowMs));
-    const take = Math.min(have, credits);
-    if (take > 0) await store.incrBy(packKey, -take, 0, nowMs);
-    return take;
-  } catch (err) {
-    await store.del(refundKey).catch(() => {});
-    throw err;
-  }
-}
-
-/**
- * POST /v1/whop/webhook. Verified first (lib/whop.mjs), then:
- *  - payment.succeeded for a credit-pack plan → add the pack to that Whop
- *    user's balance, once per payment id;
- *  - refund.created / refund.updated with status `succeeded` for a pack
- *    payment → take that pack's credits back (clamped at 0), once per
- *    payment even when both events arrive;
- *  - any membership.* event → forget the cached lookup, so a cancel or a
- *    failed payment bites on the next message instead of in 10 minutes.
- * Everything else is acknowledged and ignored.
- */
-export async function webhook(request, env, store, nowMs = Date.now()) {
-  const pcfg = paidSettings(env);
-  if (!pcfg.webhookSecret) return fail(503, "Webhooks aren't set up here.", "not_configured");
-  const text = await request.text();
-  if (text.length > 1_000_000) return fail(413, "Too large.", "too_large");
-  const v = await verifyWebhook(pcfg.webhookSecret, request.headers, text, nowMs);
-  if (!v.ok) return fail(401, "Bad signature.", "bad_signature");
-  let ev;
-  try {
-    ev = JSON.parse(text);
-  } catch {
-    return fail(400, "Not JSON.", "bad_request");
-  }
-  const type = String(ev?.type ?? "");
-  const d = ev?.data ?? {};
-
-  if (type === "payment.succeeded") {
-    const credits = pcfg.packs.get(d.variant_id ?? d.plan_id ?? d.plan?.id ?? "");
-    const user = d.user?.id ?? d.user_id ?? null;
-    if (!credits || !d.id) return json(200, { ok: true, ignored: "not_a_pack" });
-    if (!user) return json(200, { ok: true, ignored: "no_user" });
-    const marker = `paid:payment:${d.id}`;
-    const first = await store.set(marker, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
-    if (!first) return json(200, { ok: true, duplicate: true });
-    try {
-      await store.incrBy(`paid:pack:${user}`, credits, 0, nowMs);
-    } catch {
-      await store.del(marker).catch(() => {});
-      return fail(500, "Couldn't add the pack; Whop will retry.", "store_failed");
-    }
-    return json(200, { ok: true, credited: asDollars(credits) });
-  }
-
-  if (type === "refund.created" || type === "refund.updated") {
-    const p = d.payment ?? {};
-    const credits = pcfg.packs.get(p.plan?.id ?? p.plan_id ?? p.variant_id ?? "");
-    const user = p.user?.id ?? p.user_id ?? null;
-    if (!credits || !p.id) return json(200, { ok: true, ignored: "not_a_pack" });
-    if (String(d.status ?? "") !== "succeeded") return json(200, { ok: true, ignored: "refund_not_final" });
-    if (!user) return json(200, { ok: true, ignored: "no_user" });
-    let took;
-    try {
-      took = await clawBack(store, { packKey: `paid:pack:${user}`, markerKey: `paid:payment:${p.id}`, refundKey: `paid:refund:${p.id}`, credits }, nowMs);
-    } catch {
-      return fail(500, "Couldn't take the pack back; Whop will retry.", "store_failed");
-    }
-    if (took === null) return json(200, { ok: true, duplicate: true });
-    return json(200, { ok: true, refunded: asDollars(took) });
-  }
-
-  if (type.startsWith("membership.")) {
-    const keys = [];
-    if (typeof d.id === "string") {
-      const h = await store.getStr(`paid:memkey:${d.id}`, nowMs);
-      if (h) keys.push(`paid:lic:${h}`, `paid:memkey:${d.id}`);
-    }
-    if (typeof d.license_key === "string" && d.license_key) keys.push(`paid:lic:${await sha256Hex(d.license_key)}`);
-    if (keys.length) await store.del(...keys);
-    return json(200, { ok: true, cleared: keys.length > 0 });
-  }
-
-  return json(200, { ok: true, ignored: type || "unknown" });
 }
