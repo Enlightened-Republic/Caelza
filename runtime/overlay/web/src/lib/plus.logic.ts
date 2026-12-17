@@ -25,10 +25,10 @@
 // so this file stays plain TypeScript with no imports.
 
 /** The plans page: buy Plus or Pro, packs, and (Stripe) manage billing. One constant. */
-export const PLANS_URL = "https://enlightenedrepublic.tech/caelza/plans";
+export const PLANS_URL = "https://www.enlightenedrepublic.tech/caelza/plans/";
 
 /** Stripe's customer portal is reached from the plans page's manage section. */
-export const STRIPE_MANAGE_URL = `${PLANS_URL}#manage`;
+export const STRIPE_MANAGE_URL = `${PLANS_URL}#billing`;
 
 /** Whop's own place to manage a membership. */
 export const WHOP_MANAGE_URL = "https://whop.com/hub";

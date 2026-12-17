@@ -51,8 +51,8 @@ const ME = {
 };
 
 test("one plans page, and Manage billing goes where each shop keeps it", () => {
-  assert.equal(PLANS_URL, "https://enlightenedrepublic.tech/caelza/plans");
-  assert.equal(STRIPE_MANAGE_URL, `${PLANS_URL}#manage`);
+  assert.equal(PLANS_URL, "https://www.enlightenedrepublic.tech/caelza/plans/");
+  assert.equal(STRIPE_MANAGE_URL, `${PLANS_URL}#billing`);
   assert.equal(manageUrl("stripe"), STRIPE_MANAGE_URL);
   assert.equal(manageUrl("whop"), WHOP_MANAGE_URL);
   assert.equal(manageUrl(null), WHOP_MANAGE_URL);
