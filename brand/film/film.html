@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Caelza — film</title>
+<script>if (/[?&]v\b/.test(location.search)) document.documentElement.classList.add("vert");</script>
 <style>
 @font-face { font-family: 'Inter Tight'; font-weight: 400; src: url(assets/InterTight-400.ttf); }
 @font-face { font-family: 'Inter Tight'; font-weight: 700; src: url(assets/InterTight-700.ttf); }
@@ -73,7 +74,55 @@ html, body { background: #000; overflow: hidden; }
 .plat { font-family: 'JetBrains Mono', monospace; font-size: 22px; letter-spacing: .22em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
 .plat span { color: var(--cyan); }
 .fine { font-family: 'JetBrains Mono', monospace; font-size: 15px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
-#icon { width: 1380px; left: 270px; top: 165px; filter: drop-shadow(0 0 80px rgba(123, 107, 255, .5)); }
+/* the app icon: the mark on the cosmic backdrop inside the neon gradient frame */
+#icon { width: 600px; height: 600px; left: 660px; top: 240px; border-radius: 136px; padding: 14px; background: linear-gradient(135deg, #22e6ff 0%, #7b6bff 50%, #b44fff 100%);
+  box-shadow: 0 0 110px rgba(123, 107, 255, .65), 0 0 34px rgba(34, 230, 255, .45), 0 50px 120px rgba(0, 0, 0, .6); }
+#icon .in { position: relative; width: 572px; height: 572px; border-radius: 122px; overflow: hidden;
+  background: radial-gradient(ellipse 70% 60% at 20% 12%, rgba(180, 79, 255, .32), transparent 70%), radial-gradient(ellipse 60% 55% at 85% 88%, rgba(123, 107, 255, .28), transparent 70%), #07051a; }
+#icon .in > * { position: absolute; }
+#iconstars { inset: 0; }
+#icon .idots { inset: 0; background-image: radial-gradient(circle at 1px 1px, rgba(34, 230, 255, .22) 1.1px, transparent 0); background-size: 17px 17px; -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 62%); }
+#imark { inset: 9%; } #imark svg { width: 100%; height: 100%; overflow: visible; }
+.vbr { display: none; }
+
+/* ---------- 9:16 (film.html?v): the phone is the hero, titles sit above it */
+.vert #stage, .vert #stars, .vert #grain { width: 1080px; height: 1920px; }
+.vert .bar { display: none; }
+.vert .cold { width: 1080px; font-size: 60px; }
+.vert #c1, .vert #c2 { top: 850px !important; }
+.vert #mark { left: 280px !important; top: 560px !important; }
+.vert #pres { left: 0 !important; width: 1080px; text-align: center; top: 1062px !important; }
+.vert #wm { left: 540px !important; top: 1112px !important; font-size: 150px !important; }
+.vert #tag { left: 0 !important; width: 1080px; text-align: center; top: 1300px !important; }
+.vert .scene > .eyebrow { left: 90px !important; top: 236px !important; font-size: 24px; }
+.vert .scene > .title { left: 84px !important; top: 292px !important; font-size: 108px !important; }
+.vert .scene > .sub { left: 90px !important; top: 546px !important; max-width: 900px !important; font-size: 38px; }
+.vert .scene > .rig { left: 540px !important; top: 1330px !important; }
+.vert .scene > .floor { left: 540px !important; top: 1900px !important; }
+.vert #t4a, .vert #t4b { left: 84px !important; top: 236px !important; width: 920px !important; }
+.vert #t4a .eyebrow, .vert #t4b .eyebrow { font-size: 24px; }
+.vert #t4a .title, .vert #t4b .title { top: 56px !important; font-size: 108px; }
+.vert #t4a .sub, .vert #t4b .sub { top: 310px !important; max-width: 900px; font-size: 38px; }
+.vert #s4 > .rig { top: 1500px !important; }
+.vert #nova4 { left: 810px !important; top: 1560px !important; width: 230px !important; }
+.vert #s6 > .rig:has(#p6a) { left: 292px !important; top: 1370px !important; }
+.vert #s6 > .rig:has(#p6b) { left: 786px !important; top: 1320px !important; }
+.vert #s6 > .floor { display: none; }
+.vert #s7 > .eyebrow { top: 200px !important; } .vert #s7 > .title { top: 252px !important; }
+.vert #lookcard { left: 267px !important; top: 520px !important; }
+.vert #s7 > .rig { top: 1730px !important; }
+.vert #nova8 { left: 44px !important; top: 1560px !important; } .vert #cael8 { left: 886px !important; top: 1580px !important; }
+.vert #icon { left: 240px !important; top: 600px !important; }
+.vert #lock { width: 1080px !important; height: 1920px !important; }
+.vert #fpres, .vert #ftag, .vert #fcta, .vert #fplat, .vert #ffine { width: 1080px !important; }
+.vert #fpres { top: 600px !important; }
+.vert #fmark { left: 390px !important; top: 650px !important; width: 300px !important; height: 300px !important; }
+.vert #fwm { left: 540px !important; top: 980px !important; font-size: 150px !important; }
+.vert #ftag { top: 1172px !important; font-size: 42px; }
+.vert #frule { left: 240px !important; top: 1258px !important; }
+.vert #fcta { top: 1296px !important; }
+.vert #fplat { top: 1384px !important; line-height: 2.1; } .vert #fplat .vbr { display: block; } .vert #fplat .hsep { display: none; }
+.vert #ffine { top: 1520px !important; }
 </style>
 </head>
 <body>
@@ -181,7 +230,7 @@ html, body { background: #000; overflow: hidden; }
 
   <!-- 9 · finale -->
   <div class="scene" id="s9">
-    <img id="icon" src="assets/icon-art.png">
+      <div id="icon"><div class="in"><canvas id="iconstars" width="572" height="572"></canvas><div class="idots"></div><div id="imark"></div></div></div>
     <div id="lock" style="left:0; top:0; width:1920px; height:1080px">
       <div class="presents" id="fpres" style="position:absolute; left:0; width:1920px; text-align:center; top:300px">ENLIGHTENED REPUBLIC™ PRESENTS</div>
       <div id="fmark" style="position:absolute; left:432px; top:322px; width:270px; height:270px"></div>
@@ -189,7 +238,7 @@ html, body { background: #000; overflow: hidden; }
       <div class="tagline" id="ftag" style="position:absolute; left:0; width:1920px; text-align:center; top:590px">Your own AI, living on your own hardware.</div>
       <div class="rule" id="frule" style="position:absolute; left:660px; top:672px; width:600px"></div>
       <div class="cta" id="fcta" style="position:absolute; left:0; width:1920px; text-align:center; top:700px">Free to start<i>·</i>No account<i>·</i>No API key</div>
-      <div class="plat" id="fplat" style="position:absolute; left:0; width:1920px; text-align:center; top:776px">Android <span>/</span> Windows <span>/</span> Linux &nbsp;&nbsp;·&nbsp;&nbsp; enlightenedrepublic.tech</div>
+      <div class="plat" id="fplat" style="position:absolute; left:0; width:1920px; text-align:center; top:776px">Android <span>/</span> Windows <span>/</span> Linux<span class="hsep"> &nbsp;&nbsp;·&nbsp;&nbsp; </span><span class="vbr"></span>enlightenedrepublic.tech</div>
       <div class="fine" id="ffine" style="position:absolute; left:0; width:1920px; text-align:center; top:850px">Early testing build · v0.8.12 · EST. 2026</div>
     </div>
   </div>

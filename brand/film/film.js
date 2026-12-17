@@ -1,5 +1,7 @@
 // Caelza film: a deterministic timeline. window.seek(t) puts every pixel at time t.
 const D = 62.4, FPS = 30;
+const V = document.documentElement.classList.contains('vert'), W = V ? 1080 : 1920, H = V ? 1920 : 1080;
+const PS = V ? 1.3 : 0.95, RV = V ? 0.5 : 1;   // phone scale and how far phones turn, per format
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const tl = gsap.timeline({ paused: true });
 const cam = { stars: 1, warp: 0 };
@@ -10,8 +12,9 @@ const linesIn = (sel, t, o = {}) => tl.fromTo(sel, { yPercent: 55, opacity: 0, f
 const fadeOut = (sel, t, d = 0.5) => tl.to(sel, { opacity: 0, filter: 'blur(10px)', duration: d, ease: 'power2.in' }, t);
 const textIn = (sc, t) => { linesIn(`${sc} .eyebrow`, t, { d: 0.6 }); linesIn(`${sc} .title .line`, t + 0.1); linesIn(`${sc} .sub`, t + 0.45, { d: 0.8 }); };
 const phoneIn = (id, t, from, to, hold, drift) => {
-  tl.fromTo(id, { y: 300, opacity: 0, scale: 0.84, rotationY: from.ry, rotationX: 12, ...from }, { y: 0, opacity: 1, scale: 0.95, rotationX: 4, ...to, duration: 1.2, ease: 'power3.out' }, t);
-  tl.to(id, { ...drift, duration: hold - 1.2, ease: 'sine.inOut' }, t + 1.2);
+  const turn = (o) => (o.rotationY === undefined ? o : { ...o, rotationY: o.rotationY * RV });
+  tl.fromTo(id, { y: 300, opacity: 0, scale: PS * 0.88, rotationX: 12, ...turn(from) }, { y: 0, opacity: 1, scale: PS, rotationX: 4, ...turn(to), duration: 1.2, ease: 'power3.out' }, t);
+  tl.to(id, { ...turn(drift), duration: hold - 1.2, ease: 'sine.inOut' }, t + 1.2);
 };
 const flash = (t, a = 0.16, d = 0.5) => tl.fromTo('#flash', { opacity: a }, { opacity: 0, duration: d, ease: 'power2.out', immediateRender: false }, t);
 
@@ -34,7 +37,7 @@ scene('#s1', 0, 7.2, 0.01, 0.3);
 tl.set('#c2, #c3', { opacity: 0 }, 0);
 linesIn('#c1 .line', 0.7, { d: 1.0, s: 0.35 }); fadeOut('#c1', 2.3, 0.45);
 linesIn('#c2 .line', 2.75, { d: 1.0, s: 0.35 }); tl.set('#c2', { opacity: 1 }, 2.7); fadeOut('#c2', 4.35, 0.45);
-tl.set('#c3', { opacity: 1, top: 850 }, 4.7); linesIn('#c3 .line', 5.0, { d: 0.9 }); fadeOut('#c3', 6.7, 0.4);
+tl.set('#c3', { opacity: 1, top: V ? 1480 : 850 }, 4.7); linesIn('#c3 .line', 5.0, { d: 0.9 }); fadeOut('#c3', 6.7, 0.4);
 
 // ---------- 2 · the mark (4.8 – 12.0)
 scene('#s2', 4.7, 12.0, 0.1, 0.3);
@@ -55,7 +58,8 @@ tl.to('#mark .bolt', { strokeDashoffset: 0, duration: 0.7, ease: 'power2.out' },
 tl.to('#mark .body', { opacity: 1, duration: 0.5 }, 7.3);
 tl.to('#mark .minor', { opacity: 1, duration: 0.8 }, 7.6);
 tl.fromTo('#mark', { scale: 1.12 }, { scale: 1, duration: 0.9, ease: 'power3.out' }, 7.2);
-tl.to('#mark', { x: -540, scale: 0.72, duration: 0.9, ease: 'power3.inOut' }, 8.0);
+tl.to('#mark', V ? { y: -130, scale: 0.86, duration: 0.9, ease: 'power3.inOut' } : { x: -540, scale: 0.72, duration: 0.9, ease: 'power3.inOut' }, 8.0);
+if (V) gsap.set('#wm, #fwm', { xPercent: -50 });
 tl.fromTo('#wm', { clipPath: 'inset(-20% 100% -20% 0%)', x: -60 }, { clipPath: 'inset(-20% -5% -20% 0%)', x: 0, duration: 1.0, ease: 'power3.out' }, 8.45);
 tl.fromTo('#pres', { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.7, ease: 'power2.out' }, 8.9);
 tl.fromTo('#tag', { opacity: 0, y: 24, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.8, ease: 'power3.out' }, 9.2);
@@ -68,8 +72,8 @@ phoneIn('#p3', 12.05, { rotationY: -42 }, { rotationY: -15 }, 7.1, { rotationY: 
 
 // ---------- 4 · chat (19.2 – 28.8)
 scene('#s4', 19.2, 28.8); flash(19.2);
-tl.fromTo('#p4', { y: 380, opacity: 0, scale: 1.0, rotationY: 40, rotationX: 10 }, { y: -96, opacity: 1, scale: 1.3, rotationY: 13, rotationX: 3, duration: 1.3, ease: 'power3.out' }, 19.2);
-tl.to('#p4', { rotationY: 6, y: -128, scale: 1.36, duration: 8.2, ease: 'sine.inOut' }, 20.5);
+tl.fromTo('#p4', { y: 380, opacity: 0, scale: V ? 1.2 : 1.0, rotationY: 40 * RV, rotationX: 10 }, { y: V ? -40 : -96, opacity: 1, scale: V ? 1.5 : 1.3, rotationY: 13 * RV, rotationX: 3, duration: 1.3, ease: 'power3.out' }, 19.2);
+tl.to('#p4', { rotationY: 6 * RV, y: V ? -80 : -128, scale: V ? 1.58 : 1.36, duration: 8.2, ease: 'sine.inOut' }, 20.5);
 tl.set('#t4b', { autoAlpha: 0 }, 0);
 linesIn('#t4a .eyebrow', 19.5, { d: 0.6 }); linesIn('#t4a .title .line', 19.6); linesIn('#t4a .sub', 19.95, { d: 0.8 });
 tl.to('#t4a', { autoAlpha: 0, x: -30, filter: 'blur(10px)', duration: 0.4, ease: 'power2.in' }, 23.55);
@@ -85,16 +89,16 @@ phoneIn('#p5', 28.85, { rotationY: -42 }, { rotationY: -15 }, 4.7, { rotationY: 
 // ---------- 6 · body (33.6 – 40.8)
 scene('#s6', 33.6, 40.8); flash(33.6);
 textIn('#s6', 33.85);
-tl.fromTo('#p6a', { y: 340, opacity: 0, scale: 0.7, rotationY: -40, rotationX: 10 }, { y: 0, opacity: 1, scale: 0.84, rotationY: -20, rotationX: 4, duration: 1.2, ease: 'power3.out' }, 33.65);
-tl.fromTo('#p6b', { y: 420, opacity: 0, scale: 0.8, rotationY: -40, rotationX: 10 }, { y: 0, opacity: 1, scale: 0.98, rotationY: -14, rotationX: 4, duration: 1.3, ease: 'power3.out' }, 33.85);
-tl.to('#p6a', { rotationY: -14, y: -14, duration: 5.8, ease: 'sine.inOut' }, 34.9);
-tl.to('#p6b', { rotationY: -7, y: 12, scale: 1.02, duration: 5.6, ease: 'sine.inOut' }, 35.2);
+tl.fromTo('#p6a', { y: 340, opacity: 0, scale: 0.7, rotationY: -40, rotationX: 10 }, { y: 0, opacity: 1, scale: V ? 1.08 : 0.84, rotationY: -20 * RV, rotationX: 4, duration: 1.2, ease: 'power3.out' }, 33.65);
+tl.fromTo('#p6b', { y: 420, opacity: 0, scale: 0.8, rotationY: -40, rotationX: 10 }, { y: 0, opacity: 1, scale: V ? 1.16 : 0.98, rotationY: -14 * RV, rotationX: 4, duration: 1.3, ease: 'power3.out' }, 33.85);
+tl.to('#p6a', { rotationY: -14 * RV, y: -14, duration: 5.8, ease: 'sine.inOut' }, 34.9);
+tl.to('#p6b', { rotationY: -7 * RV, y: 12, scale: V ? 1.2 : 1.02, duration: 5.6, ease: 'sine.inOut' }, 35.2);
 
 // ---------- 7 · looks (40.8 – 48.0)
 scene('#s7', 40.8, 48.0); flash(40.8, 0.3);
 tl.fromTo('#lookcard', { scale: 0.7, opacity: 0, rotation: -8 }, { scale: 1, opacity: 1, rotation: -3, duration: 0.8, ease: 'back.out(1.6)' }, 40.85);
 tl.to('#lookcard', { rotation: 2, scale: 1.05, duration: 6.2, ease: 'sine.inOut' }, 41.65);
-phoneIn('#p7', 40.9, { rotationY: 40 }, { rotationY: 12 }, 7.0, { rotationY: 5 });
+phoneIn('#p7', 40.9, { rotationY: 40 }, V ? { rotationY: 0, scale: 1.12 } : { rotationY: 12 }, 7.0, { rotationY: V ? 0 : 5 });
 linesIn('#s7 .eyebrow', 41.1, { d: 0.6 }); linesIn('#s7 .title .line', 41.2);
 
 // ---------- 8 · town (48.0 – 52.8)
@@ -106,7 +110,7 @@ tl.fromTo('#cael8', { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.8, ea
 
 // ---------- 9 · finale (52.8 – 62.4)
 scene('#s9', 52.8, D, 0.05); flash(52.8, 1, 0.8);
-tl.fromTo('#icon', { scale: 1.3, opacity: 0, transformOrigin: '50% 50%' }, { scale: 1, opacity: 1, duration: 3.8, ease: 'power2.out' }, 52.8);
+tl.fromTo('#icon', { scale: 1.45, opacity: 0, rotation: -6, transformOrigin: '50% 50%' }, { scale: V ? 1.25 : 1.1, opacity: 1, rotation: 0, duration: 3.6, ease: 'power2.out' }, 52.8);
 tl.to('#icon', { scale: 0.9, opacity: 0, filter: 'blur(14px)', duration: 0.6, ease: 'power2.in' }, 56.2);
 tl.set('#lock', { autoAlpha: 0 }, 0); tl.set('#lock', { autoAlpha: 1 }, 56.6);
 tl.fromTo('#fmark', { scale: 0.3, opacity: 0, rotation: -25 }, { scale: 1, opacity: 1, rotation: 0, duration: 0.9, ease: 'back.out(1.7)' }, 56.7);
@@ -117,8 +121,9 @@ tl.fromTo('#frule', { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: 'power3.out
 tl.fromTo('#fcta', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, 58.35);
 tl.fromTo('#fplat', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, 58.7);
 tl.fromTo('#ffine', { opacity: 0 }, { opacity: 1, duration: 0.8 }, 59.2);
-tl.fromTo('#lock', { scale: 1.2, transformOrigin: '50% 54%' }, { scale: 1.27, duration: 5.8, ease: 'none' }, 56.6);
-$('#fmark').innerHTML = $('#mark').innerHTML;
+tl.fromTo('#lock', { scale: V ? 1.14 : 1.2, transformOrigin: V ? '50% 54%' : '50% 54%' }, { scale: V ? 1.2 : 1.27, duration: 5.8, ease: 'none' }, 56.6);
+$('#fmark').innerHTML = $('#mark').innerHTML; $('#imark').innerHTML = $('#mark').innerHTML;
+for (const sel of ['#fmark', '#imark']) { gsap.set(`${sel} .bolt, ${sel} .spine`, { strokeDasharray: 'none', strokeDashoffset: 0 }); gsap.set(`${sel} .body, ${sel} .minor, ${sel} .star`, { opacity: 1, scale: 1, rotation: 0 }); }
 
 // ---------- recordings: film time -> recording time (seconds), piecewise
 const RECS = {
@@ -151,15 +156,17 @@ function spriteFrame(el, t) {
 // ---------- stars + grain
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 const R = rng(2026);
-const STARS = Array.from({ length: 520 }, () => ({ x: R() * 1920, y: R() * 1080, z: 0.15 + R() * R() * 0.85, ph: R() * 6.28, sp: 0.6 + R() * 2.2, hue: R() }));
+const STARS = Array.from({ length: 520 }, () => ({ x: R() * W, y: R() * H, z: 0.15 + R() * R() * 0.85, ph: R() * 6.28, sp: 0.6 + R() * 2.2, hue: R() }));
+$('#stars').width = W; $('#stars').height = H; if (V) { $('#grain').width = 270; $('#grain').height = 480; }
 const sctx = $('#stars').getContext('2d');
+{ const c = $('#iconstars').getContext('2d'), r = rng(88); for (let i = 0; i < 150; i++) { const z = r() * r(), h = r(); c.fillStyle = h < 0.15 ? `rgba(34,230,255,${0.4 + z})` : h < 0.3 ? `rgba(180,79,255,${0.4 + z})` : `rgba(234,252,255,${0.35 + z})`; c.beginPath(); c.arc(r() * 572, r() * 572, 0.6 + z * 2.4, 0, 6.2832); c.fill(); } }
 function drawStars(t) {
-  sctx.clearRect(0, 0, 1920, 1080);
+  sctx.clearRect(0, 0, W, H);
   for (const s of STARS) {
     // a slow push forward: stars drift out from the centre, nearer ones faster
     const k = 1 + (t * 0.012 + 0.0) * s.z * 3;
-    let x = 960 + (s.x - 960) * k - t * 3 * s.z, y = 540 + (s.y - 540) * k;
-    x = ((x % 1920) + 1920) % 1920; y = ((y % 1080) + 1080) % 1080;
+    let x = W / 2 + (s.x - W / 2) * k - t * 3 * s.z, y = H / 2 + (s.y - H / 2) * k;
+    x = ((x % W) + W) % W; y = ((y % H) + H) % H;
     const tw = 0.55 + 0.45 * Math.sin(t * s.sp + s.ph);
     const a = Math.min(1, s.z * 1.5) * tw * cam.stars, r = 0.5 + s.z * 1.7;
     sctx.fillStyle = s.hue < 0.12 ? `rgba(34,230,255,${a})` : s.hue < 0.22 ? `rgba(180,79,255,${a})` : `rgba(234,252,255,${a})`;
@@ -167,7 +174,7 @@ function drawStars(t) {
     if (s.z > 0.7) { sctx.fillStyle = `rgba(234,252,255,${a * 0.12})`; sctx.beginPath(); sctx.arc(x, y, r * 4, 0, 6.2832); sctx.fill(); }
   }
 }
-const gctx = $('#grain').getContext('2d'); const gimg = gctx.createImageData(480, 270);
+const gctx = $('#grain').getContext('2d'); const gimg = gctx.createImageData(V ? 270 : 480, V ? 480 : 270);
 function drawGrain(frame) { const r = rng(frame * 7919 + 13); const d = gimg.data; for (let i = 0; i < d.length; i += 4) { const v = (r() * 255) | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } gctx.putImageData(gimg, 0, 0); }
 
 // ---------- seek
