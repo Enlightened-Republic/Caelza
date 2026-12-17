@@ -162,10 +162,23 @@ export function localRef(refs: ReadonlyArray<string>): string | null {
   return refs.find((r) => LOCAL_KIND.test(r)) ?? null;
 }
 
-/** Whether a provider is a key brain (not local, not Caelza Free). */
+/** Caelza Plus / Pro's provider (plus.logic PLUS_REF; a string here so this file has no imports). Its key is the person's plan, not one of their own keys. */
+export const PLUS_PROVIDER = "custom.caelza_plus";
+
+/** Whether a provider is a key brain (not local, not Caelza Free, not Caelza Plus). */
 export function isKeyRef(ref: string | null | undefined, freeRef: string): boolean {
   const r = (ref ?? "").trim();
-  return r !== "" && r !== freeRef && !LOCAL_KIND.test(r);
+  return r !== "" && r !== freeRef && r !== PLUS_PROVIDER && !LOCAL_KIND.test(r);
+}
+
+/** Every agent in the config, from an `agents` listing (`agents.<name>.…` paths), in the order found. */
+export function agentNames(paths: ReadonlyArray<string>): string[] {
+  const out: string[] = [];
+  for (const p of paths) {
+    const m = /^agents\.([A-Za-z0-9_-]+)\./.exec(p);
+    if (m && !out.includes(m[1]!)) out.push(m[1]!);
+  }
+  return out;
 }
 
 /**

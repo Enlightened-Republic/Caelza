@@ -16,6 +16,7 @@ import { ELEVEN_PATH, ELEVEN_MODEL, ELEVEN_SECTION, elevenOps } from "@/lib/voic
 import { getElevenLabsVoices } from "@/lib/voice";
 import { KEY_ALIAS } from "@/pages/setup/setup.logic";
 import {
+  agentNames,
   isKeyRef,
   keyPath,
   localRef,
@@ -28,6 +29,7 @@ import {
   type ConnectionId,
 } from "@/lib/connections.logic";
 import { FREE_REF } from "@/lib/freeTier.logic";
+import { plusSaved } from "@/lib/plus.logic";
 import { pruneBrain } from "@/lib/backupBrains";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" && v !== "<unset>" ? v.trim() : null);
@@ -48,16 +50,19 @@ export interface ConnectionsState {
   set: Record<ConnectionId, boolean>;
   /** The agent's MCP bundles (kept when Maton is added or removed). */
   bundles: string[];
+  /** Every agent and the brain it is on (`<kind>.<alias>`), the owner's first; each has its own Model list. */
+  agents: { name: string; provider: string | null }[];
+  /** A Caelza Plus / Pro key is saved (only "populated", never the key). */
+  plus: boolean;
 }
 
-async function agents(): Promise<string[]> {
+async function agentList(): Promise<{ names: string[]; providers: Record<string, string | null> }> {
   const r = await listProps("agents").catch(() => null);
-  const names = new Set<string>();
-  for (const e of r?.entries ?? []) {
-    const m = /^agents\.([A-Za-z0-9_-]+)\./.exec(e.path);
-    if (m) names.add(m[1]!);
-  }
-  return [...names];
+  const entries = r?.entries ?? [];
+  const names = agentNames(entries.map((e) => e.path));
+  const providers: Record<string, string | null> = {};
+  for (const n of names) providers[n] = str(entries.find((e) => e.path === `agents.${n}.model_provider`)?.value);
+  return { names, providers };
 }
 
 /** The owner's agent: `main` when it is there, else the first one that is not Cael. */
@@ -67,7 +72,8 @@ export function ownerAgent(names: ReadonlyArray<string>): string {
 }
 
 export async function readConnections(): Promise<ConnectionsState> {
-  const agent = ownerAgent(await agents());
+  const listed = await agentList();
+  const agent = ownerAgent(listed.names);
   const [provider, providers, servers, bundles, eleven] = await Promise.all([
     getProp(`agents.${agent}.model_provider`).then((p) => str(p.value)).catch(() => null),
     listProps("providers.models").then((r) => r.entries as ListedProp[]).catch(() => [] as ListedProp[]),
@@ -80,6 +86,15 @@ export async function readConnections(): Promise<ConnectionsState> {
   const models: Record<string, string | null> = {};
   for (const r of refs) models[r] = str(providers.find((e) => e.path === `providers.models.${r}.model`)?.value);
   const model = provider ? (models[provider] ?? null) : null;
+  // A listing may leave an agent's provider out: ask for the ones it didn't give.
+  const others = await Promise.all(
+    listed.names
+      .filter((n) => n !== agent)
+      .map(async (name) => ({
+        name,
+        provider: listed.providers[name] ?? (await getProp(`agents.${name}.model_provider`).then((p) => str(p.value)).catch(() => null)),
+      })),
+  );
   return {
     agent,
     provider,
@@ -88,6 +103,8 @@ export async function readConnections(): Promise<ConnectionsState> {
     keys,
     models,
     bundles,
+    agents: [{ name: agent, provider }, ...others],
+    plus: plusSaved(providers),
     set: {
       // A key brain stays saved while the agent is on Caelza Free or the local model.
       brain: keys.length > 0,

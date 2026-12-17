@@ -162,7 +162,7 @@ export interface BrainChoice {
 /** The Simple Dashboard's three brains, in the order a newcomer reads them. */
 export const BRAIN_CHOICES: ReadonlyArray<BrainChoice> = [
   { kind: "local", title: "Free", line: "Thinks right here on your device. Private, a little slower." },
-  { kind: "plus", title: "Faster", line: "A quicker brain with a Caelza Plus subscription.", soon: true },
+  { kind: "plus", title: "Faster", line: "A quicker brain with a Caelza Plus subscription. No key of your own needed." },
   { kind: "key", title: "Bring your own key", line: "Use a cloud brain you already pay for." },
 ];
 
@@ -172,6 +172,7 @@ const LOCAL = /llama|ollama|local|lmstudio/i;
 export function brainKind(provider: string | null | undefined): BrainKind | null {
   const p = (provider ?? "").trim();
   if (!p) return null;
+  if (p === "custom.caelza_plus") return "plus";
   return LOCAL.test(p) ? "local" : "key";
 }
 

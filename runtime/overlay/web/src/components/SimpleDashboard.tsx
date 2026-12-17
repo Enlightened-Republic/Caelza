@@ -34,7 +34,9 @@ export function SimpleDashboard({ provider, model, spendUsd }: SimpleDashboardPr
             ? "No brain yet. Tap one below so your agent can think."
             : kind === "local"
               ? `Thinking on this device${name ? ` with ${name}` : ""}. Free and private.`
-              : `Thinking in the cloud${name ? ` with ${name}` : ""}, with your own key.`}
+              : kind === "plus"
+                ? `Thinking in the cloud${name ? ` with ${name}` : ""}, on Caelza Plus.`
+                : `Thinking in the cloud${name ? ` with ${name}` : ""}, with your own key.`}
         </p>
         <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Brains">
           {BRAIN_CHOICES.map((b) => {
@@ -71,7 +73,7 @@ export function SimpleDashboard({ provider, model, spendUsd }: SimpleDashboardPr
                 </span>
                 <span className="block text-xs text-pc-text-faint">{b.line}</span>
                 {!disabled ? (
-                  <span className="mt-1 block text-xs text-pc-accent">{on ? (b.kind === "key" ? "Change key or model" : "Set up again") : "Use this"}</span>
+                  <span className="mt-1 block text-xs text-pc-accent">{on ? (b.kind === "key" ? "Change key or model" : b.kind === "plus" ? "See credits" : "Set up again") : "Use this"}</span>
                 ) : null}
               </button>
             );

@@ -7,7 +7,9 @@
 // each card from words written here (no model call; Cael only explains).
 // Below them: Caelza Free (one tap, off by default, needs crash and error
 // reports on), and ONE model picker over every saved brain (each key, Caelza
-// Free, the local model). Turning Caelza Free on or off, or picking a model,
+// Free, the local model), one list per agent. Caelza Plus / Pro (PlusCard.tsx):
+// paste the key from the email, Test, Save, and see the plan's credits.
+// Turning Caelza Free on or off, or picking a model,
 // only moves the agent: every saved key stays saved. Last: Backup brains, the
 // list the agent carries on with when its brain runs out of credit or can't be
 // reached (BackupBrains.tsx).
@@ -38,6 +40,8 @@ import { defaultModel, modelRows, providerById, type Catalog } from "../setup/se
 import catalogJson from "../setup/models.json";
 import ModelPicker from "./ModelPicker";
 import BackupBrains from "./BackupBrains";
+import PlusCard from "./PlusCard";
+import { isPlus } from "@/lib/plus.logic";
 
 const catalog = catalogJson as unknown as Catalog;
 const MUTED = { color: "var(--pc-text-muted)" } as const;
@@ -363,6 +367,12 @@ export default function Connections() {
     };
   }, [round]);
 
+  // `/connections#plus` (the Simple dashboard's "Faster" card): bring the Caelza Plus card into view once it's there.
+  useEffect(() => {
+    if (!st || typeof window === "undefined" || window.location.hash !== "#plus") return;
+    document.getElementById("plus")?.scrollIntoView({ block: "start" });
+  }, [st]);
+
   const refresh = () => setRound((n) => n + 1);
   const provider = providerById(catalog, company);
   const brainCard = useMemo(() => {
@@ -378,6 +388,8 @@ export default function Connections() {
   const brainNow = st?.provider
     ? isFree(st.provider)
       ? `Your agent is on Caelza Free${st.model ? ` (${brainName(st.model)})` : ""}.`
+      : isPlus(st.provider)
+        ? `Your agent is on Caelza Plus${st.model ? ` (${brainName(st.model)})` : ""}.`
       : st.keys.includes(st.provider)
         ? `Your agent thinks with your ${label(st.provider)} key${st.model ? ` (${brainName(st.model)})` : ""}.`
         : `Your agent thinks on this device${st.model ? ` with ${brainName(st.model)}` : ""}.`
@@ -442,6 +454,7 @@ export default function Connections() {
           <KeyCard key={c.id} c={c} st={st} onChanged={refresh} />
         ),
       )}
+      <PlusCard st={st} onChanged={refresh} />
       <FreeCard st={st} onChanged={refresh} onGate={() => setFreeTick((n) => n + 1)} />
       {/* What the agent carries on with when its brain runs out of credit or can't be reached. */}
       <BackupBrains st={st} freeTick={freeTick} company={(kind) => providerById(catalog, kind)?.label} onChanged={refresh} />

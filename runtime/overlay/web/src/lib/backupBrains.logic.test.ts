@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   FREE,
+  PLUS,
   SUBSCRIPTION,
   brainLabel,
   chainLine,
@@ -10,6 +11,7 @@ import {
   cleanChain,
   localBrain,
   move,
+  neverSwitches,
   pruneOps,
   recommend,
   sameChain,
@@ -109,4 +111,20 @@ test("removing a key takes it out of every list (a listed key without its key wo
     { op: "add", path: "/providers/models/anthropic/default/fallback", value: [FREE] },
     { op: "remove", path: "/providers/models/custom/caelza_free/fallback" },
   ]);
+});
+
+test("Caelza Plus never switches by itself: no backups for it, and it is never a backup", () => {
+  assert.equal(PLUS, "custom.caelza_plus");
+  assert.ok(neverSwitches(PLUS));
+  assert.ok(!neverSwitches("anthropic.default"));
+  const rec = recommend(PLUS, PHONE);
+  assert.deepEqual(rec.chain, []);
+  assert.match(rec.advice.join(" "), /never switches by itself.*pick another model/);
+  assert.deepEqual(usableBrains(PLUS, PHONE), []);
+  // Even if a listing named it as a key, it isn't offered behind another brain.
+  assert.ok(!usableBrains("anthropic.default", { ...PHONE, keys: ["anthropic.default", PLUS] }).includes(PLUS));
+  assert.ok(!recommend("anthropic.default", { ...PHONE, keys: ["anthropic.default", PLUS] }).chain.includes(PLUS));
+  assert.deepEqual(cleanChain(PLUS, [FREE, "llamacpp.local"], usableBrains(PLUS, PHONE)), []);
+  assert.equal(brainLabel(PLUS), "Caelza Plus");
+  assert.equal(SUBSCRIPTION, null);
 });

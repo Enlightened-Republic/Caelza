@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import type { ConnectionsState } from "@/lib/connections";
 import { freeOn, readChain, saveChain } from "@/lib/backupBrains";
-import { FREE, brainLabel, chainLine, cleanChain, localBrain, move, recommend, sameChain, usableBrains, type Setup } from "@/lib/backupBrains.logic";
+import { FREE, brainLabel, chainLine, cleanChain, localBrain, move, neverSwitches, recommend, sameChain, usableBrains, type Setup } from "@/lib/backupBrains.logic";
 
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 const ERROR = { color: "var(--color-status-error)" } as const;
@@ -115,6 +115,8 @@ export default function BackupBrains({
         </section>
       ) : null}
 
+      {/* Caelza Plus never switches by itself (Hailey 2026-12-17): no list to change. */}
+      {neverSwitches(primary) ? null : (
       <details className="mt-3 text-sm" data-backup-advanced>
         <summary>Change the list</summary>
         <ol className="mt-2 space-y-1">
@@ -168,6 +170,7 @@ export default function BackupBrains({
           </Button>
         </div>
       </details>
+      )}
 
       {note ? (
         <p className="mt-2 text-sm" role={note.tone === "error" ? "alert" : "status"} style={note.tone === "error" ? ERROR : MUTED}>

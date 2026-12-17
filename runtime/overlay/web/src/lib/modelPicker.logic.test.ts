@@ -17,7 +17,14 @@ import {
   pickerOptions,
   pickPlan,
   sourceFor,
+  PLUS,
+  doorFor,
+  groupsFor,
+  sharedWith,
+  sourcesFor,
 } from "./modelPicker.logic.ts";
+import { PLUS_REF } from "./plus.logic.ts";
+import { PLUS_PROVIDER, isKeyRef, savedKeyRefs } from "./connections.logic.ts";
 
 test("labels: on this phone, free, fast, smart", () => {
   assert.deepEqual(labelsFor("Qwen_Qwen3-1.7B-Q4_0.gguf", "local", true), ["on this phone"]);
@@ -154,4 +161,78 @@ test("a key group's heading", () => {
   assert.equal(keyGroupTitle("anthropic.default", "Anthropic"), "Anthropic (your key)");
   assert.equal(keyGroupTitle("anthropic.work", "Anthropic"), "Anthropic (your key, work)");
   assert.equal(keyGroupTitle("mystery.default", null), "mystery (your key)");
+});
+
+test("Caelza Plus is one ref everywhere, and it is never counted as one of your own keys", () => {
+  assert.equal(PLUS, PLUS_REF);
+  assert.equal(PLUS_PROVIDER, PLUS_REF);
+  assert.equal(sourceFor(PLUS_REF, FREE_REF), "plus");
+  assert.equal(isKeyRef(PLUS_REF, FREE_REF), false);
+  const saved = savedKeyRefs(
+    [
+      { path: "providers.models.anthropic.default.api_key", populated: true },
+      { path: "providers.models.custom.caelza_plus.api_key", populated: true },
+    ],
+    FREE_REF,
+  );
+  assert.deepEqual(saved, ["anthropic.default"]);
+});
+
+test("the groups: your keys, then Caelza Plus (auto first), then Caelza Free, then this device", () => {
+  const groups = modelGroups(
+    [
+      { provider: "llamacpp.local", source: "local", title: "On this phone", ids: ["Qwen_Qwen3-1.7B-Q4_0.gguf"] },
+      { provider: FREE_REF, source: "free", title: "Caelza Free", ids: ["auto"] },
+      { provider: PLUS_REF, source: "plus", title: "Caelza Pro", ids: ["anthropic/claude-sonnet-5.5", "auto", "deepseek/deepseek-v4.1-flash"] },
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+    ],
+    true,
+  );
+  assert.deepEqual(groups.map((g) => g.source), ["key", "plus", "free", "local"]);
+  const plus = groups[1]!;
+  assert.equal(plus.title, "Caelza Pro");
+  assert.equal(plus.options[0]!.id, "auto");
+  assert.equal(plus.options[0]!.name, "Auto: best Pro model right now");
+  assert.ok(!plus.options.some((o) => o.labels.includes("free")));
+});
+
+test("a Plus pick points the agent at the plan, with no key in the write", () => {
+  const plan = pickPlan({ provider: PLUS_REF, model: "auto" }, { provider: "anthropic.default", model: "claude-haiku-5-5" }, FREE_REF);
+  assert.deepEqual(plan, { kind: "plus", model: "auto" });
+  const ops = brainOps("main", modelStaged(PLUS_REF, "anthropic/claude-haiku-5.5"));
+  assert.deepEqual(ops, [
+    { op: "replace", path: "providers.models.custom.caelza_plus.model", value: "anthropic/claude-haiku-5.5" },
+    { op: "replace", path: "agents.main.model_provider", value: PLUS_REF },
+  ]);
+  assert.deepEqual(pickPlan({ provider: PLUS_REF, model: "auto" }, { provider: PLUS_REF, model: "auto" }, FREE_REF), { kind: "same" });
+});
+
+test("each agent has its own list; Cael's offers Plus, Free and this device, never the owner's own keys", () => {
+  assert.deepEqual(sourcesFor("main"), ["key", "plus", "free", "local"]);
+  assert.deepEqual(sourcesFor("cael"), ["plus", "free", "local"]);
+  const all = modelGroups(
+    [
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+      { provider: PLUS_REF, source: "plus", title: "Caelza Plus", ids: ["auto"] },
+      { provider: "llamacpp.local", source: "local", title: "On this phone", ids: ["q.gguf"] },
+    ],
+    true,
+  );
+  assert.deepEqual(groupsFor("cael", all).map((g) => g.source), ["plus", "local"]);
+  assert.deepEqual(groupsFor("helper", all).map((g) => g.source), ["key", "plus", "local"]);
+  // Cael stays on his short profiles whatever he thinks with; other agents on a cloud brain get the full ones.
+  assert.equal(doorFor("cael", "plus"), "local");
+  assert.equal(doorFor("main", "plus"), "key");
+  assert.equal(doorFor("main", "local"), "local");
+});
+
+test("a brain keeps one model, so the row names the other agents on it", () => {
+  const agents = [
+    { name: "main", provider: PLUS_REF },
+    { name: "cael", provider: PLUS_REF },
+    { name: "helper", provider: "anthropic.default" },
+  ];
+  assert.deepEqual(sharedWith("main", PLUS_REF, agents), ["cael"]);
+  assert.deepEqual(sharedWith("helper", "anthropic.default", agents), []);
+  assert.deepEqual(sharedWith("x", null, agents), []);
 });

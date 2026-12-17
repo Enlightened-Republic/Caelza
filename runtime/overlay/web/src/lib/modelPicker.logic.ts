@@ -12,7 +12,10 @@
 // `node --experimental-strip-types --test modelPicker.logic.test.ts` runs the
 // tests, so this file stays plain TypeScript with no imports.
 
-export type ModelSource = "local" | "key" | "free";
+export type ModelSource = "local" | "key" | "plus" | "free";
+
+/** Caelza Plus / Pro's provider (plus.logic PLUS_REF; a string here so this file has no imports). */
+export const PLUS = "custom.caelza_plus";
 
 export type ModelLabel = "on this phone" | "on this computer" | "free" | "fast" | "smart";
 
@@ -89,6 +92,7 @@ export function sourceFor(provider: string | null | undefined, freeRef: string):
   const p = (provider ?? "").trim();
   if (p === "") return null;
   if (p === freeRef) return "free";
+  if (p === PLUS) return "plus";
   return /llama|ollama|local|lmstudio/i.test(p) ? "local" : "key";
 }
 
@@ -144,7 +148,7 @@ export function freeVia(id: string): string | undefined {
   return id.startsWith("nim/") ? "NVIDIA NIM" : "OpenRouter";
 }
 
-const SOURCE_ORDER: Record<ModelSource, number> = { key: 0, free: 1, local: 2 };
+const SOURCE_ORDER: Record<ModelSource, number> = { key: 0, plus: 1, free: 2, local: 3 };
 
 /**
  * The groups the picker shows: key brains first (by title), then Caelza Free,
@@ -159,6 +163,12 @@ export function modelGroups(inputs: ReadonlyArray<GroupInput>, onPhone: boolean)
     let options = pickerOptions(g.ids, g.source, onPhone, g.saved ?? null);
     if (g.source === "free") {
       options = options.map((o) => ({ ...o, via: freeVia(o.id) }));
+      options.sort((a, b) => (a.id === "auto" ? -1 : b.id === "auto" ? 1 : 0));
+    }
+    if (g.source === "plus") {
+      // "auto" on Plus is the plan's own list in order, skipping a busy one (relay/lib/paid.mjs).
+      const plan = g.title.replace(/^Caelza /, "");
+      options = options.map((o) => (o.id === "auto" ? { ...o, name: `Auto: best ${plan} model right now` } : o));
       options.sort((a, b) => (a.id === "auto" ? -1 : b.id === "auto" ? 1 : 0));
     }
     if (options.length > 0) out.push({ provider: g.provider, source: g.source, title: g.title, options });
@@ -183,6 +193,8 @@ export type PickPlan =
   | { kind: "same" }
   /** Caelza Free (lib/freeTier.ts turnOnFree: it remembers the brain the agent had). */
   | { kind: "free"; model: string }
+  /** Caelza Plus / Pro: the agent pointed at the saved plan with this model, no key in the write. */
+  | { kind: "plus"; model: string }
   /** A saved provider: the agent pointed at it with this model, no key in the write. */
   | { kind: "provider"; provider: string; model: string; door: "key" | "local" };
 
@@ -193,8 +205,55 @@ export function pickPlan(
 ): PickPlan {
   if (pick.provider === (now.provider ?? "") && pick.model === (now.model ?? "")) return { kind: "same" };
   if (pick.provider === freeRef) return { kind: "free", model: pick.model };
+  if (pick.provider === PLUS) return { kind: "plus", model: pick.model };
   const source = sourceFor(pick.provider, freeRef);
   return { kind: "provider", provider: pick.provider, model: pick.model, door: source === "local" ? "local" : "key" };
+}
+
+// ---- One list per agent ---------------------------------------------------------
+//
+// Every agent has its own Model list (Hailey 2026-12-17): your keys, Caelza
+// Plus / Pro, Caelza Free, the model on this device. Picking one moves only
+// that agent. Nothing ever switches by itself: when Plus runs out of credits
+// the chat says so and the owner picks.
+
+/** Cael, the guide: he only explains (no tools), so his list is narrower. */
+export const GUIDE = "cael";
+
+/**
+ * The groups an agent's list offers. Cael may use the owner's Caelza Plus
+ * credits (Hailey 2026-12-17), Caelza Free once the owner has said yes to it,
+ * and the model on this device; the owner's own keys stay with the owner's
+ * agents.
+ */
+export function sourcesFor(agent: string): ModelSource[] {
+  return agent === GUIDE ? ["plus", "free", "local"] : ["key", "plus", "free", "local"];
+}
+
+/** The groups for one agent, from every group there is. */
+export function groupsFor(agent: string, groups: ReadonlyArray<ModelGroup>): ModelGroup[] {
+  const ok = sourcesFor(agent);
+  return groups.filter((g) => ok.includes(g.source));
+}
+
+/**
+ * The door a pick goes through (brain.logic profileOps): Cael stays on his short
+ * profiles whatever he thinks with (he only explains); any other agent on a
+ * cloud brain gets the full ones.
+ */
+export function doorFor(agent: string, source: ModelSource): "key" | "local" {
+  if (agent === GUIDE || source === "local") return "local";
+  return "key";
+}
+
+/**
+ * The other agents on the same brain. A brain keeps one model, so a new model
+ * on it is every one of these agents' new model too; the row says so.
+ */
+export function sharedWith(agent: string, provider: string | null | undefined, agents: ReadonlyArray<{ name: string; provider: string | null }>): string[] {
+  const p = (provider ?? "").trim();
+  if (p === "") return [];
+  return agents.filter((a) => a.name !== agent && (a.provider ?? "").trim() === p).map((a) => a.name);
 }
 
 /** The heading for a provider with a saved key: its name from the catalog, else its kind; `(your key)` after it, and the alias when it isn't the default. */
