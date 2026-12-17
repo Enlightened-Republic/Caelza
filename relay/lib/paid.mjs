@@ -31,8 +31,14 @@ export const DEFAULT_PLUS_MODELS = [
   "anthropic/claude-haiku-5.5",
 ];
 
-/** What Pro adds on top of Plus when PRO_MODELS is not set: Claude Sonnet, OpenAI's flagship, Google's flagship. */
-export const DEFAULT_PRO_EXTRA = ["anthropic/claude-sonnet-5.5", "openai/gpt-6.3-astra", "google/gemini-4-argon"];
+/**
+ * What Pro adds on top of Plus when PRO_MODELS is not set: Claude Sonnet plus
+ * mid-priced models. Nothing above ~$3/M input or ~$15/M output except Sonnet,
+ * so the flagships (GPT Astra, Gemini Argon/Carbon/Neon) stay out.
+ * Prices per M tokens, in/out, from openrouter.ai/api/v1/models on 2026-12-17:
+ * claude-sonnet-5.5 $2/$10, gpt-6.2-sol $2/$10, gemini-4-hydrogen $1.50/$7.50.
+ */
+export const DEFAULT_PRO_EXTRA = ["anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen"];
 
 /** Credit pack sizes by name, for WHOP_PACK_PLANS entries like `plan_x:small`. */
 export const PACK_SIZES = { small: 2.5, medium: 5.5, large: 12 };
@@ -41,7 +47,7 @@ export const PACK_SIZES = { small: 2.5, medium: 5.5, large: 12 };
 export const GOOD_STATUS = new Set(["active", "trialing", "completed"]);
 
 const DEVICE_TTL = 400 * 86400;
-const PAYMENT_TTL = 90 * 86400;
+const PAYMENT_TTL = 400 * 86400;
 
 function list(v) {
   return String(v ?? "")
@@ -446,9 +452,37 @@ export async function chat(ctx) {
 }
 
 /**
+ * Takes a refunded pack's credits back from a pack balance, once per payment.
+ * `markerKey` is the "this payment was credited" marker the credit side sets.
+ * Clamped at 0 (credits already spent are not owed back). If the refund lands
+ * before the payment's own webhook, the payment marker is set here so the
+ * late credit is skipped. Returns what was taken, in micro-dollars, or null
+ * when this refund was already handled.
+ */
+export async function clawBack(store, { packKey, markerKey, refundKey, credits }, nowMs) {
+  const first = await store.set(refundKey, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+  if (!first) return null;
+  // Never credited (refund arrived first): block the credit, take nothing.
+  const notCredited = await store.set(markerKey, "refunded", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+  if (notCredited) return 0;
+  try {
+    const have = Math.max(0, await store.get(packKey, nowMs));
+    const take = Math.min(have, credits);
+    if (take > 0) await store.incrBy(packKey, -take, 0, nowMs);
+    return take;
+  } catch (err) {
+    await store.del(refundKey).catch(() => {});
+    throw err;
+  }
+}
+
+/**
  * POST /v1/whop/webhook. Verified first (lib/whop.mjs), then:
  *  - payment.succeeded for a credit-pack plan → add the pack to that Whop
  *    user's balance, once per payment id;
+ *  - refund.created / refund.updated with status `succeeded` for a pack
+ *    payment → take that pack's credits back (clamped at 0), once per
+ *    payment even when both events arrive;
  *  - any membership.* event → forget the cached lookup, so a cancel or a
  *    failed payment bites on the next message instead of in 10 minutes.
  * Everything else is acknowledged and ignored.
@@ -484,6 +518,23 @@ export async function webhook(request, env, store, nowMs = Date.now()) {
       return fail(500, "Couldn't add the pack; Whop will retry.", "store_failed");
     }
     return json(200, { ok: true, credited: asDollars(credits) });
+  }
+
+  if (type === "refund.created" || type === "refund.updated") {
+    const p = d.payment ?? {};
+    const credits = pcfg.packs.get(p.plan?.id ?? p.plan_id ?? p.variant_id ?? "");
+    const user = p.user?.id ?? p.user_id ?? null;
+    if (!credits || !p.id) return json(200, { ok: true, ignored: "not_a_pack" });
+    if (String(d.status ?? "") !== "succeeded") return json(200, { ok: true, ignored: "refund_not_final" });
+    if (!user) return json(200, { ok: true, ignored: "no_user" });
+    let took;
+    try {
+      took = await clawBack(store, { packKey: `paid:pack:${user}`, markerKey: `paid:payment:${p.id}`, refundKey: `paid:refund:${p.id}`, credits }, nowMs);
+    } catch {
+      return fail(500, "Couldn't take the pack back; Whop will retry.", "store_failed");
+    }
+    if (took === null) return json(200, { ok: true, duplicate: true });
+    return json(200, { ok: true, refunded: asDollars(took) });
   }
 
   if (type.startsWith("membership.")) {

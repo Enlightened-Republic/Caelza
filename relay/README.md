@@ -50,7 +50,7 @@ Paid plans (all optional; nothing paid happens until `WHOP_API_KEY` and
 | `WHOP_PLAN_PRO` | Comma list of Whop plan ids that are Caelza Pro | none |
 | `WHOP_PACK_PLANS` | Credit-pack plans: `planId:credits,…`; credits are dollars or `small` / `medium` / `large` ($2.50 / $5.50 / $12) | none |
 | `PLUS_MODELS` | Comma list of OpenRouter model ids for Plus | `deepseek/deepseek-v4.1-flash`, `google/gemini-3.8-flash`, `openai/gpt-6-luna`, `minimax/minimax-m3.1-flash`, `anthropic/claude-haiku-5.5` |
-| `PRO_MODELS` | Comma list for Pro | Plus + `anthropic/claude-sonnet-5.5`, `openai/gpt-6.3-astra`, `google/gemini-4-argon` |
+| `PRO_MODELS` | Comma list for Pro | Plus + `anthropic/claude-sonnet-5.5`, `openai/gpt-6.2-sol`, `google/gemini-4-hydrogen` (Claude Sonnet + mid-priced; nothing else above ~$3/M in or ~$15/M out) |
 | `PLUS_MONTHLY_CREDITS`, `PRO_MONTHLY_CREDITS` | Model credits per billing period, in dollars of ER's real cost | 4, 12 |
 | `TRIAL_CREDITS` | Credits while the membership is `trialing` | 0.50 |
 | `PLUS_MAX_TOKENS`, `PRO_MAX_TOKENS` | Cap on each answer's length | 4096, 8192 |
@@ -139,6 +139,12 @@ secret, at most 5 minutes old):
 
 - `payment.succeeded` for a credit-pack plan (`WHOP_PACK_PLANS`) adds the pack
   to that Whop user's balance, once per payment id (Whop delivers at least once).
+- `refund.created` / `refund.updated` whose status is `succeeded`, for a
+  credit-pack payment, takes that pack's credits back from the user's pack
+  balance (never below 0: credits already spent aren't owed back). Once per
+  payment, even when both events arrive or there are two refunds. A refund
+  that arrives before its payment's `payment.succeeded` stops the pack being
+  credited at all. Refunds are taken back in full, even a partial refund.
 - any `membership.*` event (Whop's current API sends `membership.updated` when
   a membership deactivates; there is no `went_invalid` event any more) drops
   that membership's cached lookup, so a cancel or failed payment stops access
@@ -163,7 +169,9 @@ its own API key and webhook); production keys look the same, so never mix them.
    members (`member:basic:read`). Put it in `WHOP_API_KEY`.
 5. **Webhook**: Dashboard → Developer → Create webhook, URL
    `https://caelza-free-relay.vercel.app/v1/whop/webhook` (or the relay's own
-   domain), events `payment.succeeded` and `membership.updated`. Copy the
+   domain), events `payment.succeeded`, `membership.updated`,
+   `refund.created` and `refund.updated` (the refund events need the
+   `webhook_receive:refunds` permission). Copy the
    signing secret (the `ws_…` string, as is) into `WHOP_WEBHOOK_SECRET`.
 6. **Vercel**: add the variables above as secrets in the relay project, keep
    `UPSTASH_REDIS_REST_*` set (paid credits must not live in one instance's

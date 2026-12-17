@@ -417,6 +417,8 @@ test("paid: each tier has its own models; Pro gets Sonnet, Plus doesn't; free mo
   assert.ok(!plusIds.includes("anthropic/claude-sonnet-5.5"));
   assert.ok(proIds.includes("anthropic/claude-sonnet-5.5"));
   for (const id of plusIds) assert.ok(proIds.includes(id), `Pro includes ${id}`);
+  // The priciest flagships aren't in Pro by default (Hailey 2026-12-17).
+  for (const id of ["openai/gpt-6.3-astra", "google/gemini-4-argon"]) assert.ok(!proIds.includes(id), id);
   // Env overrides; Pro's max_tokens is its own.
   const env = { ...PAID_ENV, PLUS_MODELS: "x/one,x/two", PRO_MAX_TOKENS: "777" };
   assert.deepEqual(await (async () => (await (await handle(new Request("https://relay.example/v1/models", { headers: { Authorization: `Bearer ${PLUS_KEY}` } }), env, opts)).json()).data.map((m) => m.id))(), ["auto", "x/one", "x/two"]);
@@ -535,6 +537,57 @@ test("webhook: a pack payment adds credits once per payment id; a bad or stale s
   // No secret set: the route is closed.
   const { WHOP_WEBHOOK_SECRET, ...noSecret } = PAID_ENV;
   assert.equal((await handle(await signedWebhook(pay), noSecret, opts)).status, 503);
+});
+
+function refundEvent(type, { refund = "rf_1", payment = "pay_r1", plan = "plan_large", user = "user_plus", status = "succeeded" } = {}) {
+  return {
+    type,
+    data: { id: refund, amount: 20, currency: "usd", status, payment: { id: payment, plan: { id: plan }, user: { id: user }, membership: { id: "mem_x", status: "active" } } },
+  };
+}
+
+test("webhook: a refunded pack takes its credits back once, even when refund.created and refund.updated both arrive", async () => {
+  const store = memoryStore();
+  const opts = paidOpts({ store });
+  const pay = { type: "payment.succeeded", data: { id: "pay_r1", variant_id: "plan_large", user: { id: "user_plus" } } };
+  await handle(await signedWebhook(pay), PAID_ENV, opts);
+  await handle(await signedWebhook({ ...pay, data: { ...pay.data, id: "pay_r2", variant_id: "plan_small" } }), PAID_ENV, opts);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 14.5);
+  // Pending first: nothing yet.
+  const pending = await handle(await signedWebhook(refundEvent("refund.created", { status: "pending" })), PAID_ENV, opts);
+  assert.equal((await pending.json()).ignored, "refund_not_final");
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 14.5);
+  const done = await handle(await signedWebhook(refundEvent("refund.updated")), PAID_ENV, opts);
+  assert.equal((await done.json()).refunded, 12);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
+  // The same refund again, or a second refund object for the same payment: nothing more.
+  assert.equal((await (await handle(await signedWebhook(refundEvent("refund.created")), PAID_ENV, opts)).json()).duplicate, true);
+  assert.equal((await (await handle(await signedWebhook(refundEvent("refund.updated", { refund: "rf_2" })), PAID_ENV, opts)).json()).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
+  // A subscription refund isn't a pack.
+  const sub = await handle(await signedWebhook(refundEvent("refund.created", { payment: "pay_sub", plan: "plan_plus" })), PAID_ENV, opts);
+  assert.equal((await sub.json()).ignored, "not_a_pack");
+  // A forged refund does nothing.
+  const forged = await handle(await signedWebhook(refundEvent("refund.created", { payment: "pay_r2" }), { secret: "ws_wrong" }), PAID_ENV, opts);
+  assert.equal(forged.status, 401);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 2.5);
+});
+
+test("webhook: a refund clamps at 0 when the pack was already spent, and a refund that beats its payment blocks the credit", async () => {
+  const store = memoryStore();
+  const opts = paidOpts({ store, fetch: fakeOpenRouter(5) });
+  await handle(await signedWebhook({ type: "payment.succeeded", data: { id: "pay_s", variant_id: "plan_medium", user: { id: "user_plus" } } }), PAID_ENV, opts);
+  await handle(paidReq(PLUS_KEY), PAID_ENV, opts); // $4 plan + $1 of the $5.50 pack
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 4.5);
+  const r = await handle(await signedWebhook(refundEvent("refund.created", { payment: "pay_s", plan: "plan_medium" })), PAID_ENV, opts);
+  assert.equal((await r.json()).refunded, 4.5);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
+  // Out of order: the refund first, then the payment it refunds.
+  const early = await handle(await signedWebhook(refundEvent("refund.created", { payment: "pay_late", plan: "plan_small" })), PAID_ENV, opts);
+  assert.equal((await early.json()).refunded, 0);
+  const late = await handle(await signedWebhook({ type: "payment.succeeded", data: { id: "pay_late", variant_id: "plan_small", user: { id: "user_plus" } } }), PAID_ENV, opts);
+  assert.equal((await late.json()).duplicate, true);
+  assert.equal((await me(PLUS_KEY, opts)).body.credits.pack, 0);
 });
 
 test("webhook: a membership going invalid clears its cache, so the next message is refused right away", async () => {
