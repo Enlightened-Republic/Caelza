@@ -88,5 +88,7 @@ test("every brain card does something, except the one that is not offered yet", 
   assert.deepEqual(brainCardAction("local", false, false), { kind: "web", to: "/setup?brain=local" });
   // "Soon": nothing.
   assert.deepEqual(brainCardAction("plus", true, true), { kind: "none" });
-  assert.deepEqual(brainCardAction("plus", false, false), { kind: "none" });
+  // Caelza Plus: its card in Connections, on the phone app too.
+  assert.deepEqual(brainCardAction("plus", false, false), { kind: "web", to: "/connections#plus" });
+  assert.deepEqual(brainCardAction("plus", false, true), { kind: "web", to: "/connections#plus" });
 });

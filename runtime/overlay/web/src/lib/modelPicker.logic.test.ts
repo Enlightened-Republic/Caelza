@@ -17,7 +17,12 @@ import {
   pickerOptions,
   pickPlan,
   sourceFor,
+  PLUS,
+  doorFor,
+  groupsWithNow,
 } from "./modelPicker.logic.ts";
+import { PLUS_REF } from "./plus.logic.ts";
+import { PLUS_PROVIDER, isKeyRef, savedKeyRefs } from "./connections.logic.ts";
 
 test("labels: on this phone, free, fast, smart", () => {
   assert.deepEqual(labelsFor("Qwen_Qwen3-1.7B-Q4_0.gguf", "local", true), ["on this phone"]);
@@ -154,4 +159,88 @@ test("a key group's heading", () => {
   assert.equal(keyGroupTitle("anthropic.default", "Anthropic"), "Anthropic (your key)");
   assert.equal(keyGroupTitle("anthropic.work", "Anthropic"), "Anthropic (your key, work)");
   assert.equal(keyGroupTitle("mystery.default", null), "mystery (your key)");
+});
+
+test("Caelza Plus is one ref everywhere, and it is never counted as one of your own keys", () => {
+  assert.equal(PLUS, PLUS_REF);
+  assert.equal(PLUS_PROVIDER, PLUS_REF);
+  assert.equal(sourceFor(PLUS_REF, FREE_REF), "plus");
+  assert.equal(isKeyRef(PLUS_REF, FREE_REF), false);
+  const saved = savedKeyRefs(
+    [
+      { path: "providers.models.anthropic.default.api_key", populated: true },
+      { path: "providers.models.custom.caelza_plus.api_key", populated: true },
+    ],
+    FREE_REF,
+  );
+  assert.deepEqual(saved, ["anthropic.default"]);
+});
+
+test("the groups: your keys, then Caelza Plus (auto first), then Caelza Free, then this device", () => {
+  const groups = modelGroups(
+    [
+      { provider: "llamacpp.local", source: "local", title: "On this phone", ids: ["Qwen_Qwen3-1.7B-Q4_0.gguf"] },
+      { provider: FREE_REF, source: "free", title: "Caelza Free", ids: ["auto"] },
+      { provider: PLUS_REF, source: "plus", title: "Caelza Pro", ids: ["anthropic/claude-sonnet-5.5", "auto", "deepseek/deepseek-v4.1-flash"] },
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+    ],
+    true,
+  );
+  assert.deepEqual(groups.map((g) => g.source), ["key", "plus", "free", "local"]);
+  const plus = groups[1]!;
+  assert.equal(plus.title, "Caelza Pro");
+  assert.equal(plus.options[0]!.id, "auto");
+  assert.equal(plus.options[0]!.name, "Auto: best Pro model right now");
+  assert.ok(!plus.options.some((o) => o.labels.includes("free")));
+});
+
+test("a Plus pick points the agent at the plan, with no key in the write", () => {
+  const plan = pickPlan({ provider: PLUS_REF, model: "auto" }, { provider: "anthropic.default", model: "claude-haiku-5-5" }, FREE_REF);
+  assert.deepEqual(plan, { kind: "plus", model: "auto" });
+  const ops = brainOps("main", modelStaged(PLUS_REF, "anthropic/claude-haiku-5.5"));
+  assert.deepEqual(ops, [
+    { op: "replace", path: "providers.models.custom.caelza_plus.model", value: "anthropic/claude-haiku-5.5" },
+    { op: "replace", path: "agents.main.model_provider", value: PLUS_REF },
+  ]);
+  assert.deepEqual(pickPlan({ provider: PLUS_REF, model: "auto" }, { provider: PLUS_REF, model: "auto" }, FREE_REF), { kind: "same" });
+});
+
+test("every agent's list is every model there is, Cael's too; Cael still only explains (short profiles)", () => {
+  const all = modelGroups(
+    [
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+      { provider: PLUS_REF, source: "plus", title: "Caelza Plus", ids: ["auto"] },
+      { provider: "llamacpp.local", source: "local", title: "On this phone", ids: ["q.gguf"] },
+    ],
+    true,
+  );
+  // The same groups for anyone: the list doesn't depend on who picks.
+  assert.deepEqual(groupsWithNow(all, null, null, true).map((g) => g.source), ["key", "plus", "local"]);
+  // Cael stays on his short profiles whatever he thinks with; other agents on a cloud brain get the full ones.
+  assert.equal(doorFor("cael", "plus"), "local");
+  assert.equal(doorFor("main", "plus"), "key");
+  assert.equal(doorFor("main", "local"), "local");
+});
+
+test("an agent on its own copy of a brain is listed under that brain, with its own model always there", () => {
+  // A copy comes from its brain.
+  assert.equal(sourceFor("custom.caelza_plus__cael", FREE_REF), "plus");
+  assert.equal(sourceFor("custom.caelza_free__main", FREE_REF), "free");
+  assert.equal(sourceFor("anthropic.default__cael", FREE_REF), "key");
+  assert.equal(sourceFor("llamacpp.local__helper", FREE_REF), "local");
+  const all = modelGroups(
+    [
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+      { provider: FREE_REF, source: "free", title: "Caelza Free", ids: ["auto"] },
+    ],
+    false,
+  );
+  // The copy's model isn't in the brain's list: it is added, so the row never claims a model it hasn't.
+  const seen = groupsWithNow(all, "anthropic.default", "claude-opus-5-5", false);
+  assert.deepEqual(seen[0]!.options.map((o) => o.id), ["claude-opus-5-5", "claude-haiku-5-5"]);
+  assert.equal(all[0]!.options.length, 1, "the shared groups are left as they were");
+  const free = groupsWithNow(all, FREE_REF, "nim/meta/llama-4", false).find((g) => g.source === "free")!;
+  assert.equal(free.options[0]!.via, "NVIDIA NIM");
+  // Already listed: nothing added.
+  assert.equal(groupsWithNow(all, "anthropic.default", "claude-haiku-5-5", false)[0]!.options.length, 1);
 });

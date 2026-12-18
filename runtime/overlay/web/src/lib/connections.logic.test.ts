@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CONNECTIONS, canTest, connectionById, isKeyRef, keyPath, keyRefFor, savedKeyRefs, keyStatus, localRef, matonRemoveOps, matonTools, pastedLine, pasteOk, plainError, providerRefs, scrub, statusOf, testLine } from "./connections.logic.ts";
+import { CONNECTIONS, canTest, isCopyRef, connectionById, isKeyRef, keyPath, keyRefFor, savedKeyRefs, keyStatus, localRef, matonRemoveOps, matonTools, pastedLine, pasteOk, plainError, providerRefs, scrub, statusOf, testLine } from "./connections.logic.ts";
 
 // A made-up key shape for the tests; not a key to anything.
 const FAKE = "sk-test-0000000000000000000000FAKE";
@@ -112,4 +112,19 @@ test("the brain card's Test and Remove act on the chosen company's saved key", (
   assert.equal(keyRefFor("anthropic", ["anthropic.default", "anthropic.work"], "anthropic.work"), "anthropic.work");
   assert.equal(keyRefFor(null, saved, "openrouter.default"), "openrouter.default");
   assert.equal(keyRefFor("", saved, "custom.caelza_free"), "anthropic.default");
+});
+
+test("an agent's own copy of a brain is not another saved key, nor a local brain to go back to", () => {
+  const entries = [
+    { path: "providers.models.anthropic.default.api_key", populated: true },
+    { path: "providers.models.anthropic.default__cael.api_key", populated: true },
+    { path: "providers.models.custom.caelza_plus__main.api_key", populated: true },
+  ];
+  assert.deepEqual(savedKeyRefs(entries, "custom.caelza_free"), ["anthropic.default"]);
+  assert.equal(localRef(["llamacpp.local__helper", "llamacpp.local"]), "llamacpp.local");
+  assert.equal(localRef(["llamacpp.local__helper"]), null);
+  assert.ok(isCopyRef("anthropic.default__cael"));
+  assert.ok(!isCopyRef("anthropic.default"));
+  assert.ok(!isKeyRef("custom.caelza_plus__main", "custom.caelza_free"));
+  assert.ok(!isKeyRef("custom.caelza_free__main", "custom.caelza_free"));
 });

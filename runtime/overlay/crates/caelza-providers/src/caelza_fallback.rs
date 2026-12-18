@@ -221,9 +221,14 @@ fn kind_of(provider: &str) -> &str {
 /// A brain's name in plain words: the company for a key, "Caelza Free", or
 /// the model on this device / hub.
 pub fn brain_name(provider: &str) -> String {
+    // An agent's own copy of a brain (`<type>.<alias>__<agent>`, gateway api_caelza_brains.rs) is that brain.
     let p = provider.trim();
+    let p = p.split_once("__").map_or(p, |(base, _)| base);
     if p == "custom.caelza_free" {
         return "Caelza Free".into();
+    }
+    if p == "custom.caelza_plus" {
+        return "Caelza Plus".into();
     }
     match kind_of(p) {
         // Caelza writes only one custom brain, the free relay.
@@ -389,6 +394,9 @@ mod tests {
     #[test]
     fn names_are_plain() {
         assert_eq!(brain_name("custom.caelza_free"), "Caelza Free");
+        assert_eq!(brain_name("custom.caelza_free__cael"), "Caelza Free");
+        assert_eq!(brain_name("custom.caelza_plus__main"), "Caelza Plus");
+        assert_eq!(brain_name("anthropic.default__main"), "Anthropic");
         assert_eq!(brain_name("llamacpp.local"), "the model on this phone");
         assert_eq!(brain_name("ollama"), "the model on your hub");
         assert_eq!(brain_name("anthropic.default"), "Anthropic");

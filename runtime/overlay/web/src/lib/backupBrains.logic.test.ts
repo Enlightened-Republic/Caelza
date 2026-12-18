@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 
 import {
   FREE,
+  PLUS,
   SUBSCRIPTION,
   brainLabel,
+  brainOf,
   chainLine,
   chainOps,
   cleanChain,
   localBrain,
   move,
+  neverSwitches,
   pruneOps,
   recommend,
   sameChain,
@@ -109,4 +112,32 @@ test("removing a key takes it out of every list (a listed key without its key wo
     { op: "add", path: "/providers/models/anthropic/default/fallback", value: [FREE] },
     { op: "remove", path: "/providers/models/custom/caelza_free/fallback" },
   ]);
+});
+
+test("Caelza Plus never switches by itself: no backups for it, and it is never a backup", () => {
+  assert.equal(PLUS, "custom.caelza_plus");
+  assert.ok(neverSwitches(PLUS));
+  assert.ok(!neverSwitches("anthropic.default"));
+  const rec = recommend(PLUS, PHONE);
+  assert.deepEqual(rec.chain, []);
+  assert.match(rec.advice.join(" "), /never switches by itself.*pick another model/);
+  assert.deepEqual(usableBrains(PLUS, PHONE), []);
+  // Even if a listing named it as a key, it isn't offered behind another brain.
+  assert.ok(!usableBrains("anthropic.default", { ...PHONE, keys: ["anthropic.default", PLUS] }).includes(PLUS));
+  assert.ok(!recommend("anthropic.default", { ...PHONE, keys: ["anthropic.default", PLUS] }).chain.includes(PLUS));
+  assert.deepEqual(cleanChain(PLUS, [FREE, "llamacpp.local"], usableBrains(PLUS, PHONE)), []);
+  assert.equal(brainLabel(PLUS), "Caelza Plus");
+  assert.equal(SUBSCRIPTION, null);
+});
+
+test("an agent's own copy of a brain is that brain: Plus copies never switch, labels and lists follow the brain", () => {
+  assert.equal(brainOf("custom.caelza_plus__cael"), PLUS);
+  assert.equal(brainOf("anthropic.default"), "anthropic.default");
+  assert.ok(neverSwitches("custom.caelza_plus__cael"));
+  assert.equal(brainLabel("custom.caelza_free__main"), "Caelza Free");
+  assert.equal(brainLabel("anthropic.default__cael"), "Your Anthropic key");
+  assert.equal(localBrain(["llamacpp.phone__x", "llamacpp.phone"]), "llamacpp.phone");
+  // On its own copy of a key, the key itself is no backup (it's the same key).
+  assert.deepEqual(usableBrains("anthropic.default__cael", { keys: ["anthropic.default", "openai.default"], free: true, local: null }), ["openai.default", FREE]);
+  assert.deepEqual(recommend("custom.caelza_free__cael", { keys: [], free: true, local: "llamacpp.local" }).chain, ["llamacpp.local"]);
 });

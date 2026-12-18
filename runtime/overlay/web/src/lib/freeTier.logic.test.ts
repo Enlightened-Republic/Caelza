@@ -96,3 +96,13 @@ test("Caelza Free's models are offered only behind the same yes as turning it on
   assert.equal(freeOffered({ relay: "https://r/v1", errorReports: false, accepted: true }), false);
   assert.equal(freeOffered({ relay: "https://r/v1", errorReports: true, accepted: false }), false);
 });
+
+test("an agent's own copy of Caelza Free is Caelza Free", () => {
+  assert.ok(isFree("custom.caelza_free__cael"));
+  assert.ok(!isFree("custom.caelza_free__"));
+  assert.ok(!isFree("custom.caelza_freebie"));
+  assert.ok(!isFree("custom.caelza_plus__cael"));
+  // Never restored onto Caelza Free, copy or not.
+  assert.deepEqual(restoreOps("cael", "custom.caelza_free__cael"), []);
+  assert.deepEqual(restoreOps("cael", "anthropic.default__cael"), [{ op: "replace", path: "agents.cael.model_provider", value: "anthropic.default__cael" }]);
+});
