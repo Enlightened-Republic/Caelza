@@ -95,8 +95,10 @@ def test_the_test_button_states():
 
 
 def test_a_model_change_goes_to_the_agent_it_was_picked_for():
-    # One list per agent: a pick moves that agent only, through Set up's own write, with no key in it.
-    assert "giveBrain(agent, doorFor(agent, source), modelStaged(provider, plan.model))" in PICKER
+    # One list per agent: a pick moves that agent only (its own copy of a shared brain when its model
+    # differs, lib/ownBrain.ts), through Set up's own write, with no key in it.
+    assert "await pointAgent(agent, provider, plan.model, doorFor(agent, source), st);" in PICKER
+    assert "await giveBrain(agent, door, modelStaged(target, model));" in read(LIB / "ownBrain.ts")
     assert "st.agents.map((a) => <AgentModelRow" in PICKER
     assert "quickstartApply" not in PICKER
     assert "getCatalogModels(kind, alias)" in PICKER

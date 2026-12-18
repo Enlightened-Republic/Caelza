@@ -19,9 +19,7 @@ import {
   sourceFor,
   PLUS,
   doorFor,
-  groupsFor,
-  sharedWith,
-  sourcesFor,
+  groupsWithNow,
 } from "./modelPicker.logic.ts";
 import { PLUS_REF } from "./plus.logic.ts";
 import { PLUS_PROVIDER, isKeyRef, savedKeyRefs } from "./connections.logic.ts";
@@ -207,9 +205,7 @@ test("a Plus pick points the agent at the plan, with no key in the write", () =>
   assert.deepEqual(pickPlan({ provider: PLUS_REF, model: "auto" }, { provider: PLUS_REF, model: "auto" }, FREE_REF), { kind: "same" });
 });
 
-test("each agent has its own list; Cael's offers Plus, Free and this device, never the owner's own keys", () => {
-  assert.deepEqual(sourcesFor("main"), ["key", "plus", "free", "local"]);
-  assert.deepEqual(sourcesFor("cael"), ["plus", "free", "local"]);
+test("every agent's list is every model there is, Cael's too; Cael still only explains (short profiles)", () => {
   const all = modelGroups(
     [
       { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
@@ -218,21 +214,33 @@ test("each agent has its own list; Cael's offers Plus, Free and this device, nev
     ],
     true,
   );
-  assert.deepEqual(groupsFor("cael", all).map((g) => g.source), ["plus", "local"]);
-  assert.deepEqual(groupsFor("helper", all).map((g) => g.source), ["key", "plus", "local"]);
+  // The same groups for anyone: the list doesn't depend on who picks.
+  assert.deepEqual(groupsWithNow(all, null, null, true).map((g) => g.source), ["key", "plus", "local"]);
   // Cael stays on his short profiles whatever he thinks with; other agents on a cloud brain get the full ones.
   assert.equal(doorFor("cael", "plus"), "local");
   assert.equal(doorFor("main", "plus"), "key");
   assert.equal(doorFor("main", "local"), "local");
 });
 
-test("a brain keeps one model, so the row names the other agents on it", () => {
-  const agents = [
-    { name: "main", provider: PLUS_REF },
-    { name: "cael", provider: PLUS_REF },
-    { name: "helper", provider: "anthropic.default" },
-  ];
-  assert.deepEqual(sharedWith("main", PLUS_REF, agents), ["cael"]);
-  assert.deepEqual(sharedWith("helper", "anthropic.default", agents), []);
-  assert.deepEqual(sharedWith("x", null, agents), []);
+test("an agent on its own copy of a brain is listed under that brain, with its own model always there", () => {
+  // A copy comes from its brain.
+  assert.equal(sourceFor("custom.caelza_plus__cael", FREE_REF), "plus");
+  assert.equal(sourceFor("custom.caelza_free__main", FREE_REF), "free");
+  assert.equal(sourceFor("anthropic.default__cael", FREE_REF), "key");
+  assert.equal(sourceFor("llamacpp.local__helper", FREE_REF), "local");
+  const all = modelGroups(
+    [
+      { provider: "anthropic.default", source: "key", title: "Anthropic (your key)", ids: ["claude-haiku-5-5"] },
+      { provider: FREE_REF, source: "free", title: "Caelza Free", ids: ["auto"] },
+    ],
+    false,
+  );
+  // The copy's model isn't in the brain's list: it is added, so the row never claims a model it hasn't.
+  const seen = groupsWithNow(all, "anthropic.default", "claude-opus-5-5", false);
+  assert.deepEqual(seen[0]!.options.map((o) => o.id), ["claude-opus-5-5", "claude-haiku-5-5"]);
+  assert.equal(all[0]!.options.length, 1, "the shared groups are left as they were");
+  const free = groupsWithNow(all, FREE_REF, "nim/meta/llama-4", false).find((g) => g.source === "free")!;
+  assert.equal(free.options[0]!.via, "NVIDIA NIM");
+  // Already listed: nothing added.
+  assert.equal(groupsWithNow(all, "anthropic.default", "claude-haiku-5-5", false)[0]!.options.length, 1);
 });

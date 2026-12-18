@@ -122,3 +122,9 @@ test("one line of what they've been up to", () => {
   assert.equal(lastTalk("main", sessions), Date.parse("2026-12-02T11:00:00Z"));
   assert.equal(lastTalk("nobody", sessions), null);
 });
+
+test("an agent's own copy of a brain is that kind of brain", () => {
+  assert.equal(brainKind("custom.caelza_plus__main"), "plus");
+  assert.equal(brainKind("llamacpp.local__helper"), "local");
+  assert.equal(brainKind("anthropic.default__cael"), "key");
+});

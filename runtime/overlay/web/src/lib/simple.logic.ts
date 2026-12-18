@@ -170,7 +170,8 @@ const LOCAL = /llama|ollama|local|lmstudio/i;
 
 /** Which brain the agent has, from the Runtime's provider; null when it has none yet. */
 export function brainKind(provider: string | null | undefined): BrainKind | null {
-  const p = (provider ?? "").trim();
+  // An agent's own copy of a brain (`custom.caelza_plus__main`, ownBrain.logic) is that brain.
+  const p = (provider ?? "").trim().replace(/^([^.]+\.[^.]+?)__.+$/, "$1");
   if (!p) return null;
   if (p === "custom.caelza_plus") return "plus";
   return LOCAL.test(p) ? "local" : "key";

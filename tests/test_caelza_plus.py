@@ -1,14 +1,17 @@
 """Caelza Plus / Pro in the app.
 
 The Caelza Plus card in Connections (overlay pages/connections/PlusCard.tsx,
-lib/plus.ts, rules in lib/plus.logic.ts) saves the key from the person's email
-(a Whop license key or a Stripe `cz_` key) as `custom.caelza_plus`: the relay's
+lib/plus.ts, rules in lib/plus.logic.ts) saves the `cz_` key from the person's
+email (Stripe on the plans page is the only way to pay) as `custom.caelza_plus`: the relay's
 /v1 address, the key in the Runtime's secret store, and a device id in
 `extra_headers.X-Caelza-Device` (the relay holds a key to 3 devices). The card's
 numbers come from the relay's GET /v1/me, asked by the Runtime
 (api_caelza_plus.rs, wired by patch 0061) so a saved key never comes back to the
-page. Each agent has its own Model list with a Caelza Plus group
-(pages/connections/ModelPicker.tsx). Nothing ever switches by itself (Hailey
+page. Every agent, Cael too, has the same Model list of every model there is
+(pages/connections/ModelPicker.tsx) and its own model on any brain: on a brain
+another agent is on with a different model it gets its own copy of the entry
+(`<type>.<alias>__<agent>`, api_caelza_brains.rs, the key copied inside the
+Runtime; lib/ownBrain.ts). Nothing ever switches by itself (Hailey
 2026-12-17): Plus gets no backup list and is never one, and when its credits run
 out the chat shows the relay's words plus a hint (patch 0061, friendlyAgentError).
 """
@@ -40,6 +43,10 @@ PICKER = read(PAGES / "ModelPicker.tsx")
 PAGE = read(PAGES / "Connections.tsx")
 BACKUP = read(LIB / "backupBrains.logic.ts")
 RUST = read(GATEWAY / "api_caelza_plus.rs")
+BRAINS = read(GATEWAY / "api_caelza_brains.rs")
+OWN = read(LIB / "ownBrain.ts")
+OWN_LOGIC = read(LIB / "ownBrain.logic.ts")
+CONN = read(LIB / "connections.ts")
 PATCH = PATCH_PATH.read_bytes().decode("utf-8")
 
 
@@ -51,9 +58,12 @@ def test_the_patch_only_wires_the_route_the_test_suite_and_the_chats_words():
         "web/src/contexts/AgentContext.tsx",
     ], files
     assert "+pub mod api_caelza_plus;" in PATCH
+    assert "+pub mod api_caelza_brains;" in PATCH
     assert "get(api_caelza_plus::handle_plus_get).post(api_caelza_plus::handle_plus_post)" in PATCH
     assert '"/api/caelza/plus"' in PATCH
+    assert '.route("/api/caelza/brains", post(api_caelza_brains::handle_brains_post))' in PATCH
     assert "src/lib/plus.logic.test.ts" in PATCH
+    assert "src/lib/ownBrain.logic.test.ts" in PATCH
     assert "+  const plus = plusChatWords(raw);" in PATCH
     numbers = sorted(p.name[:4] for p in (REPO_ROOT / "runtime" / "patches").glob("*.patch"))
     assert numbers.count("0061") == 1
@@ -101,11 +111,16 @@ def test_save_writes_the_device_id_once_and_moves_no_agent():
     assert "deleteMapKey" not in remove
 
 
-def test_one_plans_page_and_manage_billing_per_shop():
+def test_one_plans_page_and_manage_billing_always_goes_there():
     assert 'export const PLANS_URL = "https://www.enlightenedrepublic.tech/caelza/plans/";' in LOGIC
+    assert "export const MANAGE_URL = `${PLANS_URL}#billing`;" in LOGIC
     assert "href={PLANS_URL}" in CARD
-    assert "href={manageUrl(billing)}" in CARD
-    assert 'export const WHOP_MANAGE_URL = "https://whop.com/hub";' in LOGIC
+    assert "href={manageUrl()}" in CARD
+    # Stripe is the only way to pay: no Whop link or Whop words anywhere on the card or in its rules.
+    for src in (CARD, LOGIC):
+        assert "whop.com" not in src.lower()
+    assert "Whop" not in CARD
+    assert "Paste the cz_ key from your email" in CARD
 
 
 def test_nothing_switches_by_itself():
@@ -117,18 +132,48 @@ def test_nothing_switches_by_itself():
     assert "Pick another model for this agent in Connections → Model, or get a credit pack" in LOGIC
 
 
-def test_cael_may_use_plus_through_the_same_list():
+def test_every_agent_cael_too_gets_the_same_list_and_cael_still_only_explains():
     model_logic = read(LIB / "modelPicker.logic.ts")
-    assert 'return agent === GUIDE ? ["plus", "free", "local"] : ["key", "plus", "free", "local"];' in model_logic
+    for gone in ("sourcesFor", "groupsFor", "sharedWith"):
+        assert gone not in model_logic and gone not in PICKER, gone
+    assert "caelMayUsePlus" not in LOGIC
+    assert "Shares this brain" not in PICKER
+    assert "turnOffFree(GUIDE)" not in PICKER and "turnOffFree(GUIDE)" not in CARD
+    # Cael stays on his short profiles whatever he thinks with.
+    assert 'if (agent === GUIDE || source === "local") return "local";' in model_logic
+
+
+def test_each_agent_its_own_model_through_its_own_copy_and_the_key_never_reaches_the_page():
+    # The copy is made inside the Runtime; the page only names the brain, the agent and the model.
+    assert 'JSON.stringify({ op: "own", base, agent, model })' in OWN
+    assert "api_key" not in OWN and "api_key" not in OWN_LOGIC
+    assert "clone_slot(models, family, alias, &copy)" in BRAINS
+    assert "caelza_config::for_each_model_provider_slot!(emit_clone)" in BRAINS
+    # Nothing in the answer carries a key: only refs.
+    for answer in ('json!({"provider": provider})', 'json!({"updated": updated})', 'json!({"removed": removed})'):
+        assert answer in BRAINS, answer
+    # A copy only when another agent is on the brain with a different model.
+    assert "if (others.length === 0) return b;" in OWN_LOGIC
+    # A new key reaches the copies; copies no agent is on go, on every read and after a removal.
+    assert "await syncCopies(PLUS_REF)" in CARD
+    assert "await syncCopies(base)" in CONN
+    assert "await tidyCopies();" in CARD and CONN.count("await tidyCopies();") >= 2
+    # The Runtime writes through the gateway's own authorised, persisted path.
+    assert "authorize_config_write(" in BRAINS and "persist_and_swap(" in BRAINS
 
 
 def test_no_real_key_is_written_into_the_repo():
     shapes = re.compile(r"cz_[A-Za-z0-9_-]{40,}|ws_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{10,}|apik_[A-Za-z0-9]{20,}")
-    for f in [*PAGES.glob("*"), *LIB.glob("plus*"), GATEWAY / "api_caelza_plus.rs", PATCH_PATH, Path(__file__)]:
+    for f in [*PAGES.glob("*"), *LIB.glob("plus*"), *LIB.glob("ownBrain*"), GATEWAY / "api_caelza_plus.rs", GATEWAY / "api_caelza_brains.rs", PATCH_PATH, Path(__file__)]:
         assert not shapes.search(read(f)), f
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_plus_logic_suite_passes():
-    out = subprocess.run(["node", "--experimental-strip-types", "--test", str(LIB / "plus.logic.test.ts")], capture_output=True, text=True, timeout=120)
+    out = subprocess.run(
+        ["node", "--experimental-strip-types", "--test", str(LIB / "plus.logic.test.ts"), str(LIB / "ownBrain.logic.test.ts")],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert out.returncode == 0, out.stdout + out.stderr

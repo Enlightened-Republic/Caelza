@@ -8,10 +8,8 @@ import {
   PLANS_URL,
   PLUS_REF,
   PLUS_PREFIX,
-  STRIPE_MANAGE_URL,
-  WHOP_MANAGE_URL,
+  MANAGE_URL,
   billingOf,
-  caelMayUsePlus,
   creditFraction,
   creditLines,
   dollars,
@@ -39,7 +37,7 @@ import { brainOps } from "./brain.logic.ts";
 const ME = {
   tier: "plus",
   name: "Caelza Plus",
-  billing: "whop",
+  billing: "stripe",
   status: "active",
   active: true,
   message: null,
@@ -50,19 +48,20 @@ const ME = {
   max_tokens: 4096,
 };
 
-test("one plans page, and Manage billing goes where each shop keeps it", () => {
+test("one plans page; Manage billing always goes to its billing section (Stripe is the only way to pay)", () => {
   assert.equal(PLANS_URL, "https://www.enlightenedrepublic.tech/caelza/plans/");
-  assert.equal(STRIPE_MANAGE_URL, `${PLANS_URL}#billing`);
-  assert.equal(manageUrl("stripe"), STRIPE_MANAGE_URL);
-  assert.equal(manageUrl("whop"), WHOP_MANAGE_URL);
-  assert.equal(manageUrl(null), WHOP_MANAGE_URL);
-  assert.equal(WHOP_MANAGE_URL, "https://whop.com/hub");
+  assert.equal(MANAGE_URL, `${PLANS_URL}#billing`);
+  assert.equal(manageUrl(), MANAGE_URL);
+  assert.ok(!/whop/i.test(manageUrl()));
 });
 
-test("a cz_ key is Stripe's, anything else Whop's", () => {
+test("a cz_ key is Stripe's; another kind of key the relay may still know is passed along, not refused", () => {
   assert.equal(billingOf("cz_abcdefghijklmnop"), "stripe");
   assert.equal(billingOf("Bearer cz_abcdefghijklmnop"), "stripe");
   assert.equal(billingOf("ABCD-1234-EFGH-5678"), "whop");
+  assert.equal(plusKey("ABCD-1234-EFGH-5678"), "ABCD-1234-EFGH-5678");
+  // A /v1/me answer for such a key still reads.
+  assert.equal(parseMe({ ...ME, billing: "whop" })!.billing, "whop");
 });
 
 test("a paste is one long word; a membership id is caught with its own words", () => {
@@ -70,7 +69,8 @@ test("a paste is one long word; a membership id is caught with its own words", (
   assert.equal(plusKey("short"), null);
   assert.equal(plusKey("two words here"), null);
   assert.equal(pasteWords(""), null);
-  assert.match(pasteWords("mem_123456789")!, /membership id, not the key/);
+  assert.match(pasteWords("mem_123456789")!, /membership id, not the key\. Copy the key that starts with cz_/);
+  assert.ok(!/whop/i.test(pasteWords("mem_123456789")!));
   assert.match(pasteWords("K-1234-5678-ABCD")!, /Tap Test, then Save/);
   assert.match(pasteWords("a b")!, /whole key/);
 });
@@ -82,6 +82,10 @@ test("the provider is custom.caelza_plus", () => {
   assert.ok(isPlus("custom.caelza_plus"));
   assert.ok(!isPlus("custom.caelza_free"));
   assert.ok(!isPlus(null));
+  // An agent's own copy of Plus (its own model) is Plus.
+  assert.ok(isPlus("custom.caelza_plus__cael"));
+  assert.ok(!isPlus("custom.caelza_plus__"));
+  assert.ok(!isPlus("custom.caelza_plusx"));
 });
 
 test("a device id is random, prefixed, and refuses thin randomness", () => {
@@ -132,7 +136,7 @@ test("an agent pointed at Plus through Set up's own writes names the provider, a
 test("the relay's /v1/me becomes the card's numbers", () => {
   const me = parseMe(ME)!;
   assert.equal(me.tier, "plus");
-  assert.equal(me.billing, "whop");
+  assert.equal(me.billing, "stripe");
   assert.equal(me.left, 2.75);
   assert.equal(me.pack, 5.5);
   assert.equal(statusWords(me), "Active");
@@ -174,14 +178,16 @@ test("the snapshot kept on this device has the numbers and never the key", () =>
 test("each failure in plain words: bad key, lapsed plan, 3 devices, out of credits, no internet", () => {
   assert.match(plainPlusError(401, { error: { message: "That Caelza key wasn't recognised.", code: "invalid_key" } }, null), /wasn't recognised/);
   assert.equal(
-    plainPlusError(403, { error: { message: "Your Caelza plan was canceled.", code: "membership_inactive" } }, "whop"),
+    plainPlusError(403, { error: { message: "Your Caelza plan was canceled.", code: "membership_inactive" } }, "stripe"),
     "Your Caelza plan was canceled.",
   );
-  assert.equal(
-    plainPlusError(403, { error: { message: "x", code: "device_limit" } }, "whop"),
-    `This key is already in use on ${MAX_DEVICES} devices. Reset your license key on whop.com/hub to start over with this one.`,
-  );
-  assert.match(plainPlusError(403, { error: { code: "device_limit" } }, "stripe"), /Lost your key/);
+  // A new key comes from the plans page, whatever kind the old one was.
+  for (const billing of ["stripe", "whop", null] as const) {
+    assert.equal(
+      plainPlusError(403, { error: { message: "x", code: "device_limit" } }, billing),
+      `This key is already in use on ${MAX_DEVICES} devices. Ask for a new key on the plans page (“Lost your key?”) to start over with this one.`,
+    );
+  }
   assert.match(plainPlusError(402, { error: { message: "You've used this month's credits. They refill on January 16, 2027. Grab a credit pack or pick another model.", code: "out_of_credits" } }, null), /refill on January 16/);
   assert.match(plainPlusError(null, null, null), /Check your internet/);
   assert.match(plainPlusError(503, { error: { code: "paid_off" } }, null), /isn't open yet/);
@@ -218,9 +224,4 @@ test("other paid problems in a chat use the relay's words; Caelza Free's and ord
   assert.equal(plusChatWords("Today's free pool is used up."), null);
   assert.equal(plusChatWords("Anthropic API error (400): Your credit balance is too low"), null);
   assert.equal(plusChatWords(""), null);
-});
-
-test("Cael may use the owner's Plus once a key is saved", () => {
-  assert.equal(caelMayUsePlus(true), true);
-  assert.equal(caelMayUsePlus(false), false);
 });

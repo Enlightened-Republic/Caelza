@@ -1,6 +1,6 @@
 // Caelza Plus / Pro in Connections (rules in lib/plus.logic.ts, reads and
-// writes in lib/plus.ts). Paste the key from the email (a Whop license key or
-// a `cz_…` key from Stripe), Test (the relay's /v1/me, asked by the Runtime),
+// writes in lib/plus.ts). Paste the `cz_…` key from the email (Stripe, on the
+// plans page, is the only way to pay), Test (the relay's /v1/me, asked by the Runtime),
 // Save. The card then shows the plan, trial or active, the credits left as a
 // bar, any credit packs and the refill date, with Get Caelza Plus, Manage
 // billing and Remove. A saved key is never shown again. Saving moves no agent:
@@ -10,13 +10,13 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Eye, EyeOff, Sparkles } from "lucide-react";
 
 import { Badge, Button, Card } from "@/components/ui";
-import { giveBrain } from "@/lib/brain";
 import type { ConnectionsState } from "@/lib/connections";
+import { pointAgent, syncCopies, tidyCopies } from "@/lib/ownBrain";
 import { localRef } from "@/lib/connections.logic";
 import { localBrain } from "@/lib/backupBrains.logic";
-import { forgetFreePrevious, turnOffFree } from "@/lib/freeTier";
+import { forgetFreePrevious } from "@/lib/freeTier";
 import { FREE_REF, isFree } from "@/lib/freeTier.logic";
-import { GUIDE, modelStaged, sourceFor } from "@/lib/modelPicker.logic";
+import { GUIDE, sourceFor } from "@/lib/modelPicker.logic";
 import { checkSaved, lastSnapshot, removePlus, savePlus, testPastedKey } from "@/lib/plus";
 import {
   PLANS_URL,
@@ -121,6 +121,8 @@ export default function PlusCard({ st, onChanged }: { st: ConnectionsState | nul
     setNote(null);
     try {
       await savePlus(k);
+      // A new key reaches every agent's own copy of Caelza Plus too.
+      await syncCopies(PLUS_REF).catch(() => undefined);
       if (tested) setMe(tested);
       setTested(null);
       setNote({ tone: "ok", text: "Saved. Pick a Caelza Plus model for any agent in the Model list, or tap “Use it for your agent”." });
@@ -138,11 +140,8 @@ export default function PlusCard({ st, onChanged }: { st: ConnectionsState | nul
     setNote(null);
     try {
       const was = st.provider;
-      await giveBrain(st.agent, "key", modelStaged(PLUS_REF, st.models[PLUS_REF] ?? PLUS_DEFAULT_MODEL));
-      if (isFree(was)) {
-        forgetFreePrevious(st.agent);
-        await turnOffFree(GUIDE).catch(() => false);
-      }
+      await pointAgent(st.agent, PLUS_REF, st.models[PLUS_REF] ?? PLUS_DEFAULT_MODEL, "key", st);
+      if (isFree(was)) forgetFreePrevious(st.agent);
       setNote({ tone: "ok", text: "Done. Your agent's next chat uses Caelza Plus." });
       onChanged();
     } catch (e) {
@@ -166,6 +165,8 @@ export default function PlusCard({ st, onChanged }: { st: ConnectionsState | nul
         }
         return localBrain(refs) ?? localRef(refs);
       });
+      // Every agent's own copy of Caelza Plus goes with it, key and all.
+      await tidyCopies();
       setMe(null);
       setAsOf(null);
       setNote({ tone: "ok", text: onPlus.length ? "Removed. Your agent is back on the model on this device." : "Removed." });
@@ -178,7 +179,6 @@ export default function PlusCard({ st, onChanged }: { st: ConnectionsState | nul
   };
 
   const show = tested ?? (saved ? me : null);
-  const billing = show?.billing ?? (key ? billingOf(key) : null);
   const paste = pasteWords(key);
 
   return (
@@ -227,14 +227,14 @@ export default function PlusCard({ st, onChanged }: { st: ConnectionsState | nul
           {saved ? "Plans and credit packs" : "Get Caelza Plus"} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
         {saved ? (
-          <a className="cz-link inline-flex items-center gap-1 text-sm" href={manageUrl(billing)} target="_blank" rel="noreferrer" data-plus-manage>
+          <a className="cz-link inline-flex items-center gap-1 text-sm" href={manageUrl()} target="_blank" rel="noreferrer" data-plus-manage>
             Manage billing <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         ) : null}
       </div>
 
       <label className="mt-2 block" htmlFor="key-plus">
-        <div className="cz-kicker">{saved ? "Paste a new key to replace it" : "Paste the key from your email"}</div>
+        <div className="cz-kicker">{saved ? "Paste a new cz_ key to replace it" : "Paste the cz_ key from your email"}</div>
         <div className="cz-input-row">
           <input
             id="key-plus"

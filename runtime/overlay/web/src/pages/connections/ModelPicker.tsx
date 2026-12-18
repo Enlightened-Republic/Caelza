@@ -4,10 +4,12 @@
 // Caelza Plus / Pro (the plan's models, from the relay through the saved key),
 // Caelza Free (the relay's own list, OpenRouter's free models and NVIDIA NIM,
 // "auto" first) once the owner has said yes to it, and the local model on this
-// device. Cael, the guide, gets Plus, Free and this device (sourcesFor).
-// Picking one points THAT agent at that provider and model in one step: a key
-// brain or Plus through lib/brain.ts giveBrain with no key in the write,
-// Caelza Free through lib/freeTier.ts turnOnFree. Nothing is removed by a pick,
+// device. Every agent's list is the same, Cael's too (he still only explains:
+// doorFor keeps him on his short profiles). Picking one points THAT agent at
+// that model and changes no other agent's: on a brain another agent is on with
+// a different model it gets its own copy of the brain (lib/ownBrain.ts
+// pointAgent; the Runtime copies the key, so none is in a write from here).
+// Caelza Free goes through lib/freeTier.ts turnOnFree. Nothing is removed by a pick,
 // so every saved key stays saved and switching back is one more pick. Nothing
 // ever switches by itself (Hailey 2026-12-17): when Plus runs out of credits
 // the chat says so and the owner picks here.
@@ -15,11 +17,12 @@ import { useEffect, useState } from "react";
 
 import { Button, Card } from "@/components/ui";
 import { getCatalogModels } from "@/lib/api";
-import { giveBrain } from "@/lib/brain";
 import type { ConnectionsState } from "@/lib/connections";
 import { localRef } from "@/lib/connections.logic";
 import { errorReportsOn } from "@/lib/errorReports";
-import { ensureFreeProvider, forgetFreePrevious, freeAccepted, freeRelay, turnOffFree, turnOnFree } from "@/lib/freeTier";
+import { ensureFreeProvider, forgetFreePrevious, freeAccepted, freeRelay, turnOnFree } from "@/lib/freeTier";
+import { pointAgent } from "@/lib/ownBrain";
+import { baseOf, modelOf } from "@/lib/ownBrain.logic";
 import { FREE_REF, freeOffered, isFree } from "@/lib/freeTier.logic";
 import { lastSnapshot } from "@/lib/plus";
 import { PLUS_REF, groupTitle, isPlus } from "@/lib/plus.logic";
@@ -28,14 +31,12 @@ import {
   GUIDE,
   choiceValue,
   doorFor,
-  groupsFor,
+  groupsWithNow,
   keyGroupTitle,
   labelLine,
   modelGroups,
-  modelStaged,
   parseChoice,
   pickPlan,
-  sharedWith,
   sourceFor,
   type GroupInput,
   type ModelGroup,
@@ -63,7 +64,8 @@ async function liveIds(ref: string): Promise<string[]> {
 
 /** The local brain each agent goes with: Cael keeps his own local one (`.guide`) when he has it. */
 function localFor(agent: string, provider: string | null, refs: ReadonlyArray<string>): string | null {
-  if (agent === GUIDE && provider && sourceFor(provider, FREE_REF) === "local") return provider;
+  const base = provider ? baseOf(provider) : null;
+  if (agent === GUIDE && base && sourceFor(base, FREE_REF) === "local") return base;
   return localBrain(refs) ?? localRef(refs);
 }
 
@@ -134,7 +136,7 @@ async function readGroups(st: ConnectionsState, phone: boolean, freeOn: boolean)
   }
   // Whatever an agent is on now is always there, even a brain none of the above covers.
   for (const a of st.agents) {
-    const cur = a.provider;
+    const cur = a.provider ? baseOf(a.provider) : null;
     if (cur && !st.keys.includes(cur) && cur !== FREE_REF && cur !== PLUS_REF && !locals.has(cur)) {
       const source = sourceFor(cur, FREE_REF) ?? "key";
       inputs.push(Promise.resolve({ provider: cur, source, title: cur, ids: [], saved: st.models[cur] ?? null }));
@@ -143,16 +145,12 @@ async function readGroups(st: ConnectionsState, phone: boolean, freeOn: boolean)
   return Promise.all(inputs);
 }
 
-/** One agent's groups: its sources (Cael's are narrower), its own local brain, and always the brain it is on now. */
-function agentGroups(agent: { name: string; provider: string | null }, all: ReadonlyArray<ModelGroup>, st: ConnectionsState, ownerOnFree: boolean): ModelGroup[] {
+/** One agent's groups: every group there is (the same for every agent), its own local brain, and its model now always in the list. */
+function agentGroups(agent: { name: string; provider: string | null }, all: ReadonlyArray<ModelGroup>, st: ConnectionsState, phone: boolean): ModelGroup[] {
+  const base = agent.provider ? baseOf(agent.provider) : null;
   const local = localFor(agent.name, agent.provider, st.refs);
-  return groupsFor(agent.name, all).filter((g) => {
-    if (g.provider === agent.provider) return true;
-    if (g.source === "local") return g.provider === local;
-    // Cael rides along on Caelza Free only while the owner's agent is on it (freeTier.logic caelMayUseFree).
-    if (g.source === "free" && agent.name === GUIDE) return ownerOnFree;
-    return true;
-  });
+  const groups = all.filter((g) => g.provider === base || g.source !== "local" || g.provider === local);
+  return groupsWithNow(groups, base, modelOf(agent.provider, st.models), phone);
 }
 
 function agentTitle(name: string, owner: string): string {
@@ -174,14 +172,15 @@ function AgentModelRow({
   busy: boolean;
   onPick: (agent: string, current: string | null, value: string) => Promise<void>;
 }) {
-  const model = agent.provider ? (st.models[agent.provider] ?? null) : null;
-  const nowValue = agent.provider && model ? choiceValue(agent.provider, model) : "";
+  // An agent on its own copy of a brain shows under that brain, with its own model.
+  const base = agent.provider ? baseOf(agent.provider) : null;
+  const model = modelOf(agent.provider, st.models);
+  const nowValue = base && model ? choiceValue(base, model) : "";
   const [picked, setPicked] = useState(nowValue);
   useEffect(() => setPicked(nowValue), [nowValue]);
   const choice = parseChoice(picked);
-  const plan = choice ? pickPlan(choice, { provider: agent.provider, model }, FREE_REF) : null;
+  const plan = choice ? pickPlan(choice, { provider: base, model }, FREE_REF) : null;
   const total = groups.reduce((n, g) => n + g.options.length, 0);
-  const shared = sharedWith(agent.name, agent.provider, st.agents);
   const title = agentTitle(agent.name, st.agent);
 
   return (
@@ -224,11 +223,6 @@ function AgentModelRow({
           </select>
         )}
       </label>
-      {shared.length > 0 ? (
-        <p className="mt-1 text-xs" style={MUTED} data-model-shared>
-          Shares this brain with {shared.map((n) => agentTitle(n, st.agent)).join(", ")}: a new model here is theirs too.
-        </p>
-      ) : null}
       <div className="mt-1">
         <Button
           variant="primary"
@@ -269,27 +263,23 @@ export default function ModelPicker({ st, onChanged, freeTick }: { st: Connectio
   }, [st, freeTick, freeOn, phone]);
 
   if (!st) return null;
-  const ownerOnFree = isFree(st.provider);
 
   const pick = async (agent: string, current: string | null, value: string) => {
     const choice = parseChoice(value);
-    const model = current ? (st.models[current] ?? null) : null;
-    const plan = choice ? pickPlan(choice, { provider: current, model }, FREE_REF) : null;
+    const model = modelOf(current, st.models);
+    const plan = choice ? pickPlan(choice, { provider: current ? baseOf(current) : null, model }, FREE_REF) : null;
     if (busy || !plan || plan.kind === "same") return;
     setBusy(true);
     setNote(null);
     try {
       if (plan.kind === "free") {
-        await turnOnFree(agent, current, plan.model);
+        await turnOnFree(agent, current, plan.model, st);
       } else {
         const provider = plan.kind === "plus" ? PLUS_REF : plan.provider;
         const source = plan.kind === "plus" ? "plus" : (sourceFor(plan.provider, FREE_REF) ?? "key");
-        await giveBrain(agent, doorFor(agent, source), modelStaged(provider, plan.model));
-        if (isFree(current)) {
-          forgetFreePrevious(agent);
-          // Cael rides along on Caelza Free only while the owner is on it.
-          if (agent === st.agent) await turnOffFree(GUIDE).catch(() => false);
-        }
+        // Only this agent's model changes: its own copy of the brain when another agent is there with a different one.
+        await pointAgent(agent, provider, plan.model, doorFor(agent, source), st);
+        if (isFree(current)) forgetFreePrevious(agent);
       }
       setNote({ tone: "ok", text: `Done. ${agentTitle(agent, st.agent)}'s next chat uses it. Your other brains are still saved.` });
       onChanged();
@@ -305,15 +295,15 @@ export default function ModelPicker({ st, onChanged, freeTick }: { st: Connectio
     <Card data-model-picker data-groups={groups ? groups.map((g) => g.source).join(" ") : ""}>
       <h2 className="text-base font-semibold text-pc-text">Model</h2>
       <p className="mt-1 text-sm" style={MUTED}>
-        Each agent has its own list of every brain it can use: your keys, Caelza Plus, Caelza Free and the one on this device. Switching never deletes a key, and
-        nothing switches by itself.
+        Each agent picks its own model from every one you have: your keys, Caelza Plus, Caelza Free and the one on this device. A pick changes only that agent.
+        Switching never deletes a key, and nothing switches by itself.
       </p>
       {groups === null ? (
         <p className="mt-2 text-sm" style={MUTED}>
           Looking…
         </p>
       ) : (
-        st.agents.map((a) => <AgentModelRow key={a.name} agent={a} groups={agentGroups(a, all, st, ownerOnFree)} st={st} busy={busy} onPick={pick} />)
+        st.agents.map((a) => <AgentModelRow key={a.name} agent={a} groups={agentGroups(a, all, st, phone)} st={st} busy={busy} onPick={pick} />)
       )}
       {!freeOn && !isFree(st.provider) ? (
         <p className="mt-2 text-xs" style={MUTED} data-model-free-hint>

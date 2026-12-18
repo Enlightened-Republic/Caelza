@@ -27,9 +27,19 @@ export const FREE = "custom.caelza_free";
  */
 export const PLUS = "custom.caelza_plus";
 
-/** Brains that switch only when the owner picks: Caelza Plus. */
+/**
+ * The brain a ref is: an agent's own copy (`anthropic.default__cael`, made when it
+ * picks its own model on a shared brain: ownBrain.logic) is the brain it came from.
+ */
+export function brainOf(ref: string | null | undefined): string {
+  const r = (ref ?? "").trim();
+  const m = /^([^.]+\.[^.]+?)__.+$/.exec(r);
+  return m ? m[1]! : r;
+}
+
+/** Brains that switch only when the owner picks: Caelza Plus (and any agent's own copy of it). */
 export function neverSwitches(ref: string | null | undefined): boolean {
-  return (ref ?? "").trim() === PLUS;
+  return brainOf(ref) === PLUS;
 }
 
 /**
@@ -52,7 +62,7 @@ export function isLocal(ref: string): boolean {
 export function localBrain(refs: ReadonlyArray<string>): string | null {
   return (
     refs.find((r) => r === "llamacpp.local" || r === "ollama.local") ??
-    refs.find((r) => isLocal(r) && !r.endsWith(".guide")) ??
+    refs.find((r) => isLocal(r) && !r.endsWith(".guide") && brainOf(r) === r) ??
     null
   );
 }
@@ -84,6 +94,7 @@ const COMPANY: Readonly<Record<string, string>> = {
 
 /** A brain in plain words: "Your Anthropic key", "Caelza Free", "The model on this phone". */
 export function brainLabel(ref: string, company?: (kind: string) => string | undefined, sub: Setup["subscription"] = SUBSCRIPTION): string {
+  ref = brainOf(ref);
   if (ref === FREE) return "Caelza Free";
   if (ref === PLUS) return "Caelza Plus";
   if (sub && ref === sub.ref) return sub.label;
@@ -100,7 +111,8 @@ export function usableBrains(primary: string | null, s: Setup): string[] {
   const out: string[] = [];
   if (neverSwitches(primary)) return out;
   const push = (r: string | null | undefined) => {
-    if (r && REF.test(r) && r !== primary && !neverSwitches(r) && !out.includes(r)) out.push(r);
+    // Never the agent's own brain again, whether it is on that brain or its own copy of it.
+    if (r && REF.test(r) && brainOf(r) !== brainOf(primary) && !neverSwitches(r) && !out.includes(r)) out.push(r);
   };
   for (const k of s.keys) push(k);
   if (sub) push(sub.ref);
@@ -140,7 +152,7 @@ export function recommend(primary: string | null, s: Setup): Recommendation {
     };
   }
 
-  if (primary === FREE) {
+  if (brainOf(primary) === FREE) {
     chain = s.local ? [s.local] : [];
     advice.push("Caelza Free costs you nothing. When its shared pool runs dry, your agent carries on with the model on " + place + ".");
     if (s.keys.length) advice.push("Your key isn't in the list, so nothing is spent without you choosing it. Add it under Change the list if you'd rather it took over.");

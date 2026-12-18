@@ -31,6 +31,9 @@ import {
 import { FREE_REF } from "@/lib/freeTier.logic";
 import { plusSaved } from "@/lib/plus.logic";
 import { pruneBrain } from "@/lib/backupBrains";
+import { localBrain } from "@/lib/backupBrains.logic";
+import { agentsOn, baseOf, targetFor } from "@/lib/ownBrain.logic";
+import { pointAgent, syncCopies, tidyCopies } from "@/lib/ownBrain";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" && v !== "<unset>" ? v.trim() : null);
 
@@ -72,6 +75,8 @@ export function ownerAgent(names: ReadonlyArray<string>): string {
 }
 
 export async function readConnections(): Promise<ConnectionsState> {
+  // An agent deleted elsewhere leaves its own copies of brains behind: they go first, key and all.
+  await tidyCopies();
   const listed = await agentList();
   const agent = ownerAgent(listed.names);
   const [provider, providers, servers, bundles, eleven] = await Promise.all([
@@ -119,7 +124,18 @@ export async function saveKey(id: ConnectionId, key: string, st: ConnectionsStat
   const k = key.trim().replace(/^bearer\s+/i, "");
   if (id === "brain") {
     if (!brain) throw new Error("Pick the company first.");
-    await giveBrain(st.agent, "key", { provider_type: brain.kind, alias: KEY_ALIAS, model: brain.model, fields: { api_key: k } });
+    const base = `${brain.kind}.${KEY_ALIAS}`;
+    if (targetFor(st.agent, base, brain.model, st.agents, st.models) === base) {
+      await giveBrain(st.agent, "key", { provider_type: brain.kind, alias: KEY_ALIAS, model: brain.model, fields: { api_key: k } });
+    } else {
+      // Another agent is on this brain with its own model: the key goes in, their model stays,
+      // and this agent gets its own copy with the model picked here.
+      await createMapKey(`providers.models.${brain.kind}`, KEY_ALIAS);
+      await patchConfig([{ op: "replace", path: keyPath(base), value: k }]);
+      await pointAgent(st.agent, base, brain.model, "key", st);
+    }
+    // A new key reaches every agent's own copy of this brain.
+    await syncCopies(base).catch(() => undefined);
     return;
   }
   if (id === "maton") {
@@ -151,7 +167,8 @@ export async function saveKey(id: ConnectionId, key: string, st: ConnectionsStat
 export async function testKey(id: ConnectionId, st: ConnectionsState, target?: string | null): Promise<void> {
   try {
     if (id === "brain") {
-      const ref = target ?? (st.provider && st.keys.includes(st.provider) ? st.provider : null);
+      const on = st.provider ? baseOf(st.provider) : null;
+      const ref = target ?? (on && st.keys.includes(on) ? on : null);
       if (!ref) throw new Error("API 404: no brain");
       const dot = ref.indexOf(".");
       await getCatalogModels(ref.slice(0, dot), ref.slice(dot + 1));
@@ -179,16 +196,22 @@ export async function testKey(id: ConnectionId, st: ConnectionsState, target?: s
  */
 export async function removeKey(id: ConnectionId, st: ConnectionsState, target?: string | null): Promise<void> {
   if (id === "brain") {
-    const ref = target ?? st.provider;
+    const ref = baseOf(target ?? st.provider);
     if (!ref || !isKeyRef(ref, FREE_REF)) return;
-    if (st.provider === ref) {
-      const local = localRef(st.refs);
+    // Every agent on this key, on the brain itself or its own copy of it, goes back to the local brain first.
+    const on = agentsOn(ref, st.agents);
+    if (on.length) {
+      const local = localBrain(st.refs) ?? localRef(st.refs);
       if (!local) throw new Error("Set up the free brain on this device first, so your agent still has a brain without the key.");
-      await patchConfig([{ op: "replace", path: `agents.${st.agent}.model_provider`, value: local }]);
+      // Cael goes back to his own small model when he has one.
+      const guide = st.refs.find((r) => r.endsWith(".guide") && /^(llamacpp|ollama)\./.test(r));
+      await patchConfig(on.map((a) => ({ op: "replace" as const, path: `agents.${a}.model_provider`, value: a === "cael" && guide ? guide : local })));
     }
     // A backup list that still names this brain would stop the agent starting once its key is gone.
     await pruneBrain(ref);
     await deleteProp(keyPath(ref));
+    // The copies held the same key: they go too.
+    await tidyCopies();
     await reloadDaemon().catch(() => undefined);
     return;
   }

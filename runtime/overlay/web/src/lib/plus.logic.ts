@@ -2,10 +2,10 @@
 // lib/plus.ts does the reads and writes, pages/connections/PlusCard.tsx is the
 // card in Connections).
 //
-// The person buys Caelza Plus or Pro (on Whop, or with Stripe on our plans
-// page) and gets a key: a Whop license key, or a `cz_…` key from Stripe. They
-// paste it into the Caelza Plus card, tap Test (the relay's GET /v1/me) and
-// Save. Save writes one provider and moves no agent:
+// The person buys Caelza Plus or Pro with a card on our plans page (Stripe is
+// the only way to pay) and gets a `cz_…` key by email. They paste it into the
+// Caelza Plus card, tap Test (the relay's GET /v1/me) and Save. Save writes one
+// provider and moves no agent:
 //
 //   [providers.models.custom.caelza_plus]
 //   uri = "<relay>/v1"            the same relay as Caelza Free
@@ -15,8 +15,9 @@
 //   X-Caelza-Device = "<id>"      made once per install and kept: the relay
 //                                 holds a key to 3 devices by this id
 //
-// Each agent's Model list then offers the plan's models (Hailey 2026-12-17:
-// no automatic switching, ever). When the month's credits run out the relay
+// Each agent's Model list then offers the plan's models, each agent with its own
+// model (an agent's own copy of this entry when needed, ownBrain.logic; Hailey
+// 2026-12-17: no automatic switching, ever). When the month's credits run out the relay
 // answers 402 with its own words; the chat shows them with a hint to pick
 // another model or get a credit pack (plusChatWords), and nothing moves by
 // itself: Caelza Plus is never offered as a backup brain and never gets one.
@@ -24,14 +25,11 @@
 // `node --experimental-strip-types --test plus.logic.test.ts` runs the tests,
 // so this file stays plain TypeScript with no imports.
 
-/** The plans page: buy Plus or Pro, packs, and (Stripe) manage billing. One constant. */
+/** The plans page: buy Plus or Pro, packs, and manage billing. One constant. */
 export const PLANS_URL = "https://www.enlightenedrepublic.tech/caelza/plans/";
 
-/** Stripe's customer portal is reached from the plans page's manage section. */
-export const STRIPE_MANAGE_URL = `${PLANS_URL}#billing`;
-
-/** Whop's own place to manage a membership. */
-export const WHOP_MANAGE_URL = "https://whop.com/hub";
+/** "Manage billing": the plans page's billing section, which opens Stripe's customer portal. */
+export const MANAGE_URL = `${PLANS_URL}#billing`;
 
 /** The Runtime's catch-all OpenAI-compatible slot and our alias in it. */
 export const PLUS_PROVIDER_TYPE = "custom";
@@ -55,20 +53,25 @@ export const PLUS_SNAPSHOT_KEY = "caelza.plus.me";
 /** The relay's devices per key (PAID_MAX_DEVICES), for the words. */
 export const MAX_DEVICES = 3;
 
+/** On Caelza Plus: the brain itself, or an agent's own copy of it (`custom.caelza_plus__<agent>`, ownBrain.logic). */
 export function isPlus(provider: string | null | undefined): boolean {
-  return (provider ?? "").trim() === PLUS_REF;
+  const p = (provider ?? "").trim();
+  return p === PLUS_REF || (p.startsWith(`${PLUS_REF}__`) && p.length > PLUS_REF.length + 2);
 }
 
+/**
+ * Which shop a key is from. Stripe is the only one we sell through; the relay
+ * may still know other kinds of key, which the card then simply passes along.
+ */
 export type Billing = "whop" | "stripe";
 
-/** Which shop a key is from: a `cz_` key is Stripe's (the relay mints them), anything else Whop's. */
 export function billingOf(key: string): Billing {
   return key.trim().replace(/^bearer\s+/i, "").startsWith("cz_") ? "stripe" : "whop";
 }
 
-/** Where "Manage billing" goes. */
-export function manageUrl(billing: Billing | null | undefined): string {
-  return billing === "stripe" ? STRIPE_MANAGE_URL : WHOP_MANAGE_URL;
+/** Where "Manage billing" goes, whatever the key: the plans page's billing section. */
+export function manageUrl(): string {
+  return MANAGE_URL;
 }
 
 /**
@@ -85,7 +88,7 @@ export function plusKey(raw: string): string | null {
 export function pasteWords(raw: string): string | null {
   if (raw.trim() === "") return null;
   const k = raw.trim().replace(/^bearer\s+/i, "").trim();
-  if (/^mem_/i.test(k)) return "That's a membership id, not the key. Copy the license key from your Whop email or whop.com/hub.";
+  if (/^mem_/i.test(k)) return "That's a membership id, not the key. Copy the key that starts with cz_ from your email.";
   return plusKey(raw) ? "Key pasted. Tap Test, then Save." : "That doesn't look like a whole key. Copy it again.";
 }
 
@@ -324,8 +327,8 @@ export function problemOf(status: number | null, code: string | null): PlusProbl
  * the plainest (out of credits names the refill date; a lapsed plan says why);
  * the rest are written here.
  */
-export function problemWords(p: PlusProblem, said: string | null, billing: Billing | null): string {
-  const reset = billing === "stripe" ? "Ask for a new key on the plans page (“Lost your key?”)" : "Reset your license key on whop.com/hub";
+export function problemWords(p: PlusProblem, said: string | null, _billing: Billing | null): string {
+  const reset = "Ask for a new key on the plans page (“Lost your key?”)";
   switch (p) {
     case "invalid_key":
       return "That key wasn't recognised. Check you copied all of it from your email, or get Caelza Plus first.";
@@ -391,11 +394,4 @@ function sentenceFrom(s: string, at: number): string | null {
   const end = tail.search(/pick another model\./i);
   const out = end >= 0 ? tail.slice(0, end + "pick another model.".length) : tail.split(/["}\n]/)[0] ?? "";
   return out.trim() || null;
-}
-
-// ---- Who may use it -------------------------------------------------------------
-
-/** Cael (the guide) may use the owner's Plus credits (Hailey 2026-12-17), through the same Model list. */
-export function caelMayUsePlus(saved: boolean): boolean {
-  return saved;
 }

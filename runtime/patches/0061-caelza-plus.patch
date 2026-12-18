@@ -6,26 +6,35 @@ The work is overlay:
   POST /api/caelza/plus {key} (a pasted key's, for Test before Save). Server
   to server, so a saved key never comes back to the page and the dashboard's
   CSP stays connect-src 'self'.
+- crates/caelza-gateway/src/api_caelza_brains.rs: POST /api/caelza/brains, so
+  every agent picks its own model on any brain. The Runtime keeps the model on
+  the provider entry, so an agent picking a model on a brain another agent is on
+  with a different model gets its own copy of that entry
+  (`<type>.<alias>__<agent>`), made here with the key copied server side:
+  `own` (make or refresh a copy), `sync` (a new key or relay reaches every copy),
+  `tidy` (copies no agent is on any more go, key and all).
 - web: lib/plus.logic.ts (+ test), lib/plus.ts, pages/connections/PlusCard.tsx,
-  and the Model list per agent (pages/connections/ModelPicker.tsx).
+  lib/ownBrain.logic.ts (+ test), lib/ownBrain.ts, and the Model list per agent
+  (pages/connections/ModelPicker.tsx).
 
-This patch only wires them in: lib.rs declares the module and routes the
-path, web/package.json runs plus.logic.test.ts with the other suites, and the chat's friendlyAgentError reads a Caelza Plus error (out of
+This patch only wires them in: lib.rs declares the modules and routes the
+paths, web/package.json runs plus.logic.test.ts and ownBrain.logic.test.ts with the other suites, and the chat's friendlyAgentError reads a Caelza Plus error (out of
 credits, 3 devices, a lapsed plan) in the relay's own words, with a hint to
 pick another model or get a credit pack. Nothing switches by itself.
 diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
 index 47926cb..dc42799 100644
 --- a/crates/caelza-gateway/src/lib.rs
 +++ b/crates/caelza-gateway/src/lib.rs
-@@ -10,6 +10,7 @@ pub mod acp;
+@@ -10,6 +10,8 @@ pub mod acp;
  pub mod agent_owned_state;
  pub mod api;
  pub mod api_bodies;
++pub mod api_caelza_brains;
 +pub mod api_caelza_plus;
  pub mod api_check_in;
  pub mod api_browse;
  pub mod api_clawhub;
-@@ -2505,6 +2506,12 @@ pub async fn run_gateway_with_plugin_webhooks(
+@@ -2505,6 +2507,15 @@ pub async fn run_gateway_with_plugin_webhooks(
              "/api/support",
              get(api_support::handle_support_get).post(api_support::handle_support_post),
          )
@@ -35,6 +44,9 @@ index 47926cb..dc42799 100644
 +            "/api/caelza/plus",
 +            get(api_caelza_plus::handle_plus_get).post(api_caelza_plus::handle_plus_post),
 +        )
++        // Each agent its own model on a shared brain: its own copy of the brain, the key copied
++        // in here so it never comes back to the page (api_caelza_brains.rs).
++        .route("/api/caelza/brains", post(api_caelza_brains::handle_brains_post))
          // The Town tab: which Ether Hollow the dashboard frames (api_town.rs).
          .route("/api/town", get(api_town::handle_town_get))
          // Update now: the newer Caelza-Setup.exe, checked and run silently (api_update.rs; Windows only).
@@ -47,7 +59,7 @@ index 41f3918..dd279ef 100644
      "build": "npm run check:generated && tsc -b && vite build",
      "dev": "vite",
 -    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
-+    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/lib/ownBrain.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
      "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
      "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
      "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",

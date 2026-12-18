@@ -159,7 +159,12 @@ const LOCAL_KIND = /^(llamacpp|ollama|lmstudio|local|hailo_ollama)\./i;
 
 /** The local brain to go back to when the key is removed: the first local provider in the config, or null. */
 export function localRef(refs: ReadonlyArray<string>): string | null {
-  return refs.find((r) => LOCAL_KIND.test(r)) ?? null;
+  return refs.find((r) => LOCAL_KIND.test(r) && !isCopyRef(r)) ?? null;
+}
+
+/** An agent's own copy of a brain (`<kind>.<alias>__<agent>`, ownBrain.logic), not a brain of its own. */
+export function isCopyRef(ref: string | null | undefined): boolean {
+  return /^[^.]+\.[^.]+?__.+$/.test((ref ?? "").trim()) && !/^[^.]+\.__/.test((ref ?? "").trim());
 }
 
 /** Caelza Plus / Pro's provider (plus.logic PLUS_REF; a string here so this file has no imports). Its key is the person's plan, not one of their own keys. */
@@ -168,7 +173,8 @@ export const PLUS_PROVIDER = "custom.caelza_plus";
 /** Whether a provider is a key brain (not local, not Caelza Free, not Caelza Plus). */
 export function isKeyRef(ref: string | null | undefined, freeRef: string): boolean {
   const r = (ref ?? "").trim();
-  return r !== "" && r !== freeRef && r !== PLUS_PROVIDER && !LOCAL_KIND.test(r);
+  const base = r.split("__")[0] ?? r;
+  return r !== "" && base !== freeRef && base !== PLUS_PROVIDER && !LOCAL_KIND.test(r);
 }
 
 /** Every agent in the config, from an `agents` listing (`agents.<name>.…` paths), in the order found. */
@@ -192,7 +198,8 @@ export function savedKeyRefs(entries: ReadonlyArray<{ path: string; populated?: 
     const m = /^providers\.models\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.api_key$/.exec(e.path);
     if (!m || e.populated !== true) continue;
     const ref = `${m[1]}.${m[2]}`;
-    if (isKeyRef(ref, freeRef) && !out.includes(ref)) out.push(ref);
+    // An agent's own copy holds the same key; it isn't another key of the owner's.
+    if (isKeyRef(ref, freeRef) && !isCopyRef(ref) && !out.includes(ref)) out.push(ref);
   }
   return out;
 }

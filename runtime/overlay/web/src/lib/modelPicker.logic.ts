@@ -89,7 +89,8 @@ export function labelLine(labels: ReadonlyArray<ModelLabel>): string {
 
 /** Where the list comes from, from the agent's provider (`<kind>.<alias>`). */
 export function sourceFor(provider: string | null | undefined, freeRef: string): ModelSource | null {
-  const p = (provider ?? "").trim();
+  // An agent's own copy of a brain (`custom.caelza_plus__cael`, ownBrain.logic) comes from that brain.
+  const p = (provider ?? "").trim().replace(/^([^.]+\.[^.]+?)__.+$/, "$1");
   if (p === "") return null;
   if (p === freeRef) return "free";
   if (p === PLUS) return "plus";
@@ -212,28 +213,31 @@ export function pickPlan(
 
 // ---- One list per agent ---------------------------------------------------------
 //
-// Every agent has its own Model list (Hailey 2026-12-17): your keys, Caelza
-// Plus / Pro, Caelza Free, the model on this device. Picking one moves only
-// that agent. Nothing ever switches by itself: when Plus runs out of credits
-// the chat says so and the owner picks.
+// Every agent has its own Model list of every model there is, however the owner
+// uses Caelza (Hailey 2026-12-17): your keys, Caelza Plus / Pro, Caelza Free, the
+// model on this device. Cael's list is the same as any agent's. Picking one moves
+// only that agent and only its model: on a brain another agent is on with a
+// different model it gets its own copy of that brain (ownBrain.logic targetFor).
+// Nothing ever switches by itself: when Plus runs out of credits the chat says so
+// and the owner picks.
 
-/** Cael, the guide: he only explains (no tools), so his list is narrower. */
+/** Cael, the guide. He only explains (no tools): whatever he thinks with, he stays on his short profiles (doorFor). */
 export const GUIDE = "cael";
 
 /**
- * The groups an agent's list offers. Cael may use the owner's Caelza Plus
- * credits (Hailey 2026-12-17), Caelza Free once the owner has said yes to it,
- * and the model on this device; the owner's own keys stay with the owner's
- * agents.
+ * The list as one agent sees it: every group, and the model the agent is on now
+ * always in it (an agent on its own copy of a brain may have a model the brain's
+ * list doesn't name).
  */
-export function sourcesFor(agent: string): ModelSource[] {
-  return agent === GUIDE ? ["plus", "free", "local"] : ["key", "plus", "free", "local"];
-}
-
-/** The groups for one agent, from every group there is. */
-export function groupsFor(agent: string, groups: ReadonlyArray<ModelGroup>): ModelGroup[] {
-  const ok = sourcesFor(agent);
-  return groups.filter((g) => ok.includes(g.source));
+export function groupsWithNow(groups: ReadonlyArray<ModelGroup>, base: string | null, model: string | null, onPhone: boolean): ModelGroup[] {
+  const m = (model ?? "").trim();
+  if (!base || m === "") return [...groups];
+  return groups.map((g) => {
+    if (g.provider !== base || g.options.some((o) => o.id === m)) return g;
+    const listed = pickerOptions([], g.source, onPhone, m)[0]!;
+    const now = g.source === "free" ? { ...listed, via: freeVia(m) } : listed;
+    return { ...g, options: [now, ...g.options] };
+  });
 }
 
 /**
@@ -244,16 +248,6 @@ export function groupsFor(agent: string, groups: ReadonlyArray<ModelGroup>): Mod
 export function doorFor(agent: string, source: ModelSource): "key" | "local" {
   if (agent === GUIDE || source === "local") return "local";
   return "key";
-}
-
-/**
- * The other agents on the same brain. A brain keeps one model, so a new model
- * on it is every one of these agents' new model too; the row says so.
- */
-export function sharedWith(agent: string, provider: string | null | undefined, agents: ReadonlyArray<{ name: string; provider: string | null }>): string[] {
-  const p = (provider ?? "").trim();
-  if (p === "") return [];
-  return agents.filter((a) => a.name !== agent && (a.provider ?? "").trim() === p).map((a) => a.name);
 }
 
 /** The heading for a provider with a saved key: its name from the catalog, else its kind; `(your key)` after it, and the alias when it isn't the default. */

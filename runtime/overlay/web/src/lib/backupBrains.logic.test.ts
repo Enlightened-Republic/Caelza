@@ -6,6 +6,7 @@ import {
   PLUS,
   SUBSCRIPTION,
   brainLabel,
+  brainOf,
   chainLine,
   chainOps,
   cleanChain,
@@ -127,4 +128,16 @@ test("Caelza Plus never switches by itself: no backups for it, and it is never a
   assert.deepEqual(cleanChain(PLUS, [FREE, "llamacpp.local"], usableBrains(PLUS, PHONE)), []);
   assert.equal(brainLabel(PLUS), "Caelza Plus");
   assert.equal(SUBSCRIPTION, null);
+});
+
+test("an agent's own copy of a brain is that brain: Plus copies never switch, labels and lists follow the brain", () => {
+  assert.equal(brainOf("custom.caelza_plus__cael"), PLUS);
+  assert.equal(brainOf("anthropic.default"), "anthropic.default");
+  assert.ok(neverSwitches("custom.caelza_plus__cael"));
+  assert.equal(brainLabel("custom.caelza_free__main"), "Caelza Free");
+  assert.equal(brainLabel("anthropic.default__cael"), "Your Anthropic key");
+  assert.equal(localBrain(["llamacpp.phone__x", "llamacpp.phone"]), "llamacpp.phone");
+  // On its own copy of a key, the key itself is no backup (it's the same key).
+  assert.deepEqual(usableBrains("anthropic.default__cael", { keys: ["anthropic.default", "openai.default"], free: true, local: null }), ["openai.default", FREE]);
+  assert.deepEqual(recommend("custom.caelza_free__cael", { keys: [], free: true, local: "llamacpp.local" }).chain, ["llamacpp.local"]);
 });
