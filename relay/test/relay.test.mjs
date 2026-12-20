@@ -7,7 +7,7 @@ import { candidates, cleanChat, handle, memoryStore, offered, POOL_EMPTY, route,
 import { bearerOf, paidSettings, parsePacks } from "../lib/paid.mjs";
 import { signWebhook, whopClient, WHOP_API_VERSION } from "../lib/billing/whop.mjs";
 import { formEncode, KEY_PATTERN, mintKey, signStripe, stripeClient, verifyStripe } from "../lib/billing/stripe.mjs";
-import { keyEmail, resendMailer } from "../lib/billing/email.mjs";
+import { keyEmail, resendMailer, agentMailMailer, pickMailer } from "../lib/billing/email.mjs";
 import { createHmac } from "node:crypto";
 
 const ENV = { OPENROUTER_API_KEY: "test-openrouter", NVIDIA_NIM_API_KEY: "test-nim", FREE_DAILY_REQUESTS: "3", FREE_IP_PER_MINUTE: "100" };
@@ -972,6 +972,32 @@ test("stripe: the same event twice, or the same checkout in two events, mints on
   assert.equal((await retry.json()).status, "active");
 });
 
+test("stripe: a failing key email still issues the key, answers 200, and a retry doesn't mint again", async () => {
+  let tries = 0;
+  const opts = stripeOpts({ mailer: { configured: true, provider: "agentmail", async send() { tries++; throw new Error("agentmail answered 500"); } } });
+  opts.stripe.subs.sub_7 = stripeSub("sub_7");
+  const session = { id: "cs_test_7", mode: "subscription", customer: "cus_7", subscription: "sub_7", customer_details: { email: "c@example.com" }, metadata: { kind: "plus" } };
+  const origErr = console.error;
+  const logged = [];
+  console.error = (m) => logged.push(String(m));
+  try {
+    const r = await handle(await stripeHook("checkout.session.completed", session, { id: "evt_mailfail" }), STRIPE_ENV, opts);
+    assert.equal(r.status, 200);
+    const out = await r.json();
+    assert.equal(out.minted, true);
+    assert.equal(out.emailed, false);
+    const again = await handle(await stripeHook("checkout.session.completed", session, { id: "evt_mailfail_retry" }), STRIPE_ENV, opts);
+    assert.equal((await again.json()).duplicate, true);
+  } finally {
+    console.error = origErr;
+  }
+  assert.equal(tries, 1);
+  assert.ok(logged.some((l) => /key email failed \(agentmail\)/.test(l)));
+  assert.ok(!logged.some((l) => /cz_/.test(l)), "the key never goes in the log");
+  // The key is still on the success page.
+  assert.equal((await handle(reveal("cs_test_7"), STRIPE_ENV, opts)).status, 200);
+});
+
 test("stripe: a cz_ key goes to Stripe and a Whop key to Whop when both are on; a cz_ key with Stripe off is just Caelza Free", async () => {
   const whopCalls = [];
   const opts = stripeOpts({ whop: fakeWhop(whopCalls) });
@@ -1234,4 +1260,34 @@ test("stripe client and Resend mailer: the requests they send", async () => {
   assert.deepEqual(JSON.parse(seen.at(-1).init.body), { from: "Caelza <keys@caelza.example>", to: ["a@example.com"], subject: "Your Caelza Plus key", text });
   assert.equal(resendMailer({}).configured, false);
   await assert.rejects(resendMailer({}).send({ to: "a@example.com", subject: "x", text: "y" }));
+});
+
+test("AgentMail mailer: the request it sends, picked over Resend, and failures throw", async () => {
+  const seen = [];
+  let status = 200;
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, init });
+    return new Response('{"message_id":"m1","thread_id":"t1"}', { status });
+  };
+  const env = { AGENTMAIL_API_KEY: "am_test_fake", AGENTMAIL_INBOX: "caelza@agentmail.to", RESEND_API_KEY: "re_x", KEY_EMAIL_FROM: "x@y.z" };
+  const mailer = pickMailer(env, fetchImpl);
+  assert.equal(mailer.provider, "agentmail");
+  assert.equal(mailer.configured, true);
+  const { subject, text, html } = keyEmail({ key: "cz_test<&>", tierName: "Caelza Pro", portalUrl: "https://billing.stripe.test/p/login/x" });
+  assert.equal(subject, "Your Caelza Pro key");
+  assert.match(text, /cz_test<&>/);
+  assert.match(text, /reply to this email/);
+  assert.match(html, /cz_test&lt;&amp;&gt;/, "html escapes the key");
+  assert.doesNotMatch(html, /cz_test<&>/);
+  await mailer.send({ to: "buyer@example.com", subject, text, html });
+  assert.equal(seen.at(-1).url, "https://api.agentmail.to/v0/inboxes/caelza%40agentmail.to/messages/send");
+  assert.equal(seen.at(-1).init.method, "POST");
+  assert.equal(seen.at(-1).init.headers.Authorization, "Bearer am_test_fake");
+  assert.deepEqual(JSON.parse(seen.at(-1).init.body), { to: ["buyer@example.com"], subject, text, html });
+  status = 403;
+  await assert.rejects(mailer.send({ to: "buyer@example.com", subject, text }), /agentmail answered 403/);
+  assert.equal(pickMailer({ RESEND_API_KEY: "re_x", KEY_EMAIL_FROM: "x@y.z" }, fetchImpl).provider, "resend");
+  assert.equal(pickMailer({}).configured, false);
+  assert.equal(agentMailMailer({ AGENTMAIL_API_KEY: "am_x" }).configured, false, "needs an inbox too");
+  await assert.rejects(agentMailMailer({}).send({ to: "a@example.com", subject: "x", text: "y" }));
 });
