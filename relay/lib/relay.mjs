@@ -18,7 +18,7 @@
 import * as paid from "./paid.mjs";
 import * as whopBilling from "./billing/whop.mjs";
 import * as stripeBilling from "./billing/stripe.mjs";
-import { resendMailer } from "./billing/email.mjs";
+import { pickMailer } from "./billing/email.mjs";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 export const NIM_URL = "https://integrate.api.nvidia.com/v1";
@@ -371,7 +371,7 @@ export async function handle(request, env, opts = {}) {
   const stripeCtx = () => ({
     ...base,
     stripe: opts.stripe ?? stripeBilling.stripeClient(env, opts.stripeFetch ?? fetch),
-    mailer: opts.mailer ?? resendMailer(env, opts.mailFetch ?? fetch),
+    mailer: opts.mailer ?? pickMailer(env, opts.mailFetch ?? fetch),
   });
   if (path.startsWith("/v1/stripe/")) {
     if (path === "/v1/stripe/webhook" && request.method === "POST") return stripeBilling.webhook(stripeCtx());

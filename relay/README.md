@@ -202,7 +202,7 @@ its own API key and webhook); production keys look the same, so never mix them.
 ## Paying with Stripe
 
 The same plans and packs, paid through Stripe Checkout instead of Whop
-(`lib/billing/stripe.mjs`; email through Resend, `lib/billing/email.mjs`).
+(`lib/billing/stripe.mjs`; email through AgentMail, or Resend, `lib/billing/email.mjs`).
 Stripe has no license keys, so the relay makes its own: `cz_` followed by 32
 random bytes (base64url). The relay stores only each key's SHA-256; the key
 itself is in the buyer's email, on the success page once, and in the app.
@@ -262,6 +262,8 @@ Web Crypto, no Stripe SDK) and handled once per event id; a failure answers
 | `STRIPE_TRIAL_DAYS` | Free trial on new plans (`0` = none) | 3 |
 | `STRIPE_SYNC_SECONDS` | How long a subscription's status is reused before asking Stripe again | 3600 |
 | `STRIPE_API_VERSION` | Optional `Stripe-Version` pin | the account's default |
+| `AGENTMAIL_API_KEY` | AgentMail API key for the key emails (secret); used instead of Resend when set | none: Resend, if set |
+| `AGENTMAIL_INBOX` | The AgentMail inbox that sends them, e.g. `caelza@agentmail.to` (its display name is the sender name) | none: no AgentMail emails |
 | `RESEND_API_KEY` | Resend API key for the key emails (secret) | none: no emails (the success page still shows the key once) |
 | `KEY_EMAIL_FROM` | The sender, e.g. `Caelza <keys@enlightenedrepublic.tech>` (a domain verified in Resend) | none: no emails |
 
@@ -288,7 +290,8 @@ Do all of it in **test mode** first (test keys, test prices, test webhook, card
    turn on the login link and put it in `STRIPE_PORTAL_LOGIN_URL`.
 4. **API key**: Developers → API keys (a restricted key with the permissions
    in the table is better) → `STRIPE_SECRET_KEY`.
-5. **Resend**: the same account the .tech site uses; a sending domain and an
+5. **Email**: an AgentMail inbox and API key → `AGENTMAIL_API_KEY`,
+   `AGENTMAIL_INBOX` (preferred). Or Resend: a sending domain and an
    API key → `RESEND_API_KEY`, `KEY_EMAIL_FROM`.
 6. **Website**: a plans page that calls `/v1/stripe/checkout`, a success page
    (`STRIPE_SUCCESS_URL`) that calls `/v1/stripe/key?session_id=…` and shows

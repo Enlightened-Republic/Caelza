@@ -212,11 +212,13 @@ async function issueKey(ctx, { customerId, subscriptionId, email, revoke = false
 async function sendKey(ctx, { to, key, tierName, lost }) {
   const { mailer, pcfg } = ctx;
   if (!to || !mailer?.configured) return false;
-  const { subject, text } = keyEmail({ key, tierName, portalUrl: pcfg.stripe.portalLoginUrl, lostKeyUrl: pcfg.stripe.lostKeyUrl, lost });
+  const { subject, text, html } = keyEmail({ key, tierName, portalUrl: pcfg.stripe.portalLoginUrl, lostKeyUrl: pcfg.stripe.lostKeyUrl, lost });
   try {
-    await mailer.send({ to, subject, text });
+    await mailer.send({ to, subject, text, html });
     return true;
-  } catch {
+  } catch (e) {
+    // Logged, never thrown: the key is already issued and the webhook must still answer 200.
+    console.error(`caelza key email failed (${mailer.provider ?? "mailer"}): ${e?.message ?? e}`);
     return false; // the key is still on the success page, and "Lost your key?" sends a new one
   }
 }
