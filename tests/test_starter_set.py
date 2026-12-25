@@ -82,7 +82,8 @@ def test_the_starters_keep_what_upstreams_tests_and_the_dashboard_check():
     assert 'memory.backend = "none"' in s["AGENTS.no-memory.md"]
     assert "Doing tasks" in s["AGENTS.md"], "a buddy still does what it is asked"
     tasks = [line for line in s["HEARTBEAT.md"].splitlines() if line.startswith("- ")]
-    assert len(tasks) == 4 and "tell my person in a short message" in tasks[-1], "the check-in list"
+    assert len(tasks) == 6 and "tell my person in a short message" in tasks[-1], "the agent's own time"
+    assert "No musts" in s["HEARTBEAT.md"] and tasks[0].startswith("- Wander")
     # Short: a phone's own model reads all of them with every prompt.
     assert sum(len(s[f]) for f in FILES if f != "AGENTS.no-memory.md") < 4_000
 

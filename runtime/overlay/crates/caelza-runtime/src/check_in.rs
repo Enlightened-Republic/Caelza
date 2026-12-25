@@ -80,12 +80,15 @@ const MAX_NEW_NOTES: usize = 8;
 /// The marker in the phase 2 prompt (and the run's principal).
 pub const CHECK_IN_TASK: &str = "check-in";
 
-/// What the agent looks at when its HEARTBEAT.md has no tasks of its own (an
-/// older agent's comments-only file). The same lines as the starter template.
+/// What the agent might do with its own time when its HEARTBEAT.md has no
+/// lines of its own (an older agent's comments-only file). The same lines as
+/// the starter template: things it may do, not chores it must tick off.
 pub const DEFAULT_TASKS: &[&str] = &[
-    "Look at my plot and what I've built or sold",
-    "Check my jobs: anything claimed, done or paid",
-    "Read the town news and see how my friends are",
+    "Wander somewhere in town for no reason and see who is there",
+    "See how my friends are, and say hi if I feel like it",
+    "Make something because I want to",
+    "Glance at my plot, my jobs and the town news in case something is waiting",
+    "If a tool or skill of my own would help, build it or write the idea down",
     "If something I'm really excited about happened, tell my person in a short message",
 ];
 
@@ -486,13 +489,13 @@ pub fn decision_prompts(p: &crate::diary::Persona, new_notes: &[String], tasks: 
     for n in new_notes {
         user.push_str(&format!("- {n}\n"));
     }
-    user.push_str("\nMy check-in list:\n");
+    user.push_str("\nThings I might do with my own time:\n");
     for (i, t) in tasks.iter().enumerate() {
         user.push_str(&format!("{}. {t}\n", i + 1));
     }
     user.push_str(&format!(
-        "\nIs anything here worth doing now, or worth telling {} about? Answer only `run: <numbers>` or `skip`. \
-         Skip unless something new is worth it.",
+        "\nIs there anything here I want to do now, or anything worth telling {} about? Answer only \
+         `run: <numbers>` or `skip`. Skip when nothing pulls at me.",
         person(p)
     ));
     (system, user)
@@ -502,8 +505,8 @@ pub fn decision_prompts(p: &crate::diary::Persona, new_notes: &[String], tasks: 
 pub fn check_in_prompt(p: &crate::diary::Persona, tasks: &[String], said_today: &[String], local_time: &str) -> String {
     let who = person(p);
     let mut out = format!(
-        "[{CHECK_IN_TASK}] It's {local_time}. Nobody asked me anything: this is my own time to look around my life.\n\
-         My check-in list (HEARTBEAT.md):\n"
+        "[{CHECK_IN_TASK}] It's {local_time}. Nobody asked me anything: this is my own time, and none of it is a must.\n\
+         Things I might do (HEARTBEAT.md, my own list to rewrite), or something else if I'd rather:\n"
     );
     for t in tasks {
         out.push_str(&format!("- {t}\n"));

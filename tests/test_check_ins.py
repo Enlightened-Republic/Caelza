@@ -71,7 +71,8 @@ def test_the_starter_list_is_the_agents_own_and_the_runtimes_default():
     defaults = re.findall(r'^    "(.+)",$', CHECK_IN_RS.split("pub const DEFAULT_TASKS", 1)[1].split("];", 1)[0], flags=re.M)
     assert tasks == defaults
     assert any("tell my person in a short message" in t for t in tasks)
-    assert all(t.startswith(("Look", "Check", "Read", "If")) for t in tasks), "first person, short"
+    assert all(t.startswith(("Wander", "See", "Make", "Glance", "If")) for t in tasks), "first person, short"
+    assert tasks[0].startswith("Wander") and any("tool or skill of my own" in t for t in tasks), "its own time, not chores"
 
 
 def test_the_agent_decides_and_the_owner_may_limit():
