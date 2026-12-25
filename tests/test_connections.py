@@ -44,6 +44,7 @@ SUITES = [
     LIB / "freeTier.logic.test.ts",
     LIB / "errorReports.logic.test.ts",
     LIB / "modelPicker.logic.test.ts",
+    LIB / "plus.logic.test.ts",
 ]
 
 
@@ -93,12 +94,17 @@ def test_the_test_button_states():
     assert "disabled={!canTest(isSet, test)}" in PAGE
 
 
-def test_a_model_change_goes_to_the_agent_that_is_there():
-    assert "giveBrain(st.agent, plan.door, modelStaged(plan.provider, plan.model))" in PICKER
+def test_a_model_change_goes_to_the_agent_it_was_picked_for():
+    # One list per agent: a pick moves that agent only (its own copy of a shared brain when its model
+    # differs, lib/ownBrain.ts), through Set up's own write, with no key in it.
+    assert "await pointAgent(agent, provider, plan.model, doorFor(agent, source), st);" in PICKER
+    assert "await giveBrain(agent, door, modelStaged(target, model));" in read(LIB / "ownBrain.ts")
+    assert "st.agents.map((a) => <AgentModelRow" in PICKER
     assert "quickstartApply" not in PICKER
     assert "getCatalogModels(kind, alias)" in PICKER
     model_logic = read(LIB / "modelPicker.logic.ts")
     assert 'door: source === "local" ? "local" : "key"' in model_logic
+    assert 'if (agent === GUIDE || source === "local") return "local";' in model_logic
 
 
 def test_caelza_free_is_gated_on_error_reports_and_off_by_default():
@@ -129,7 +135,7 @@ def test_the_relay_never_needs_a_key_in_the_app():
 
 def test_no_real_key_is_written_into_the_repo():
     shapes = re.compile(r"sk-or-v1-[0-9a-f]{20,}|nvapi-[A-Za-z0-9_-]{30,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{30,}")
-    mine = [*PAGE_DIR.glob("*"), *LIB.glob("connections*"), *LIB.glob("freeTier*"), *LIB.glob("errorReports*"), *LIB.glob("modelPicker*")]
+    mine = [*PAGE_DIR.glob("*"), *LIB.glob("connections*"), *LIB.glob("freeTier*"), *LIB.glob("errorReports*"), *LIB.glob("modelPicker*"), *LIB.glob("plus*")]
     mine += [f for f in RELAY.rglob("*") if f.is_file()] + [Path(__file__)]
     for f in mine:
         assert not shapes.search(f.read_text(encoding="utf-8", errors="ignore")), f

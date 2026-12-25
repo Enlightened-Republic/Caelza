@@ -585,7 +585,14 @@ pub fn tick(config: &Config, execution_capability: Option<crate::live_config_aut
 }
 
 fn is_free(config: &Config, alias: &str) -> bool {
-    config.agents.get(alias).is_some_and(|a| a.model_provider.trim() == FREE_PROVIDER)
+    config.agents.get(alias).is_some_and(|a| on_free(a.model_provider.trim()))
+}
+
+/// Caelza Free itself, or an agent's own copy of it (`custom.caelza_free__<agent>`, made when
+/// an agent picks its own model there: gateway api_caelza_brains.rs). Both draw on the one pool.
+pub fn on_free(provider: &str) -> bool {
+    let p = provider.trim();
+    p == FREE_PROVIDER || p.strip_prefix(FREE_PROVIDER).is_some_and(|rest| rest.starts_with("__") && rest.len() > 2)
 }
 
 fn today_start_ms(now: DateTime<Local>) -> i64 {
@@ -847,6 +854,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn an_agents_own_copy_of_caelza_free_is_still_caelza_free() {
+        assert!(on_free("custom.caelza_free"));
+        assert!(on_free(" custom.caelza_free__main "));
+        assert!(!on_free("custom.caelza_free__"));
+        assert!(!on_free("custom.caelza_freebie"));
+        assert!(!on_free("custom.caelza_plus__main"));
     }
 
     fn persona(owner: Option<&str>) -> crate::diary::Persona {

@@ -91,7 +91,8 @@ test("the face's mood follows when you last talked", () => {
 
 test("the brain in plain words", () => {
   assert.deepEqual(BRAIN_CHOICES.map((b) => b.title), ["Free", "Faster", "Bring your own key"]);
-  assert.equal(BRAIN_CHOICES.find((b) => b.kind === "plus")?.soon, true);
+  assert.equal(BRAIN_CHOICES.find((b) => b.kind === "plus")?.soon, undefined);
+  assert.equal(brainKind("custom.caelza_plus"), "plus");
   assert.equal(brainKind("llamacpp.local"), "local");
   assert.equal(brainKind("llamacpp.guide"), "local");
   assert.equal(brainKind("ollama"), "local");
@@ -120,4 +121,10 @@ test("one line of what they've been up to", () => {
   ];
   assert.equal(lastTalk("main", sessions), Date.parse("2026-12-02T11:00:00Z"));
   assert.equal(lastTalk("nobody", sessions), null);
+});
+
+test("an agent's own copy of a brain is that kind of brain", () => {
+  assert.equal(brainKind("custom.caelza_plus__main"), "plus");
+  assert.equal(brainKind("llamacpp.local__helper"), "local");
+  assert.equal(brainKind("anthropic.default__cael"), "key");
 });

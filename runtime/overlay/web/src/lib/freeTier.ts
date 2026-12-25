@@ -1,14 +1,17 @@
 // Caelza Free: turning it on and off (rules in freeTier.logic.ts). On writes
 // the relay as the agent's provider through the same path as an own key
 // (lib/brain.ts giveBrain); off puts back the brain the agent had.
-import { createMapKey, getProp, patchConfig, reloadDaemon } from "@/lib/api";
+import { createMapKey, getMapKeys, getProp, patchConfig, reloadDaemon } from "@/lib/api";
 import { giveBrain } from "@/lib/brain";
+import { baseOf, isCopy, targetFor, type AgentOn } from "@/lib/ownBrain.logic";
+import { ownCopy, syncCopies, tidyCopies } from "@/lib/ownBrain";
 import {
   FREE_ACCEPTED_KEY,
   FREE_PREV_PREFIX,
   FREE_RELAY_KEY,
   FREE_ALIAS,
   FREE_PROVIDER_TYPE,
+  FREE_REF,
   activeRelay,
   freeProviderOps,
   freeStaged,
@@ -50,13 +53,32 @@ export function setFreeAccepted(yes: boolean): void {
   write(FREE_ACCEPTED_KEY, yes ? "yes" : null);
 }
 
-/** Put `agent` on Caelza Free, remembering the brain it had. */
-export async function turnOnFree(agent: string, current: string | null, model?: string): Promise<void> {
+/**
+ * Put `agent` on Caelza Free, remembering the brain it had. With `st` (every
+ * agent and the model on each brain), an agent whose model differs from the
+ * others' already on Caelza Free gets its own copy of it (ownBrain.logic targetFor).
+ */
+export async function turnOnFree(
+  agent: string,
+  current: string | null,
+  model?: string,
+  st?: { agents: ReadonlyArray<AgentOn>; models: Readonly<Record<string, string | null | undefined>> },
+): Promise<void> {
   const relay = freeRelay();
   if (!relay) throw new Error("Caelza Free isn't switched on yet.");
+  const staged = freeStaged(relay, model);
+  if (st) {
+    const target = targetFor(agent, FREE_REF, staged.model, st.agents, st.models);
+    if (target !== FREE_REF) {
+      await ensureFreeProvider();
+      await ownCopy(FREE_REF, agent, staged.model);
+      staged.alias = target.slice(target.indexOf(".") + 1);
+    }
+  }
   if (current && !isFree(current)) write(FREE_PREV_PREFIX + agent, current);
   // The door decides the phone's profiles: a cloud brain reads a full prompt quickly, like a key.
-  await giveBrain(agent, agent === "cael" ? "local" : "key", freeStaged(relay, model));
+  await giveBrain(agent, agent === "cael" ? "local" : "key", staged);
+  if (st) await tidyCopies();
 }
 
 /**
@@ -77,6 +99,8 @@ export async function ensureFreeProvider(): Promise<boolean> {
   if (ops.length === 0) return true;
   await createMapKey(`providers.models.${FREE_PROVIDER_TYPE}`, FREE_ALIAS).catch(() => undefined);
   await patchConfig(ops);
+  // A new relay address reaches every agent's own copy of Caelza Free too.
+  await syncCopies(FREE_REF).catch(() => undefined);
   return true;
 }
 
@@ -87,7 +111,14 @@ export function forgetFreePrevious(agent: string): void {
 
 /** Back to the brain `agent` had before Caelza Free; false when there was none to go back to. */
 export async function turnOffFree(agent: string): Promise<boolean> {
-  const ops = restoreOps(agent, read(FREE_PREV_PREFIX + agent));
+  let prev = read(FREE_PREV_PREFIX + agent);
+  // The agent's own copy it was on may have been tidied away since: the brain itself then.
+  if (prev && isCopy(prev)) {
+    const dot = prev.indexOf(".");
+    const have = await getMapKeys(`providers.models.${prev.slice(0, dot)}`).then((r) => r.keys).catch(() => null);
+    if (have && !have.includes(prev.slice(dot + 1))) prev = baseOf(prev);
+  }
+  const ops = restoreOps(agent, prev);
   if (ops.length === 0) return false;
   await patchConfig(ops);
   write(FREE_PREV_PREFIX + agent, null);

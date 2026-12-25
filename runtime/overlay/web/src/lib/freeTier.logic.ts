@@ -113,8 +113,10 @@ export function freeStaged(relay: string, model: string = FREE_DEFAULT_MODEL): {
 /** `custom.caelza_free`, what the agent's model_provider holds while it's on. */
 export const FREE_REF = `${FREE_PROVIDER_TYPE}.${FREE_ALIAS}`;
 
+/** On Caelza Free: the brain itself, or an agent's own copy of it (`custom.caelza_free__<agent>`, ownBrain.logic). */
 export function isFree(provider: string | null | undefined): boolean {
-  return (provider ?? "").trim() === FREE_REF;
+  const p = (provider ?? "").trim();
+  return p === FREE_REF || (p.startsWith(`${FREE_REF}__`) && p.length > FREE_REF.length + 2);
 }
 
 /** The write that puts an agent back on the brain it had before; none when there's nothing to go back to. */

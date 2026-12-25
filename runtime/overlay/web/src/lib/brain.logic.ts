@@ -118,7 +118,9 @@ export type BrainCardAction =
  * older app without the bridge's method, the web setup at that door.
  */
 export function brainCardAction(kind: "local" | "plus" | "key", soon: boolean, shellCanOpenSetup: boolean): BrainCardAction {
-  if (soon || kind === "plus") return { kind: "none" };
+  if (soon) return { kind: "none" };
+  // Caelza Plus is set up in one place on every device: its card in Connections.
+  if (kind === "plus") return { kind: "web", to: "/connections#plus" };
   if (shellCanOpenSetup) return { kind: "shell", door: kind };
   return { kind: "web", to: `/setup?brain=${kind}` };
 }

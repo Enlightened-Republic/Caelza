@@ -7,7 +7,9 @@
 // each card from words written here (no model call; Cael only explains).
 // Below them: Caelza Free (one tap, off by default, needs crash and error
 // reports on), and ONE model picker over every saved brain (each key, Caelza
-// Free, the local model). Turning Caelza Free on or off, or picking a model,
+// Free, the local model), one list per agent. Caelza Plus / Pro (PlusCard.tsx):
+// paste the key from the email, Test, Save, and see the plan's credits.
+// Turning Caelza Free on or off, or picking a model,
 // only moves the agent: every saved key stays saved. Last: Backup brains, the
 // list the agent carries on with when its brain runs out of credit or can't be
 // reached (BackupBrains.tsx).
@@ -38,6 +40,9 @@ import { defaultModel, modelRows, providerById, type Catalog } from "../setup/se
 import catalogJson from "../setup/models.json";
 import ModelPicker from "./ModelPicker";
 import BackupBrains from "./BackupBrains";
+import PlusCard from "./PlusCard";
+import { isPlus } from "@/lib/plus.logic";
+import { baseOf } from "@/lib/ownBrain.logic";
 
 const catalog = catalogJson as unknown as Catalog;
 const MUTED = { color: "var(--pc-text-muted)" } as const;
@@ -230,8 +235,8 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
     setBusy(true);
     setNote(null);
     try {
-      await turnOnFree(st.agent, st.provider);
-      if (caelMayUseFree(true, cael)) await turnOnFree("cael", null).catch(() => undefined);
+      await turnOnFree(st.agent, st.provider, undefined, st);
+      if (caelMayUseFree(true, cael)) await turnOnFree("cael", null, undefined, st).catch(() => undefined);
       setNote({ tone: "ok", text: "Caelza Free is on." });
       onChanged();
     } catch (e) {
@@ -363,6 +368,12 @@ export default function Connections() {
     };
   }, [round]);
 
+  // `/connections#plus` (the Simple dashboard's "Faster" card): bring the Caelza Plus card into view once it's there.
+  useEffect(() => {
+    if (!st || typeof window === "undefined" || window.location.hash !== "#plus") return;
+    document.getElementById("plus")?.scrollIntoView({ block: "start" });
+  }, [st]);
+
   const refresh = () => setRound((n) => n + 1);
   const provider = providerById(catalog, company);
   const brainCard = useMemo(() => {
@@ -370,7 +381,9 @@ export default function Connections() {
     return provider ? { ...c, keyUrl: provider.key_page || c.keyUrl, keyLink: `Get a ${provider.label} key` } : c;
   }, [provider]);
 
-  const companyRef = st ? keyRefFor(company, st.keys, st.provider) : null;
+  // The brain the owner's agent is on: its own copy of a brain counts as that brain (ownBrain.logic).
+  const onBrain = st?.provider ? baseOf(st.provider) : null;
+  const companyRef = st ? keyRefFor(company, st.keys, onBrain) : null;
   const label = (ref: string) => {
     const kind = ref.split(".")[0] ?? ref;
     return providerById(catalog, kind)?.label ?? kind;
@@ -378,12 +391,14 @@ export default function Connections() {
   const brainNow = st?.provider
     ? isFree(st.provider)
       ? `Your agent is on Caelza Free${st.model ? ` (${brainName(st.model)})` : ""}.`
-      : st.keys.includes(st.provider)
-        ? `Your agent thinks with your ${label(st.provider)} key${st.model ? ` (${brainName(st.model)})` : ""}.`
+      : isPlus(st.provider)
+        ? `Your agent is on Caelza Plus${st.model ? ` (${brainName(st.model)})` : ""}.`
+      : onBrain && st.keys.includes(onBrain)
+        ? `Your agent thinks with your ${label(onBrain)} key${st.model ? ` (${brainName(st.model)})` : ""}.`
         : `Your agent thinks on this device${st.model ? ` with ${brainName(st.model)}` : ""}.`
     : null;
   // Keys saved but not in use right now: still there, one pick away in the Model list.
-  const idle = st ? st.keys.filter((r) => r !== st.provider) : [];
+  const idle = st ? st.keys.filter((r) => r !== onBrain) : [];
   const keptLine = idle.length
     ? `Still saved: your ${idle.map(label).join(", ")} key${idle.length > 1 ? "s" : ""}. Pick ${idle.length > 1 ? "one" : "it"} in the Model list to switch back.`
     : null;
@@ -442,6 +457,7 @@ export default function Connections() {
           <KeyCard key={c.id} c={c} st={st} onChanged={refresh} />
         ),
       )}
+      <PlusCard st={st} onChanged={refresh} />
       <FreeCard st={st} onChanged={refresh} onGate={() => setFreeTick((n) => n + 1)} />
       {/* What the agent carries on with when its brain runs out of credit or can't be reached. */}
       <BackupBrains st={st} freeTick={freeTick} company={(kind) => providerById(catalog, kind)?.label} onChanged={refresh} />

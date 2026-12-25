@@ -147,6 +147,13 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_update::"
+      # Caelza Plus / Pro (runtime/overlay/crates/caelza-gateway/src/api_caelza_plus.rs): the card's
+      # numbers from the relay's /v1/me, asked by the Runtime with the saved key and the device id.
+      - name: The Caelza Plus card's tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-gateway --lib api_caelza_plus:: && cargo test --locked -p caelza-gateway --lib api_caelza_brains::"
       # The agent's Job Board (runtime/overlay/crates/caelza-tools/src/ether_hollow.rs and the
       # gateway's api_world_jobs.rs): the ether_hollow tool's job actions, `me`/`news` naming the job
       # in progress, and the note the resident keeps of a job its owner took for it.

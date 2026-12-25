@@ -21,7 +21,29 @@
 export const FREE = "custom.caelza_free";
 
 /**
- * SUBSCRIPTION SLOT. A future Caelza credit subscription (paid credits through
+ * Caelza Plus / Pro (plus.logic PLUS_REF). It never switches by itself (Hailey
+ * 2026-12-17): it gets no backup list and is never put in one. When its credits
+ * run out the chat says so and the owner picks another model.
+ */
+export const PLUS = "custom.caelza_plus";
+
+/**
+ * The brain a ref is: an agent's own copy (`anthropic.default__cael`, made when it
+ * picks its own model on a shared brain: ownBrain.logic) is the brain it came from.
+ */
+export function brainOf(ref: string | null | undefined): string {
+  const r = (ref ?? "").trim();
+  const m = /^([^.]+\.[^.]+?)__.+$/.exec(r);
+  return m ? m[1]! : r;
+}
+
+/** Brains that switch only when the owner picks: Caelza Plus (and any agent's own copy of it). */
+export function neverSwitches(ref: string | null | undefined): boolean {
+  return brainOf(ref) === PLUS;
+}
+
+/**
+ * SUBSCRIPTION SLOT (kept null: Caelza Plus is never a backup, see PLUS). A future Caelza credit subscription (paid credits through
  * ER, no key of the owner's own) appears here as a provider ref and label.
  * While it's null nothing about it is shown. When it exists, set it (or have
  * the page pass it in Setup.subscription) and the recommended list puts it
@@ -40,7 +62,7 @@ export function isLocal(ref: string): boolean {
 export function localBrain(refs: ReadonlyArray<string>): string | null {
   return (
     refs.find((r) => r === "llamacpp.local" || r === "ollama.local") ??
-    refs.find((r) => isLocal(r) && !r.endsWith(".guide")) ??
+    refs.find((r) => isLocal(r) && !r.endsWith(".guide") && brainOf(r) === r) ??
     null
   );
 }
@@ -72,7 +94,9 @@ const COMPANY: Readonly<Record<string, string>> = {
 
 /** A brain in plain words: "Your Anthropic key", "Caelza Free", "The model on this phone". */
 export function brainLabel(ref: string, company?: (kind: string) => string | undefined, sub: Setup["subscription"] = SUBSCRIPTION): string {
+  ref = brainOf(ref);
   if (ref === FREE) return "Caelza Free";
+  if (ref === PLUS) return "Caelza Plus";
   if (sub && ref === sub.ref) return sub.label;
   const kind = ref.split(".")[0] ?? ref;
   if (kind === "llamacpp") return "The model on this phone";
@@ -85,8 +109,10 @@ export function brainLabel(ref: string, company?: (kind: string) => string | und
 export function usableBrains(primary: string | null, s: Setup): string[] {
   const sub = s.subscription === undefined ? SUBSCRIPTION : s.subscription;
   const out: string[] = [];
+  if (neverSwitches(primary)) return out;
   const push = (r: string | null | undefined) => {
-    if (r && REF.test(r) && r !== primary && !out.includes(r)) out.push(r);
+    // Never the agent's own brain again, whether it is on that brain or its own copy of it.
+    if (r && REF.test(r) && brainOf(r) !== brainOf(primary) && !neverSwitches(r) && !out.includes(r)) out.push(r);
   };
   for (const k of s.keys) push(k);
   if (sub) push(sub.ref);
@@ -117,7 +143,16 @@ export function recommend(primary: string | null, s: Setup): Recommendation {
   let chain: string[] = [];
   if (!primary) return { chain, advice: ["Set up your agent's brain first."] };
 
-  if (primary === FREE) {
+  if (neverSwitches(primary)) {
+    return {
+      chain: [],
+      advice: [
+        "Caelza Plus never switches by itself. When its credits run out, the chat tells you, and you pick another model in the Model list or get a credit pack.",
+      ],
+    };
+  }
+
+  if (brainOf(primary) === FREE) {
     chain = s.local ? [s.local] : [];
     advice.push("Caelza Free costs you nothing. When its shared pool runs dry, your agent carries on with the model on " + place + ".");
     if (s.keys.length) advice.push("Your key isn't in the list, so nothing is spent without you choosing it. Add it under Change the list if you'd rather it took over.");
