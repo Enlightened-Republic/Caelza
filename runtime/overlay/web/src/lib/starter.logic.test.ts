@@ -22,9 +22,10 @@ test("starter set: every file says buddy, briefly, and keeps what upstream's tes
   for (const f of ["AGENTS.md", "TOOLS.md", "HEARTBEAT.md", "MEMORY.md", "USER.md"]) {
     assert.ok(!/Personal Assistant|Who You're Helping|\*\*Name:\*\* \{user\}|SaaS|Crash Recovery|Sub-task Scoping/.test(STARTERS[f]!), f);
   }
-  // 0060: the check-in list, in the agent's own words; four short tasks.
+  // 0060: the agent's own time, in its own words; six short lines, none a must.
   const tasks = STARTERS["HEARTBEAT.md"]!.split("\n").filter((l) => l.startsWith("- "));
-  assert.equal(tasks.length, 4, "the check-in list");
+  assert.equal(tasks.length, 6, "the agent's own time");
+  assert.ok(tasks[0]!.startsWith("- Wander") && STARTERS["HEARTBEAT.md"]!.includes("No musts"));
   assert.ok(tasks.some((t) => t.includes("tell my person in a short message")));
   // A phone's own model reads all of them with every prompt.
   const total = STARTER_FILES.reduce((n, f) => n + STARTERS[f]!.length, 0);
@@ -39,10 +40,15 @@ test("upgrade: upstream's assistant files become Caelza's, the agent's name carr
   assert.ok(agents!.startsWith("# AGENTS.md — Bob, a companion with a life of its own"));
   assert.equal(upgradedText("TOOLS.md", seeded("TOOLS.md", "upstream", "Bob"), "main"), STARTERS["TOOLS.md"]);
   assert.equal(upgradedText("MEMORY.md", seeded("MEMORY.md", "upstream", "Bob"), "main"), STARTERS["MEMORY.md"]);
-  assert.ok(upgradedText("HEARTBEAT.md", seeded("HEARTBEAT.md", "upstream", "Bob"), "main")!.includes("What Bob looks at on its own"));
+  assert.ok(upgradedText("HEARTBEAT.md", seeded("HEARTBEAT.md", "upstream", "Bob"), "main")!.includes("Bob's own time."));
   // 0046's comments-only file (no heartbeat work) gets the check-in list too.
   const old = "# HEARTBEAT.md\n# Things Bob checks on by itself now and then. Only comments: nothing yet.\n# Add a line like \"- Every evening, ask how my day went\" to give it one.\n";
-  assert.ok(upgradedText("HEARTBEAT.md", old, "main")!.includes("- Check my jobs"));
+  assert.ok(upgradedText("HEARTBEAT.md", old, "main")!.includes("- Wander somewhere in town"));
+  // ...and so does 0060's first list (four chores), when the owner never touched it.
+  const chores = "# HEARTBEAT.md\n# What Bob looks at on its own every so often. One task a line, starting \"- \".\n- Look at my plot and what I've built or sold\n- Check my jobs: anything claimed, done or paid\n- Read the town news and see how my friends are\n- If something I'm really excited about happened, tell my person in a short message\n";
+  assert.ok(upgradedText("HEARTBEAT.md", chores, "main")!.includes("- Wander somewhere in town"));
+  // An owner's or agent's own list is never replaced.
+  assert.equal(upgradedText("HEARTBEAT.md", chores + "- Water the ferns\n", "main"), null);
   // Upstream's "Rust-forged" soul too (an agent made before the buddy).
   const soul = upgradedText("SOUL.md", seeded("SOUL.md", "upstream", "Bob"), "main")!;
   assert.ok(soul.includes("You are **Bob**") && soul.includes(DEFAULT_COMM_STYLE) && !soul.includes("{"));

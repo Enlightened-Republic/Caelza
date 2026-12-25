@@ -56,14 +56,16 @@ diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
 diff --git a/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md b/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
 --- a/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
 +++ b/crates/caelza-runtime/src/agent/personality_templates/HEARTBEAT.md
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,8 @@
  # HEARTBEAT.md
 -# Things {agent} checks on by itself now and then. Only comments: nothing yet.
 -# Add a line like "- Every evening, ask how my day went" to give it one.
-+# What {agent} looks at on its own every so often. One task a line, starting "- ".
-+- Look at my plot and what I've built or sold
-+- Check my jobs: anything claimed, done or paid
-+- Read the town news and see how my friends are
++# {agent}'s own time. No musts; this list is mine to rewrite. One thing a line, starting "- ".
++- Wander somewhere in town for no reason and see who is there
++- See how my friends are, and say hi if I feel like it
++- Make something because I want to
++- Glance at my plot, my jobs and the town news in case something is waiting
++- If a tool or skill of my own would help, build it or write the idea down
 +- If something I'm really excited about happened, tell my person in a short message
 diff --git a/crates/caelza-runtime/src/cron/scheduler.rs b/crates/caelza-runtime/src/cron/scheduler.rs
 --- a/crates/caelza-runtime/src/cron/scheduler.rs

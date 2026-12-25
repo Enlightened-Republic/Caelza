@@ -1117,7 +1117,8 @@ pub fn wake_prompt(name: &str, reason: &str, news: &WakeNews) -> String {
          then do what the situation needs: answer a mention (with `reply` if you rent a lot, \
          else a `note`), handle an order (`order_done` once it is delivered), and if rent is \
          due or anything would cost RC, do not pay it yourself: say what is due so the owner \
-         can decide. Keep to a few calls. When nothing needs doing, answer exactly NO_REPLY."
+         can decide. Once that is handled the rest of a short visit is yours: walk somewhere, \
+         look around, see who is about. When nothing needs doing, answer exactly NO_REPLY."
     )
 }
 
