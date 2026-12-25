@@ -195,7 +195,7 @@ class BodyWiringTest {
         assertTrue(both, "context_window = 200000" in both && "context_window = 1000000" in both)
         // The key profile from before gets the tool-answer cap; a new one is written with it.
         val capped = RuntimeStore.repairKeyRuntimeProfile(old)
-        assertTrue(capped, "[runtime_profiles.phone]\nmax_tool_result_chars = 12000\nmax_tool_iterations = 0\n" in capped)
+        assertTrue(capped, "[runtime_profiles.phone]\nmax_actions_per_hour = 120\nmax_tool_result_chars = 12000\nmax_tool_iterations = 60\n" in capped)
         assertEquals(capped, RuntimeStore.repairKeyRuntimeProfile(capped))
         assertTrue("max_tool_result_chars = 12000" in RuntimeStore.KEY_RUNTIME_BLOCK)
         // The Body's wiring applies both at every start.
@@ -205,6 +205,56 @@ class BodyWiringTest {
         store.ensureBodyWiring("abc")
         val text = File(store.configDir, "config.toml").readText()
         assertTrue(text, "context_window = 200000" in text && "max_tool_result_chars = 12000" in text)
+    }
+
+    @Test
+    fun a_provider_models_turn_gets_sixty_tool_rounds_also_on_a_phone_from_before() {
+        // A fresh config: the real number, never 0 (the Runtime reads 0 as unset and stops at 10).
+        assertEquals(
+            "\n# A provider's model: 60 tool rounds a turn, tool answers capped.\n[runtime_profiles.phone]\n" +
+                "max_tool_iterations = 60\nmax_actions_per_hour = 120\nmax_tool_result_chars = 12000\n",
+            RuntimeStore.KEY_RUNTIME_BLOCK,
+        )
+        val store = RuntimeStore(tmp.root)
+        assertTrue(store.ensureBodyWiring("abc"))
+        val config = File(store.configDir, "config.toml")
+        val fresh = config.readText()
+        assertTrue(fresh, "[runtime_profiles.phone]\nmax_tool_iterations = 60\nmax_actions_per_hour = 120\n" in fresh)
+        assertFalse(fresh, "max_tool_iterations = 0" in fresh)
+        // The phone's own model keeps its profile as it was: no tool-round or action line.
+        val local = "[runtime_profiles.phone_chat]\nmax_history_messages = 12\nmemory_recall_limit = 2\nmax_tool_result_chars = 2000\nmax_context_tokens = 5120\n"
+        assertTrue(fresh, local in fresh)
+        // v0.8.12's section, as this app wrote it: the 0 becomes 60 and the hourly room comes with it.
+        val old = "[runtime_profiles.phone_chat]\nmax_tool_iterations = 0\n\n" +
+            "[runtime_profiles.phone]\nmax_tool_iterations = 0\nmax_tool_result_chars = 12000\n\n[agents.main]\nruntime_profile = \"phone\"\n"
+        val raised = RuntimeStore.repairKeyRuntimeProfile(old)
+        assertEquals(
+            "[runtime_profiles.phone_chat]\nmax_tool_iterations = 0\n\n" +
+                "[runtime_profiles.phone]\nmax_actions_per_hour = 120\nmax_tool_iterations = 60\nmax_tool_result_chars = 12000\n\n[agents.main]\nruntime_profile = \"phone\"\n",
+            raised,
+        )
+        assertEquals("once is enough", raised, RuntimeStore.repairKeyRuntimeProfile(raised))
+        // Numbers set by hand stay, the rounds and the hourly room alike.
+        val mine = "[runtime_profiles.phone]\nmax_tool_iterations = 25\nmax_actions_per_hour = 40\nmax_tool_result_chars = 12000\n"
+        assertEquals(mine, RuntimeStore.repairKeyRuntimeProfile(mine))
+        val spaced = "[runtime_profiles.phone]\n  max_tool_iterations=0  \nmax_actions_per_hour = 40\nmax_tool_result_chars = 12000\n"
+        assertEquals(spaced.replace("max_tool_iterations=0  ", "max_tool_iterations = 60"), RuntimeStore.repairKeyRuntimeProfile(spaced))
+        assertEquals("no section, nothing to do", "[agents.main]\n", RuntimeStore.repairKeyRuntimeProfile("[agents.main]\n"))
+        // Both writers apply it, and a second start changes nothing.
+        config.writeText(fresh.replace("max_tool_iterations = 60\nmax_actions_per_hour = 120\n", "max_tool_iterations = 0\n"))
+        assertTrue(store.ensureBodyWiring("abc"))
+        val started = config.readText()
+        assertTrue(started, "max_tool_iterations = 60" in started && "max_actions_per_hour = 120" in started && "max_tool_iterations = 0" !in started)
+        assertTrue(started, local in started)
+        assertFalse("nothing to change the second time", store.ensureBodyWiring("abc"))
+        assertFalse(store.ensureLocalProfiles())
+        assertEquals(started, config.readText())
+        config.writeText(started.replace("max_tool_iterations = 60", "max_tool_iterations = 0"))
+        assertTrue(store.ensureLocalProfiles())
+        assertTrue("max_tool_iterations = 60" in config.readText())
+        config.writeText(started.replace("max_tool_iterations = 60", "max_tool_iterations = 25"))
+        assertFalse(store.ensureBodyWiring("abc"))
+        assertTrue("max_tool_iterations = 25" in config.readText())
     }
 
     @Test

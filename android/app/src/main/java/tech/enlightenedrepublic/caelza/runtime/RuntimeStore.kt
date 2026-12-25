@@ -235,7 +235,7 @@ class RuntimeStore(val home: File) {
 
         /** The local door's profiles: a small model gets a small prompt. */
         const val LOCAL_PROFILE = "phone_chat"
-        /** What the key door points the agent back at: the phone's own risk profile, and a runtime profile with the Runtime's defaults. */
+        /** What the key door points the agent back at: the phone's own risk profile, and a runtime profile with room for a long task. */
         const val KEY_PROFILE = "phone"
 
         /**
@@ -329,17 +329,52 @@ class RuntimeStore(val home: File) {
          */
         const val KEY_TOOL_RESULT_CHARS = 12000
 
+        /**
+         * The tool rounds one turn may take on a provider's model. `0` is not "no limit": the
+         * Runtime reads it as unset and stops the turn after 10 rounds (it asks the model for a
+         * closing summary, so a long task ends half done), and a channel's turn gets one
+         * `message_timeout_secs` (300 s) instead of up to four. 60 rounds is room for a real task;
+         * a channel's turn gets the full four (1,200 s).
+         */
+        const val KEY_TOOL_ITERATIONS = 60
+
+        /**
+         * The built-in tool calls (shell, files, search, web) one hour may take on a provider's
+         * model. The Runtime's own default is 20, two per round of its 10; past it every such call
+         * answers "Rate limit exceeded: too many actions in the last hour", which would end a
+         * 60-round task a third of the way in. The same two per round, for 60.
+         */
+        const val KEY_ACTIONS_PER_HOUR = 120
+
         /** The lines of `[runtime_profiles.phone]`, in the order they are written. */
         private val KEY_RUNTIME_LINES = listOf(
-            "max_tool_iterations" to "0",
+            "max_tool_iterations" to "$KEY_TOOL_ITERATIONS",
+            "max_actions_per_hour" to "$KEY_ACTIONS_PER_HOUR",
             "max_tool_result_chars" to "$KEY_TOOL_RESULT_CHARS",
         )
 
-        /** A `[runtime_profiles.phone]` written before the tool-result cap existed gets it on the next start. */
-        fun repairKeyRuntimeProfile(text: String): String = addMissingLines(text, RUNTIME_KEY, KEY_RUNTIME_LINES)
+        /** The line v0.8.12 and earlier wrote, meaning "no limit"; the Runtime read it as 10 rounds. */
+        private val KEY_ITERATIONS_ZERO = Regex("""^([ \t]*)max_tool_iterations[ \t]*=[ \t]*0[ \t]*$""", RegexOption.MULTILINE)
 
-        /** The Runtime's defaults under a name the key door can point at, less a whole 50,000-character tool answer. */
-        val KEY_RUNTIME_BLOCK = "\n# A provider's model: the Runtime's defaults, with tool answers capped.\n[runtime_profiles.$KEY_PROFILE]\n" +
+        /**
+         * A `[runtime_profiles.phone]` from before gets the lines it lacks on the next start, and
+         * the `max_tool_iterations = 0` this app wrote becomes [KEY_TOOL_ITERATIONS]; any other
+         * number (set by hand) stays.
+         */
+        fun repairKeyRuntimeProfile(text: String): String = addMissingLines(raiseKeyToolRounds(text), RUNTIME_KEY, KEY_RUNTIME_LINES)
+
+        /** Under `[runtime_profiles.phone]` only: `max_tool_iterations = 0` becomes [KEY_TOOL_ITERATIONS]. */
+        private fun raiseKeyToolRounds(text: String): String {
+            val found = RUNTIME_KEY.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', found.range.last + 1).let { if (it < 0) text.length else it }
+            val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
+            val section = text.substring(lineEnd, sectionEnd)
+            val raised = KEY_ITERATIONS_ZERO.replace(section) { "${it.groupValues[1]}max_tool_iterations = $KEY_TOOL_ITERATIONS" }
+            return if (raised == section) text else text.substring(0, lineEnd) + raised + text.substring(sectionEnd)
+        }
+
+        /** A provider's model under a name the key door can point at: room for a long task, less a whole 50,000-character tool answer. */
+        val KEY_RUNTIME_BLOCK = "\n# A provider's model: 60 tool rounds a turn, tool answers capped.\n[runtime_profiles.$KEY_PROFILE]\n" +
             KEY_RUNTIME_LINES.joinToString("") { (k, v) -> "$k = $v\n" }
 
         /**
