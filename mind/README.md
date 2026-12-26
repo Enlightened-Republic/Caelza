@@ -269,6 +269,20 @@ and cron turns never become memories.
   `memory.backend = "xanima"` and asks for the one reload. The scripts stay
   for hubs and Termux and share the directories, so either can follow the
   other. The phone app offers no install (it joins a PC's Mind).
+- **The Mind inside the phone app: a first step, off by default.** A
+  phone-only owner has no PC and no Termux, so the app has to carry a Mind it
+  can run itself. `mind/android/pack.py` packs one archive,
+  `caelza-mind-android-arm64-<version>.tar.gz`: Node for Android arm64
+  (Termux's `nodejs-lts` build and the shared libraries it needs; nodejs.org
+  builds none for Android), the service from `caelza-mind-<version>.tgz`, and
+  `mind/android/shim`, which answers the service's `better-sqlite3` import
+  with Node's own `node:sqlite`, so the phone compiles nothing; `vec0.so`
+  comes from `mind/android/build_vec0.sh` (the NDK, 16 KB pages). The app
+  unpacks it into its files, mints the tokens and runs it beside the Runtime
+  (`android/README.md`, "The Mind inside the app"). It is behind a build
+  switch (`-PcaelzaMindOnPhone=true`) that no release sets.
+  `mind/android/smoke.mjs` makes the Runtime's calls against an unpacked
+  Mind; `.github/workflows/mind-android.yml` runs it under Android's linker.
 - **Memory page in the dashboard: shipped** (M4 phase 2a). `/memory` shows the
   brains (`brain_stats`), the status counts and attention lines
   (`brain_status`), recall by query with a forget action (`brain_query`,
@@ -287,5 +301,9 @@ mind/
 ├── README.md                  this
 ├── caelza-mind.example.toml   MCP server blocks for paths A and B, the native backend's block
 ├── pack.sh                    builds xanima-server at the manifest's pinned commit and packs it as caelza-mind-<version>.tgz (release.yml runs it)
+├── android/pack.py            packs that tarball with Node for Android arm64 and the node:sqlite shim as caelza-mind-android-arm64-<version>.tar.gz, for the app
+├── android/build_vec0.sh      sqlite-vec's vec0.so for Android arm64, 16 KB pages (the NDK)
+├── android/shim/              `better-sqlite3` over node:sqlite and `sqlite-vec` pointed at that vec0.so: no native addon on the phone
+├── android/smoke.mjs          starts an unpacked Mind and makes the Runtime's calls against it
 └── install.sh                 installs that tarball from the release as `caelza-mind` (Termux or a Linux hub), optionally as a boot service
 ```

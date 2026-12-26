@@ -1,0 +1,176 @@
+package tech.enlightenedrepublic.caelza.mind
+
+import tech.enlightenedrepublic.caelza.runtime.Fetch
+import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * The Mind inside the app: xanima-server, the brain service the Runtime's
+ * `xanima` memory backend talks to, run from the app's own files with nothing
+ * else installed (no Termux, no PC). One release asset holds all of it
+ * (`mind/android/pack.py`): Node for Android arm64 with the shared libraries
+ * it needs, the service, and a `better-sqlite3` answered by Node's own
+ * `node:sqlite`, so nothing is compiled on the phone.
+ *
+ * ```
+ * <home>/runtime/mind/<version>/bin/node
+ * <home>/runtime/mind/<version>/lib/                 libc++_shared.so, libssl, libicu…
+ * <home>/runtime/mind/<version>/etc/cert.pem         the certificate authorities
+ * <home>/runtime/mind/<version>/mind/node_modules/xanima-server/dist/cli.js
+ * <home>/runtime/mind/current                        the version the service runs (a pointer file)
+ * <home>/runtime/mind/enabled                        the owner turned memory on on this phone
+ * <home>/.xanima/                                    the brains, the tokens and the service's config
+ * ```
+ *
+ * The brains live outside the versioned directory, so a new Mind never
+ * touches them. It is laid out beside the Runtime's versions and llama.cpp's,
+ * with the same pointer file ([tech.enlightenedrepublic.caelza.model.LlamaRuntime]).
+ */
+class MindRuntime(val home: File) {
+    val root: File get() = File(home, "runtime/mind")
+    private val currentFile: File get() = File(root, "current")
+    private val enabledFile: File get() = File(root, "enabled")
+
+    val current: String? get() = currentFile.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun dir(version: String): File = File(root, version)
+    fun node(version: String): File = File(dir(version), "bin/$NODE")
+    fun cli(version: String): File = File(dir(version), CLI)
+
+    /** The version the service should run, or null when none is whole. */
+    val currentVersion: String? get() = current?.takeIf { node(it).isFile && cli(it).isFile }
+
+    val installed: Boolean get() = currentVersion != null
+
+    /** The owner's switch: the service starts the Mind only when it is installed and this is on. */
+    var enabled: Boolean
+        get() = enabledFile.isFile
+        set(on) {
+            if (on) {
+                root.mkdirs()
+                enabledFile.writeText("on\n")
+            } else {
+                enabledFile.delete()
+            }
+        }
+
+    /** Where the service keeps everything it owns (`~/.xanima` with HOME the app's files dir). */
+    val xanimaHome: File get() = File(home, ".xanima")
+    val tokensDir: File get() = File(xanimaHome, "tokens")
+    val serviceConfig: File get() = File(xanimaHome, "service/config.json")
+
+    /**
+     * Install `version` from its release asset: download, check the `.sha256`
+     * beside it, unpack, point `current` at it. `archive` installs a file
+     * already on the phone (a developer's own pack) and skips the network.
+     */
+    fun install(
+        version: String,
+        fetch: Fetch,
+        repo: String = ReleaseInstaller.DEFAULT_REPO,
+        archive: File? = null,
+        log: (String) -> Unit = {},
+    ): File {
+        if (node(version).isFile && cli(version).isFile && archive == null) {
+            point(version)
+            log("the Mind $version is already unpacked")
+            return dir(version)
+        }
+        val work = File(home, "tmp/mind-install-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val tarball: File
+            if (archive != null) {
+                if (!archive.isFile) throw IllegalArgumentException("no such file: ${archive.path}")
+                tarball = archive
+                log("using ${archive.name}")
+            } else {
+                val name = assetName(version)
+                val url = assetUrl(repo, version)
+                tarball = File(work, name)
+                log("downloading $name")
+                val sha = try {
+                    String(fetch.get("$url.sha256", "application/octet-stream"))
+                } catch (e: Exception) {
+                    throw IllegalStateException("release v$version has no Mind for this phone yet ($name): ${e.message}")
+                }
+                fetch.download(url, "application/octet-stream", tarball)
+                ReleaseInstaller.verifySha256(tarball, sha)
+                log("checksum ok")
+            }
+            val binDir = ReleaseInstaller.unpack(tarball, File(work, "x"), NODE)
+            val unpacked = binDir.parentFile ?: throw IllegalArgumentException("the archive has no bin/$NODE")
+            if (!File(unpacked, CLI).isFile) throw IllegalArgumentException("the archive is not a Caelza Mind (no $CLI inside)")
+            File(unpacked, "bin/$NODE").setExecutable(true, false)
+            root.mkdirs()
+            val dest = dir(version)
+            if (dest.exists()) dest.deleteRecursively()
+            if (!unpacked.renameTo(dest)) {
+                unpacked.copyRecursively(dest, overwrite = true)
+                unpacked.deleteRecursively()
+                node(version).setExecutable(true, false)
+            }
+            point(version)
+            log("unpacked into ${dest.path}")
+            return dest
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /** Drop every installed version but `current`. */
+    fun prune(): List<String> {
+        val keep = current
+        val removed = mutableListOf<String>()
+        root.listFiles()?.filter { it.isDirectory && it.name != keep }?.forEach {
+            it.deleteRecursively()
+            removed += it.name
+        }
+        return removed
+    }
+
+    /** `node cli.js <args>` for the installed version. */
+    fun command(version: String, vararg args: String): List<String> = listOf(node(version).path, cli(version).path) + args
+
+    /**
+     * The environment the Mind runs in. Node is Termux's build, which looks
+     * for its libraries, its certificates and its temp dir in Termux's
+     * prefix unless told otherwise; these four lines are what tell it.
+     */
+    fun environment(version: String, tmp: File): Map<String, String> {
+        val env = linkedMapOf(
+            "HOME" to home.path,
+            "TMPDIR" to tmp.path,
+            "LD_LIBRARY_PATH" to File(dir(version), "lib").path,
+            "XANIMA_HOME_OVERRIDE" to home.path,
+            // node:sqlite was marked experimental in Node 22; its warning must not sit in front of a JSON answer.
+            "NODE_NO_WARNINGS" to "1",
+            "TERM" to "dumb",
+        )
+        val cert = File(dir(version), "etc/cert.pem")
+        if (cert.isFile) env["SSL_CERT_FILE"] = cert.path
+        return env
+    }
+
+    private fun point(version: String) {
+        root.mkdirs()
+        val tmp = File(root, ".current.tmp")
+        tmp.writeText(version + "\n")
+        Files.move(tmp.toPath(), currentFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    companion object {
+        const val NODE = "node"
+        const val CLI = "mind/node_modules/xanima-server/dist/cli.js"
+        /** The brain service's port (`MIND_PORT` in api_mind_install.rs, `service_url` in bundle/manifest.toml). */
+        const val PORT = 18790
+        const val ASSET_PREFIX = "caelza-mind-android-arm64-"
+
+        /** `caelza-mind-android-arm64-0.9.0.tar.gz`, the way release.yml names it (mind/android/pack.py). */
+        fun assetName(version: String): String = "$ASSET_PREFIX$version.tar.gz"
+
+        fun assetUrl(repo: String, version: String): String =
+            "https://github.com/$repo/releases/download/v$version/${assetName(version)}"
+    }
+}

@@ -1,0 +1,147 @@
+name: mind-android
+
+# The Mind for the Android app (mind/android): packs Node for Android, the
+# service and the node:sqlite shim into one archive, the way release.yml's
+# mind_android job does at a tag, and proves it runs:
+#   - the shim against the real service on a desktop Node (mind/android/smoke.mjs)
+#   - the packed archive under Android's own linker and libc, on an arm64
+#     runner inside Termux's Android image, started from a directory outside
+#     Termux's prefix with only the libraries it carries
+# The archive is kept as an artifact so it can be tried on a phone before any
+# release holds one (android/README.md, "The Mind inside the app").
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mind/android/**"
+      - "android/app/src/main/java/tech/enlightenedrepublic/caelza/mind/**"
+      - ".github/workflows/mind-android.yml"
+  pull_request:
+    paths:
+      - "mind/android/**"
+      - "android/app/src/main/java/tech/enlightenedrepublic/caelza/mind/**"
+      - ".github/workflows/mind-android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mind-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Pack the Mind for Android arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The Mind itself is the one the latest release carries (mind/pack.sh built it at that tag).
+      - name: The latest release's Mind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mind"
+          gh release download --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/mind" \
+            --pattern 'caelza-mind-*.tgz' --pattern 'caelza-mind-*.tgz.sha256'
+          (cd "$RUNNER_TEMP/mind" && sha256sum -c caelza-mind-*.tgz.sha256)
+          ls -l "$RUNNER_TEMP/mind"
+      - name: vec0.so for Android arm64 (NDK, 16 KB pages)
+        run: ./mind/android/build_vec0.sh "$RUNNER_TEMP/vec0.so"
+      - name: Pack
+        run: |
+          set -euo pipefail
+          tgz="$(ls "$RUNNER_TEMP"/mind/caelza-mind-*.tgz | head -1)"
+          python3 mind/android/pack.py --mind "$tgz" --version "dev-${GITHUB_SHA::8}" --out "$RUNNER_TEMP/out" --vec0 "$RUNNER_TEMP/vec0.so"
+          (cd "$RUNNER_TEMP/out" && sha256sum -c caelza-mind-android-arm64-*.tar.gz.sha256)
+          mkdir -p "$RUNNER_TEMP/x" && tar -xzf "$RUNNER_TEMP"/out/caelza-mind-android-arm64-*.tar.gz -C "$RUNNER_TEMP/x"
+          cat "$RUNNER_TEMP/x/MANIFEST.json"
+      # The service and the shim on this runner's own Node: everything but Android's Node itself.
+      - name: Smoke test the shim on a desktop Node
+        run: node mind/android/smoke.mjs --cli "$RUNNER_TEMP/x/mind/node_modules/xanima-server/dist/cli.js"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caelza-mind-android-arm64
+          path: |
+            ${{ runner.temp }}/out/caelza-mind-android-arm64-*.tar.gz
+            ${{ runner.temp }}/out/caelza-mind-android-arm64-*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  # The app with the switch on, to try on a phone: a debug build (debug key, debuggable), never a
+  # release. android.yml and release.yml build the app with the switch off.
+  app:
+    name: Debug app with the Mind switched on
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --console=plain assembleDebug -PcaelzaMindOnPhone=true
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/caelza-app-debug-mind-on-phone.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caelza-app-debug-mind-on-phone
+          path: android/app/build/outputs/apk/debug/caelza-app-debug-mind-on-phone.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke:
+    name: Run it under Android's linker (arm64)
+    needs: pack
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: caelza-mind-android-arm64
+          path: dist
+      - name: Unpack where the container can read it
+        run: |
+          set -euo pipefail
+          mkdir -p bundle
+          tar -xzf dist/caelza-mind-android-arm64-*.tar.gz -C bundle
+          cp mind/android/smoke.mjs bundle/smoke.mjs
+          chmod -R a+rX bundle
+      # Termux's image is Android's /system (linker64, bionic) on an arm64 kernel. The bundle sits in
+      # /opt/caelza, outside Termux's prefix, and runs with the environment the app gives it
+      # (MindRuntime.environment); the first step fails if node mapped a single file from Termux.
+      - name: Start the Mind the way the app does and make the Runtime's calls
+        run: |
+          set -euo pipefail
+          docker run --rm --security-opt seccomp=unconfined -v "$PWD/bundle:/opt/caelza:ro" termux/termux-docker:aarch64 sh -c '
+            set -eu
+            export HOME=/data/data/com.termux/files/home
+            mkdir -p "$HOME/tmp"
+            export TMPDIR="$HOME/tmp" LD_LIBRARY_PATH=/opt/caelza/lib SSL_CERT_FILE=/opt/caelza/etc/cert.pem NODE_NO_WARNINGS=1
+            unset LD_PRELOAD
+            /opt/caelza/bin/node -e "
+              const maps = require(\"fs\").readFileSync(\"/proc/self/maps\", \"utf8\");
+              const files = [...new Set(maps.split(\"\\n\").map((l) => l.trim().split(/\\s+/)[5]).filter((f) => f && f.startsWith(\"/\")))];
+              console.log(files.join(\"\\n\"));
+              const termux = files.filter((f) => f.includes(\"com.termux\"));
+              if (termux.length) { console.error(\"loaded from Termux: \" + termux.join(\", \")); process.exit(1); }
+              console.log(\"node \" + process.version + \" \" + process.platform + \"/\" + process.arch + \", nothing loaded from Termux\");
+            "
+            /opt/caelza/bin/node /opt/caelza/smoke.mjs --cli /opt/caelza/mind/node_modules/xanima-server/dist/cli.js --require-vec
+          '

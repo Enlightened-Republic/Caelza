@@ -1,6 +1,7 @@
 // The Mind (xanima brain service) as the dashboard sees it: `/api/mind/*`,
 // proxied by the gateway so the per-agent bearer tokens stay on the host.
 import { apiFetch } from './api';
+import { appMindShell, appMindStarting, parseAppMind, type AppMindShell } from '../pages/mind.install.logic';
 
 export interface MindBrainStats {
   brain: string;
@@ -265,6 +266,8 @@ export function probeMindCode(code: string): Promise<MindProbeResult> {
 
 /** `GET /api/mind/install`: whether this device can install, what is there, and the job. */
 export interface MindInstall {
+  /** `app` when the Android app answered (it installs the Mind it carries); absent from the gateway. */
+  via?: string;
   can_install: boolean;
   reason: string;
   installed: boolean;
@@ -290,11 +293,25 @@ export interface MindInstall {
   finished_at: string | null;
 }
 
+/** The app's own install, when this page runs inside an Android app that carries a Mind. */
+function appMind(): { shell: AppMindShell; report: MindInstall } | null {
+  const shell = appMindShell(typeof window === 'undefined' ? null : window);
+  const report = shell ? parseAppMind<MindInstall>(shell.mindStatus()) : null;
+  return shell && report ? { shell, report } : null;
+}
+
 export function getMindInstall(): Promise<MindInstall> {
+  const app = appMind();
+  if (app) return Promise.resolve(app.report);
   return apiFetch<MindInstall>('/api/mind/install');
 }
 
 export function startMindInstall(): Promise<MindInstall> {
+  const app = appMind();
+  if (app) {
+    if (!app.report.running) app.shell.mindInstall();
+    return Promise.resolve(appMindStarting(app.report));
+  }
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
 }
 

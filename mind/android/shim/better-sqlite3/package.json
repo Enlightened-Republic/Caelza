@@ -1,0 +1,13 @@
+{
+  "name": "better-sqlite3",
+  "version": "0.0.0-caelza-node-sqlite",
+  "private": true,
+  "description": "Caelza Mind on Android: the part of better-sqlite3's API xanima-server uses, answered by node:sqlite, so the phone bundle carries no native addon",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": "./index.mjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT"
+}

@@ -436,10 +436,54 @@ jobs:
             ${{ runner.temp }}/mind/caelza-mind-*.tgz.sha256
           if-no-files-found: error
 
+  # The Mind for the Android app: the tarball above with Node for Android arm64 and a
+  # better-sqlite3 answered by node:sqlite, in one archive the app can unpack and run
+  # (mind/android/pack.py), named caelza-mind-android-arm64-<version>.tar.gz. The app only
+  # asks for it when it was built with the Mind switched on (android/app/build.gradle.kts),
+  # which no workflow does yet. A broken pack never holds
+  # the release back; mind-android.yml runs the same pack under Android's linker on every change.
+  mind_android:
+    name: Mind for the Android app
+    needs: mind
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: caelza-mind
+          path: ${{ runner.temp }}/mind
+      - name: Version from the tag
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then ver="${GITHUB_REF_NAME#v}"; else ver="dev-${GITHUB_SHA::8}"; fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+      - name: vec0.so for Android arm64 (NDK, 16 KB pages)
+        run: ./mind/android/build_vec0.sh "$RUNNER_TEMP/vec0.so"
+      - name: Pack (Termux's Node and its libraries, the Mind, the shim)
+        run: |
+          set -euo pipefail
+          tgz="$(ls "$RUNNER_TEMP"/mind/caelza-mind-*.tgz | head -1)"
+          python3 mind/android/pack.py --mind "$tgz" --version "${{ steps.version.outputs.ver }}" --out "$RUNNER_TEMP/mind-android" --vec0 "$RUNNER_TEMP/vec0.so"
+          mkdir -p "$RUNNER_TEMP/x" && tar -xzf "$RUNNER_TEMP"/mind-android/caelza-mind-android-arm64-*.tar.gz -C "$RUNNER_TEMP/x"
+          node mind/android/smoke.mjs --cli "$RUNNER_TEMP/x/mind/node_modules/xanima-server/dist/cli.js"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caelza-mind-android
+          path: |
+            ${{ runner.temp }}/mind-android/caelza-mind-android-arm64-*.tar.gz
+            ${{ runner.temp }}/mind-android/caelza-mind-android-arm64-*.tar.gz.sha256
+          if-no-files-found: error
+
   release:
     name: GitHub release
     if: github.ref_type == 'tag'
-    needs: [build, windows, app, mind]
+    needs: [build, windows, app, mind, mind_android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
