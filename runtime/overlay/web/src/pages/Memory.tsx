@@ -10,11 +10,13 @@ import { createMapKey, deleteMapKey, patchConfig } from '@/lib/api';
 import {
   decideMindReview,
   getMindInstall,
+  getMindMove,
   getMindReview,
   getMindShare,
   getMindStatus,
   mindForget,
   mindRecall,
+  moveMemories,
   probeMindCode,
   startMindInstall,
   startMindShare,
@@ -27,7 +29,17 @@ import {
   type MindStatus,
 } from '@/lib/mind';
 import { brainTone, brainTotals, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic';
-import { POLL_MS, installBackendOps, installSizeNote, megabytes, percent, stageLabel } from './mind.install.logic';
+import {
+  POLL_MS,
+  installBackendOps,
+  installSizeNote,
+  megabytes,
+  moveNote,
+  moveRemaining,
+  percent,
+  stageLabel,
+  type MindMove,
+} from './mind.install.logic';
 import {
   STORAGE_KEY,
   STORAGE_PATH,
@@ -164,6 +176,8 @@ function MindMemory() {
 
           <BrainOverview status={status} />
 
+          {status.healthy && <MoveCard onChanged={refresh} />}
+
           {status.healthy && status.has_token && (
             <>
               <Recall agent={currentAgent} />
@@ -190,6 +204,7 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wiring, setWiring] = useState(false);
+  const [moving, setMoving] = useState<MindMove | null>(null);
 
   const load = useCallback(
     () =>
@@ -213,14 +228,19 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
     setWiring(true);
     setError(null);
     try {
+      // What the agent already remembers in this device's own memory comes along first: the
+      // gateway copies it into the Mind (api_mind_move.rs) and leaves the old store as it is.
+      // The Mind not answering throws, and the backend then stays where it was.
+      const moved = await moveMemories(setMoving);
       await patchConfig(installBackendOps());
-      onNote(`Memory is on: the Mind runs on this device. ${restartNote('joined')}`);
+      onNote(`Memory is on: the Mind runs on this device. ${[moveNote(moved), restartNote('joined')].filter(Boolean).join(' ')}`);
       onChanged();
     } catch (reason) {
       setError(errorText(reason));
     } finally {
       setWiring(false);
       setBusy(false);
+      setMoving(null);
     }
   }, [onChanged, onNote]);
 
@@ -311,6 +331,12 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
         </div>
       )}
 
+      {wiring && moving && moving.found > 0 && (
+        <p className="mt-3 text-sm text-pc-text" data-mind-move="progress">
+          Bringing the memories along: {moving.moved} of {moving.found}.
+        </p>
+      )}
+
       {error && <Notice tone="error">{error}</Notice>}
       {!info.running && info.finished && info.error && (
         <Notice tone="error">
@@ -322,6 +348,70 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
           )}
         </Notice>
       )}
+    </Card>
+  );
+}
+
+/**
+ * The Mind is on, and some of what the agent remembered in this device's own memory has not come
+ * along (a move that stopped part-way, or a Mind turned on before the mover existed): move the rest.
+ * Nothing to move, nothing shown.
+ */
+function MoveCard({ onChanged }: { onChanged: () => void }) {
+  const [report, setReport] = useState<MindMove | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMindMove()
+      .then((r) => {
+        if (!cancelled) setReport(r);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const run = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await moveMemories(setReport);
+      setSaid(moveNote(done));
+      onChanged();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }, [onChanged]);
+
+  const left = moveRemaining(report);
+  if (!report || (left === 0 && !said)) return null;
+
+  return (
+    <Card data-mind-move={left > 0 ? 'offer' : 'done'}>
+      <div className="mb-1 cz-eyebrow">This device's own memory</div>
+      {left > 0 ? (
+        <p className="text-sm text-pc-text">
+          {left} {left === 1 ? 'memory' : 'memories'} from before the Mind {left === 1 ? 'has' : 'have'} not come along yet.
+          Moving them copies them into the Mind; the old memory stays as it is.
+        </p>
+      ) : (
+        <p className="text-sm text-pc-text">{said}</p>
+      )}
+      {left > 0 && (
+        <div className="mt-3">
+          <Button size="sm" disabled={busy} onClick={() => void run()} data-mind-move="start">
+            {busy ? `Moving… ${report.moved} of ${report.found}` : 'Move them'}
+          </Button>
+        </div>
+      )}
+      {left > 0 && said && <Notice tone="warn">{said}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );
 }

@@ -90,5 +90,92 @@ export function installSizeNote(via: string | undefined): string {
     : 'the Mind and a small Node runtime it runs on, about 60 MB once';
 }
 
+// --- the memory mover -------------------------------------------------------------------
+//
+// Turning the Mind on switches the Runtime's memory to it; what the agent
+// remembered in the Runtime's own store would be left behind. The gateway
+// copies it over (`POST /api/mind/move`, api_mind_move.rs), a batch per call,
+// and the page calls it until it is done: after the Mind answers and before
+// the backend is switched. The source store is never changed.
+
+/** One agent's move, as `/api/mind/move` answers it. */
+export interface MindMoveAgent {
+  agent: string;
+  source_backend: string;
+  found: number;
+  moved: number;
+  skipped: number;
+  failed: number;
+  remaining: number;
+  tried_now: number;
+  moved_now: number;
+  done: boolean;
+  read_only: boolean;
+  stopped: string | null;
+  errors: string[];
+  finished_at: string | null;
+}
+
+/** Every agent's move and the totals. */
+export interface MindMove {
+  agents: MindMoveAgent[];
+  marker: string;
+  found: number;
+  moved: number;
+  skipped: number;
+  failed: number;
+  remaining: number;
+  tried_now: number;
+  moved_now: number;
+  done: boolean;
+}
+
+/** How many calls one tap makes at most (200 entries each). */
+export const MOVE_ROUNDS_MAX = 100;
+
+/** Whether another call is worth making: not done, and the last one moved something. */
+export function moveGoesOn(report: MindMove, rounds: number): boolean {
+  return !report.done && report.moved_now > 0 && rounds < MOVE_ROUNDS_MAX;
+}
+
+function memories(n: number): string {
+  return n === 1 ? '1 memory' : `${n} memories`;
+}
+
+/** The agents whose own memories can move (a read-only brain, Cael's, takes none). */
+export function movable(report: MindMove): MindMoveAgent[] {
+  return report.agents.filter((a) => !a.read_only);
+}
+
+/** What is still to move, over the agents that can take it. */
+export function moveRemaining(report: MindMove | null): number {
+  return report ? movable(report).reduce((n, a) => n + a.remaining, 0) : 0;
+}
+
+/** What the move did, in a sentence or two; empty when there was nothing to move. */
+export function moveNote(report: MindMove | null): string {
+  if (!report) return '';
+  const parts: string[] = [];
+  const own = movable(report);
+  const found = own.reduce((n, a) => n + a.found, 0);
+  const moved = own.reduce((n, a) => n + a.moved, 0);
+  const skipped = own.reduce((n, a) => n + a.skipped, 0);
+  const left = own.reduce((n, a) => n + a.remaining, 0);
+  if (found > 0) {
+    parts.push(
+      left === 0 && skipped === 0
+        ? `${memories(moved)} came along from this device's own memory.`
+        : `${moved} of ${memories(found)} came along from this device's own memory.`,
+    );
+    if (skipped > 0) parts.push(`${skipped} had nothing in ${skipped === 1 ? 'it' : 'them'} to move.`);
+    if (left > 0) parts.push(`${left} could not be moved yet; this page can try again, and nothing is lost: the old memory is still there.`);
+  }
+  for (const a of report.agents) {
+    if (a.read_only && a.found > 0) parts.push(`${a.agent}'s brain is read-only, so its ${memories(a.found)} stayed where ${a.found === 1 ? 'it is' : 'they are'}.`);
+    else if (a.stopped && a.found === 0 && a.remaining === 0) parts.push(`${a.agent}: ${a.stopped}`);
+  }
+  return parts.join(' ');
+}
+
 /** The poll interval while the job runs. */
 export const POLL_MS = 1500;

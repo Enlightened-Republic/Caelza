@@ -1,7 +1,14 @@
 // The Mind (xanima brain service) as the dashboard sees it: `/api/mind/*`,
 // proxied by the gateway so the per-agent bearer tokens stay on the host.
 import { apiFetch } from './api';
-import { appMindShell, appMindStarting, parseAppMind, type AppMindShell } from '../pages/mind.install.logic';
+import {
+  appMindShell,
+  appMindStarting,
+  moveGoesOn,
+  parseAppMind,
+  type AppMindShell,
+  type MindMove,
+} from '../pages/mind.install.logic';
 
 export interface MindBrainStats {
   brain: string;
@@ -313,6 +320,31 @@ export function startMindInstall(): Promise<MindInstall> {
     return Promise.resolve(appMindStarting(app.report));
   }
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
+}
+
+/** Where each agent's move from the device's own memory stands (nothing is written). */
+export function getMindMove(): Promise<MindMove> {
+  return apiFetch<MindMove>('/api/mind/move');
+}
+
+/** Move one batch of the device's own memories into the Mind. */
+export function runMindMove(): Promise<MindMove> {
+  return apiFetch<MindMove>('/api/mind/move', { method: 'POST', body: JSON.stringify({}) });
+}
+
+/**
+ * Move everything that can be moved: a batch per call until it is done or a
+ * call moves nothing. Throws when the Mind is not answering (nothing was
+ * moved then, and the caller leaves the backend as it is).
+ */
+export async function moveMemories(onProgress?: (report: MindMove) => void): Promise<MindMove> {
+  let report = await runMindMove();
+  for (let rounds = 1; moveGoesOn(report, rounds); rounds++) {
+    onProgress?.(report);
+    report = await runMindMove();
+  }
+  onProgress?.(report);
+  return report;
 }
 
 /** One agent's traits as `POST /api/mind/traits` left them. */
