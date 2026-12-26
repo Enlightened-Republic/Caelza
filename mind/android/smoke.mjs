@@ -191,6 +191,39 @@ try {
   const context = await call(token, "brain_turn_context", { query: "hello", session_key: "caelza:smoke", owner_turn: true });
   step("brain_turn_context", `${context.length} chars`);
 
+  // The memory mover's writes (the gateway's api_mind_move.rs, XanimaMemory::import_entry): what an agent
+  // kept in the Runtime's own store, written with its source and its own time. The canned Mind in the
+  // Rust tests takes anything; this is the real service accepting those tags and that meta.
+  await call(token, "brain_write", {
+    type: "semantic",
+    label: "moved_owner_name",
+    content: "The owner's cat is called Biscuit",
+    importance: 0.7,
+    tags: ["moved:device-memory", "category:core", "at:2026-11-03T14:22:05"],
+  });
+  const movedFact = await call(token, "brain_query", { query: "cat Biscuit", format: "json", limit: 5 });
+  if (!movedFact.includes("Biscuit")) throw new Error("a moved memory was not recalled");
+  step("a moved memory is written with its tags and recalled");
+  const movedTurn = await call(token, "brain_episode_append", {
+    session_id: "caelza:main",
+    role: "user",
+    content: "My cat Biscuit hides under the stairs when it rains.",
+    importance: 0.6,
+    meta: { key: "user_msg_1700000000", source: "moved:device-memory", moved: true, original_timestamp: "2026-11-03T14:22:05+00:00" },
+  });
+  if (!movedTurn.startsWith("Appended")) throw new Error(`a moved turn was not appended: ${movedTurn.slice(0, 200)}`);
+  step("a moved conversation turn is appended with its meta");
+  // A read-only brain (Cael's token carries read alone): the mover reads this refusal and leaves it be.
+  const reader = mint("cael", "read");
+  let refusal = "";
+  try {
+    await call(reader, "brain_write", { type: "semantic", label: "docs/faq#1", content: "the manual", tags: ["moved:device-memory"] });
+  } catch (err) {
+    refusal = err instanceof Error ? err.message : String(err);
+  }
+  if (!/forbidden/i.test(refusal)) throw new Error(`a read-only token was not refused as the mover expects: ${refusal || "it was accepted"}`);
+  step("a read-only brain refuses the mover's write");
+
   // Whether the vector index loaded: the service logs when vec0 is missing; ask SQLite itself through a second handle.
   const probe = spawnSync(
     process.execPath,
