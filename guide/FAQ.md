@@ -676,6 +676,27 @@ change what it checks on. Not the same as Lives here: that keeps your agent
 in Ether Hollow and lets the town wake it; this is your agent writing to
 you.
 
+
+## How do I talk to my agent on Telegram?
+
+Open **Connections** and find the **Telegram** card. It takes three steps,
+with no terminal and no number to look up:
+
+1. Make a bot. In Telegram, open BotFather, send `/newbot` and answer its
+   two questions. It gives you a token: one long line of numbers and
+   letters. Paste it on the card and tap **Save**. Caelza checks it with
+   Telegram first, keeps it encrypted on your device and never shows it
+   again.
+2. Say hello. Open your new bot in Telegram and send it any message.
+3. Back on the card, tap **I sent it**. The card shows who wrote ("Is this
+   you?"); tap **Yes, that's me**.
+
+That account is now the only one your bot answers. Anyone else who finds
+the bot gets a line saying it is private, and nothing from your agent.
+**Send me a test message** checks that it works, and **Disconnect** takes
+the bot and its token off the device. Your agent answers on Telegram while
+Caelza is running on that device; on a phone, leave the battery exemption
+from setup switched on so it keeps listening with the screen off.
 ## Where do settings live?
 
 The Runtime's config is `~/.caelza/config.toml` (the app keeps it under its

@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+// The Telegram card's logic runs with this suite (package.json lists this file), so no patch has to touch the test list.
+import "./telegram.logic.test.ts";
+
 import { CONNECTIONS, canTest, isCopyRef, connectionById, isKeyRef, keyPath, keyRefFor, savedKeyRefs, keyStatus, localRef, matonRemoveOps, matonTools, pastedLine, pasteOk, plainError, providerRefs, scrub, statusOf, testLine } from "./connections.logic.ts";
 
 // A made-up key shape for the tests; not a key to anything.
