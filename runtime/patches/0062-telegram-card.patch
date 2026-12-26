@@ -1,0 +1,67 @@
+Telegram in Connections: pair it from the app, no terminal.
+
+Connecting Telegram used to mean a terminal: `caelza config set
+channels.telegram.<alias>.bot_token`, the agent's `channels`, then
+`caelza channel bind-telegram <numeric id>`. On the phone there is no such
+terminal (the Runtime lives in the app's private files), and the bot itself
+told an unknown sender to "copy this command to the operator terminal".
+
+The work is overlay:
+- crates/caelza-gateway/src/api_caelza_telegram.rs: GET /api/caelza/telegram
+  (the saved bot and its bound owner, by name) and POST /api/caelza/telegram
+  with `check` (is a pasted token real, before it is saved), `who` (who wrote
+  to the bot in a private chat, so nobody looks up a numeric id) and `test`
+  (one fixed line to the bound owner). Server to server: the token never
+  comes back to the page, is never logged, and the dashboard's CSP stays
+  connect-src 'self'.
+- web: pages/connections/TelegramCard.tsx on the Connections page (Simple
+  layout), lib/telegram.ts, lib/telegram.logic.ts and its test (run from
+  connections.logic.test.ts, so the test list is not patched). The config
+  writes are the Runtime's own routes: the bot under
+  [channels.telegram.<alias>] (kept switched off until its owner is bound),
+  exactly one allowed sender under [peer_groups.telegram_<alias>] with its
+  `channel` written as its own line, and the agent's `channels`.
+
+This patch only wires it in: lib.rs declares the module and routes the path,
+and the Telegram channel's notice to a sender it doesn't know now says where
+to connect the bot (Caelza, Connections, Telegram) before the terminal
+command, which stays for a computer. The notice still tells them nothing
+else, and the agent still never sees their message.
+diff --git a/crates/caelza-channels/src/telegram.rs b/crates/caelza-channels/src/telegram.rs
+index bda31f2..1b5ef5c 100644
+--- a/crates/caelza-channels/src/telegram.rs
++++ b/crates/caelza-channels/src/telegram.rs
+@@ -4650,7 +4650,7 @@ Allowlist Telegram username (without '@') or numeric user ID.",
+         let _ = self
+             .send(&SendMessage::new(
+                 format!(
+-                    "🔐 This bot requires operator approval.\n\nCopy this command to the operator terminal:\n`{bind_command}`\n\nAfter the operator runs it, send your message again."
++                    "🔐 This bot requires operator approval.\n\nIf this is your bot: open Caelza, go to Connections, then Telegram, and connect it there. No terminal needed.\n\nOn a computer, the operator can run this in a terminal instead:\n`{bind_command}`\n\nThen send your message again."
+                 ),
+                 &chat_id,
+             ))
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+index e01a8ca..82d30c7 100644
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -12,6 +12,7 @@ pub mod api;
+ pub mod api_bodies;
+ pub mod api_caelza_brains;
+ pub mod api_caelza_plus;
++pub mod api_caelza_telegram;
+ pub mod api_check_in;
+ pub mod api_browse;
+ pub mod api_clawhub;
+@@ -2516,6 +2517,12 @@ pub async fn run_gateway_with_plugin_webhooks(
+         // Each agent its own model on a shared brain: its own copy of the brain, the key copied
+         // in here so it never comes back to the page (api_caelza_brains.rs).
+         .route("/api/caelza/brains", post(api_caelza_brains::handle_brains_post))
++        // Telegram in Connections: is this token real, who wrote to the bot, a test line to the owner.
++        // Asked here so the bot's token never comes back to the page (api_caelza_telegram.rs).
++        .route(
++            "/api/caelza/telegram",
++            get(api_caelza_telegram::handle_telegram_get).post(api_caelza_telegram::handle_telegram_post),
++        )
+         // The Town tab: which Ether Hollow the dashboard frames (api_town.rs).
+         .route("/api/town", get(api_town::handle_town_get))
+         // Update now: the newer Caelza-Setup.exe, checked and run silently (api_update.rs; Windows only).

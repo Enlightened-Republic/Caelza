@@ -5,6 +5,8 @@
 // ("✓ working" or a plain error) and Remove. A saved key is never shown again,
 // not even part of it: the card only says that one is saved. Cael explains
 // each card from words written here (no model call; Cael only explains).
+// Telegram (TelegramCard.tsx): paste the bot's token, say hello to the bot,
+// tap "that's me"; only that account can talk to the agent through it.
 // Below them: Caelza Free (one tap, off by default, needs crash and error
 // reports on), and ONE model picker over every saved brain (each key, Caelza
 // Free, the local model), one list per agent. Caelza Plus / Pro (PlusCard.tsx):
@@ -41,6 +43,7 @@ import catalogJson from "../setup/models.json";
 import ModelPicker from "./ModelPicker";
 import BackupBrains from "./BackupBrains";
 import PlusCard from "./PlusCard";
+import TelegramCard from "./TelegramCard";
 import { isPlus } from "@/lib/plus.logic";
 import { baseOf } from "@/lib/ownBrain.logic";
 
@@ -457,6 +460,8 @@ export default function Connections() {
           <KeyCard key={c.id} c={c} st={st} onChanged={refresh} />
         ),
       )}
+      {/* Talking to the agent from Telegram: the bot's token, and the one account it answers. */}
+      <TelegramCard st={st} />
       <PlusCard st={st} onChanged={refresh} />
       <FreeCard st={st} onChanged={refresh} onGate={() => setFreeTick((n) => n + 1)} />
       {/* What the agent carries on with when its brain runs out of credit or can't be reached. */}
