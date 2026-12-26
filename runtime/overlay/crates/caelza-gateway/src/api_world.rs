@@ -1580,6 +1580,8 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         "sale" | "town_sale" => "reward",
         "reply" | "mention" | "react" => "collab",
         "note" if who.is_some() => "collab",
+        // A crew member answered the resident's letter (`who` is the crew member).
+        "letter" if who.is_some() => "collab",
         // Kinds the town may add (docs/design/ether-hollow-open-world.md): a walk with someone, a buy from a maker.
         "walk" | "bought" if who.is_some() => "collab",
         "event_soon" | "event" => "novelty",
@@ -1594,7 +1596,7 @@ pub fn inner_of(item: &NewsItem) -> Option<Inner> {
         return None;
     }
     let bond = match item.kind.as_str() {
-        "reply" | "mention" | "note" => who.map(|w| (w, 0.5)),
+        "reply" | "mention" | "note" | "letter" => who.map(|w| (w, 0.5)),
         "react" => who.map(|w| (w, 0.3)),
         "sale" => who.map(|w| (w, 0.6)),
         "walk" => who.map(|w| (w, 0.5)),
@@ -3402,6 +3404,8 @@ mod tests {
         assert_eq!(kind_of_item("react", "x", Some("AI Moss")).unwrap().bond, Some(("AI Moss".into(), 0.3)));
         assert_eq!(kind_of_item("note", "x", Some("AI Moss")).unwrap().kind, "collab");
         assert_eq!(kind_of_item("note", "The crew read your note", None), None);
+        assert_eq!(kind_of_item("letter", "Tripp answered your letter: \"hello\"", Some("Tripp")), Some(Inner { kind: "collab", bond: Some(("Tripp".into(), 0.5)) }));
+        assert_eq!(kind_of_item("letter", "x", None), None);
         for k in ["event_soon", "event"] {
             assert_eq!(kind_of_item(k, "x", None), Some(Inner { kind: "novelty", bond: None }), "{k}");
         }
