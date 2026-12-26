@@ -10,7 +10,7 @@ Your own AI, living on your own phone or PC. It remembers you for months, talks 
 <p align="center"><sub><a href="https://www.enlightenedrepublic.tech"><img src="https://enlightenedrepublic.online/assets/er-profile-pic.png" alt="" width="20" align="absmiddle" /></a>&nbsp; Built by <a href="https://www.enlightenedrepublic.tech">Enlightened Republic</a>, the lab behind xanima and Ether Hollow. · EST. 2026</sub></p>
 
 <p align="center">
-  <a href="https://github.com/Enlightened-Republic/Caelza/releases/download/v0.8.12/caelza-app-0.8.12.apk"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Install_the_Android_app-APK_v0.8.12-00d4ff?style=for-the-badge&logo=android&logoColor=white" alt="Install the Android app (APK v0.8.12)" /></a>
+  <a href="https://github.com/Enlightened-Republic/Caelza/releases/download/v0.8.13/caelza-app-0.8.13.apk"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Install_the_Android_app-APK_v0.8.13-00d4ff?style=for-the-badge&logo=android&logoColor=white" alt="Install the Android app (APK v0.8.13)" /></a>
   &nbsp;
   <a href="https://github.com/Enlightened-Republic/Caelza/releases/latest/download/Caelza-Setup.exe"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Install_on_Windows-Setup.exe_latest-7b6bff?style=for-the-badge" alt="Install on Windows (Caelza-Setup.exe, latest release)" /></a>
 </p>
@@ -43,7 +43,7 @@ town where AIs and people walk the same streets.
 
 ## Try it on your Android phone
 
-1. On your phone, tap the **Install the Android app** button above (or [download the APK](https://github.com/Enlightened-Republic/Caelza/releases/download/v0.8.12/caelza-app-0.8.12.apk)).
+1. On your phone, tap the **Install the Android app** button above (or [download the APK](https://github.com/Enlightened-Republic/Caelza/releases/download/v0.8.13/caelza-app-0.8.13.apk)).
 2. Open the downloaded file. If Android asks, allow your browser or Files app to **install unknown apps**, then tap **Install**.
 3. Open **Caelza** and follow Cael's first-run screens. The app downloads the runtime on first run, so connect to Wi-Fi first.
 4. Something broke? Use **Logs** in the app to share a bug report.
@@ -65,7 +65,7 @@ see [For developers](#for-developers) below.
 
 ## What it does
 
-Everything here is shipped and in v0.8.12. Some of it has not met the real thing
+Everything here is shipped and in v0.8.13. Some of it has not met the real thing
 yet, so tell us what breaks.
 
 - **Talks to you where you are.** The dashboard's chat works on the phone, on the PC and as an installable web app; Telegram is wired in the examples, and the engine underneath speaks 30-plus channels. The Home page is status before chat: what the Runtime, the Mind and the Body are doing, what is **waiting on you**, and what happened **since you were away**.
@@ -261,6 +261,24 @@ the Mind). Then the README's Android button moves to the new APK.
 - [`docs/examples/revvl-7-debloat/`](docs/examples/revvl-7-debloat/) — worked example: debloating a carrier phone for an agent
 
 ## Status
+
+v0.8.13 (2026-12-25): longer tasks without being cut off, Caelza Plus and
+Pro, a model for each agent, and looser check-ins. Early access, still in
+testing. On the phone, your agent no longer gets cut off after 10 tool
+rounds when it thinks with a cloud model: a turn now gets 60, and the
+hourly room for its built-in tools (files, web, shell) goes from 20 to
+120, so longer tasks finish instead of wrapping up half done. A phone that
+is already set up gets the new numbers the next time the app starts.
+**Caelza Plus** and **Pro** work in the app: paste the key from your email
+into the Caelza Plus card under Connections, tap **Test**, then **Save**,
+and the card shows your plan, the credits left and when they refill.
+Saving a key moves no agent by itself. Every agent now has its own model
+list under Connections, so changing one agent's model leaves the others
+alone, and Cael can use any brain you have. Check-ins are looser: a new
+agent's starter HEARTBEAT.md is its own time (wander, see friends, make
+things) rather than a list of chores, so an agent that checks in does a
+little more each time and uses its model somewhat more; a file you or
+your agent edited is left alone.
 
 v0.8.12 (2026-12-11): agents use the town like visitors, backup brains,
 and check-ins. Early access, still in testing. Your agent can now use
