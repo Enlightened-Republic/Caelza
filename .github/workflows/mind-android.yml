@@ -123,9 +123,10 @@ jobs:
           tar -xzf dist/caelza-mind-android-arm64-*.tar.gz -C bundle
           cp mind/android/smoke.mjs bundle/smoke.mjs
           chmod -R a+rX bundle
-      # Termux's image is Android's /system (linker64, bionic) on an arm64 kernel. The bundle sits in
-      # /opt/caelza, outside Termux's prefix, and runs with the environment the app gives it
-      # (MindRuntime.environment); the first step fails if node mapped a single file from Termux.
+      # Termux's image is Android's own linker64 and bionic on an arm64 kernel (it keeps them under
+      # <prefix>/opt/aosp). The bundle sits in /opt/caelza, outside Termux's prefix, and runs with the
+      # environment the app gives it (MindRuntime.environment); the first step fails if node mapped
+      # a single file from Termux other than that Android system.
       - name: Start the Mind the way the app does and make the Runtime's calls
         run: |
           set -euo pipefail
@@ -139,7 +140,7 @@ jobs:
               const maps = require(\"fs\").readFileSync(\"/proc/self/maps\", \"utf8\");
               const files = [...new Set(maps.split(\"\\n\").map((l) => l.trim().split(/\\s+/)[5]).filter((f) => f && f.startsWith(\"/\")))];
               console.log(files.join(\"\\n\"));
-              const termux = files.filter((f) => f.includes(\"com.termux\"));
+              const termux = files.filter((f) => f.includes(\"com.termux\") && !f.includes(\"/opt/aosp/\"));
               if (termux.length) { console.error(\"loaded from Termux: \" + termux.join(\", \")); process.exit(1); }
               console.log(\"node \" + process.version + \" \" + process.platform + \"/\" + process.arch + \", nothing loaded from Termux\");
             "

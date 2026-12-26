@@ -212,7 +212,7 @@ def fake_repo(root: Path, node_needs: list[str], align: int = 0x4000) -> str:
             {"lib/libssl.so.4": fake_elf(["libcrypto.so.4", "libc.so"], align), "lib/libcrypto.so.4": fake_elf(["libc.so", "libdl.so"], align)},
             {"lib/libssl.so": "libssl.so.4"},
         )),
-        "zlib": ("1.4", "", fake_deb({"lib/libz.so.1.4": fake_elf(["libc.so"], align)}, {"lib/libz.so.1": "libz.so.1.4"})),
+        "zlib": ("1.4", "", fake_deb({"lib/libz.so.1.4": fake_elf(["libc.so"], align)}, {"lib/libz.so.1": "libz.so.1.4", "lib/libz.so": "libz.so.1.4"})),
         "ca-certificates": ("1:2026.12.03", "", fake_deb({"etc/tls/cert.pem": b"-----BEGIN CERTIFICATE-----\n"})),
     }
     index = []
@@ -264,7 +264,8 @@ def test_pack_takes_node_and_exactly_the_libraries_it_needs_and_writes_what_the_
     assert "mind/node_modules/xanima-server/dist/cli.js" in files and "const val CLI = \"mind/node_modules/xanima-server/dist/cli.js\"" in MIND_KT
     assert "etc/cert.pem" in files
     # The closure of node's libraries: the ones a package brought (a symlinked soname followed), none of Android's own.
-    assert {f for f in files if f.startswith("lib/")} == {"lib/libc++_shared.so", "lib/libssl.so.4", "lib/libcrypto.so.4", "lib/libz.so.1"}
+    # libz.so is the one name opened at run time (OpenSSL's zlib-dynamic): it travels too, so the lookup never reaches Termux.
+    assert {f for f in files if f.startswith("lib/")} == {"lib/libc++_shared.so", "lib/libssl.so.4", "lib/libcrypto.so.4", "lib/libz.so.1", "lib/libz.so"}
     # No native addon: the shim stands where better-sqlite3 would be, vec0 beside sqlite-vec's.
     assert {"mind/node_modules/better-sqlite3/index.mjs", "mind/node_modules/better-sqlite3/package.json"} <= files
     assert {"mind/node_modules/sqlite-vec/index.mjs", "mind/node_modules/sqlite-vec/vec0.so"} <= files

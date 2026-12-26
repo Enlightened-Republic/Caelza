@@ -59,6 +59,10 @@ PREFIX = "data/data/com.termux/files/usr"
 ROOT_PACKAGE = "nodejs-lts"
 # Libraries every Android has; a needed name outside this set must come from a package.
 SYSTEM_LIBS = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so"}
+# Names a library opens at run time instead of linking: OpenSSL is built with zlib-dynamic and asks
+# for "libz.so". Without it here the lookup falls through to Termux's prefix (there on a phone that
+# has Termux, absent on one that has not), so the copy travels with the rest.
+RUNTIME_NAMES = {"libz.so.1": ["libz.so"]}
 # Android 15 and later may run a 16 KB page kernel: every loadable segment has to be aligned to it.
 PAGE_16K = 0x4000
 USER_AGENT = "caelza-mind-pack"
@@ -386,6 +390,12 @@ def main(argv: list[str] | None = None) -> int:
             shutil.copyfile(found, root / "lib" / soname)
             elf[f"lib/{soname}"] = elf_info(root / "lib" / soname)
             todo.extend(elf[f"lib/{soname}"]["needed"])
+        for soname, aliases in RUNTIME_NAMES.items():
+            for alias in aliases:
+                found = resolve(usr, f"lib/{alias}")
+                if f"lib/{soname}" in elf and f"lib/{alias}" not in elf and found is not None:
+                    shutil.copyfile(found, root / "lib" / alias)
+                    elf[f"lib/{alias}"] = elf_info(root / "lib" / alias)
         if args.vec0:
             info = elf_info(args.vec0)
             if info["machine"] != 183:
