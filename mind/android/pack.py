@@ -13,6 +13,7 @@ for it. Inside:
     bin/node                                   Node.js for Android arm64 (Termux's nodejs-lts build)
     lib/*.so                                   the shared libraries that node needs and Android does not have
     etc/cert.pem                               the certificate authorities, for the Mind's outbound https
+    etc/openssl.cnf                            an OpenSSL configuration that sets nothing (OPENSSL_CONF names it)
     mind/node_modules/xanima-server/           the Mind, from caelza-mind-<version>.tgz (mind/pack.sh)
     mind/node_modules/better-sqlite3/          mind/android/shim: the same API over node:sqlite, no native addon
     mind/node_modules/sqlite-vec/              mind/android/shim, with vec0.so beside it when --vec0 is given
@@ -20,7 +21,8 @@ for it. Inside:
     MANIFEST.json                              what is inside: versions, sums, page alignment
 
 The app unpacks it under its files dir and runs
-`LD_LIBRARY_PATH=<root>/lib <root>/bin/node <root>/mind/node_modules/xanima-server/dist/cli.js serve`
+`<root>/bin/node <root>/mind/node_modules/xanima-server/dist/cli.js serve` with the
+environment in BUNDLE_ENV below (LD_LIBRARY_PATH, OPENSSL_CONF and the rest)
 (android/.../mind/MindRuntime.kt). Nothing is compiled or downloaded on the phone
 after that: no npm, no Termux.
 
@@ -63,6 +65,20 @@ SYSTEM_LIBS = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so"}
 # for "libz.so". Without it here the lookup falls through to Termux's prefix (there on a phone that
 # has Termux, absent on one that has not), so the copy travels with the rest.
 RUNTIME_NAMES = {"libz.so.1": ["libz.so"]}
+# What every launcher sets so nothing is looked up in Termux's prefix, which is compiled into this
+# Node and its libraries (the app's MindRuntime.environment, smoke.mjs and the workflow set the same;
+# tests/test_mind_android.py keeps them so). HOME and TMPDIR are the caller's: node's defaults for
+# both are Termux's too. Left alone because nothing in the service reaches them: c-ares' resolv.conf
+# and hosts (it falls back when they cannot be read; name lookups go through Android's libc), and
+# child_process's default shell (the service spawns without one).
+BUNDLE_ENV = {
+    "LD_LIBRARY_PATH": "{root}/lib",
+    "OPENSSL_CONF": "{root}/etc/openssl.cnf",
+    "SSL_CERT_FILE": "{root}/etc/cert.pem",
+    "SSL_CERT_DIR": "{root}/etc/certs",
+    "OPENSSL_MODULES": "{root}/lib/ossl-modules",
+}
+OPENSSL_CNF = "# Caelza Mind: an OpenSSL configuration that sets nothing. OPENSSL_CONF names it so the\n# openssl.cnf path compiled into this build (Termux's) is never opened.\n"
 # Android 15 and later may run a 16 KB page kernel: every loadable segment has to be aligned to it.
 PAGE_16K = 0x4000
 USER_AGENT = "caelza-mind-pack"
@@ -423,9 +439,14 @@ def main(argv: list[str] | None = None) -> int:
         # The certificate authorities Termux ships (Mozilla's list): node's OpenSSL looks for them in
         # Termux's prefix, so the app names this file in SSL_CERT_FILE for the Mind's outbound https.
         cert = resolve(usr, "etc/tls/cert.pem")
+        (root / "etc" / "certs").mkdir(parents=True)
         if cert is not None:
-            (root / "etc").mkdir()
             shutil.copyfile(cert, root / "etc" / "cert.pem")
+        # Termux's OpenSSL has Termux's own openssl.cnf path compiled in. On a phone that has Termux
+        # installed that file exists but belongs to another app, and node stops at startup with
+        # "OpenSSL configuration error ... Permission denied" (seen on a REVVL, Android 16). Every
+        # launcher names this file in OPENSSL_CONF instead; it sets nothing.
+        (root / "etc" / "openssl.cnf").write_text(OPENSSL_CNF, encoding="utf-8", newline="\n")
 
         node_modules = root / "mind" / "node_modules"
         node_modules.mkdir(parents=True)
@@ -451,7 +472,8 @@ def main(argv: list[str] | None = None) -> int:
             "libraries": sorted(rel for rel in elf if rel.startswith("lib/")),
             "min_page_align": min(info["align"] for info in elf.values()),
             "ca_bundle": cert is not None,
-            "run": "LD_LIBRARY_PATH=<root>/lib SSL_CERT_FILE=<root>/etc/cert.pem <root>/bin/node <root>/mind/node_modules/xanima-server/dist/cli.js serve",
+            "env": {name: value.replace("{root}", "<root>") for name, value in BUNDLE_ENV.items()},
+            "run": "<env> HOME=<a dir> TMPDIR=<a dir> <root>/bin/node <root>/mind/node_modules/xanima-server/dist/cli.js serve",
         }
         (root / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

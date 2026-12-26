@@ -121,28 +121,37 @@ jobs:
           set -euo pipefail
           mkdir -p bundle
           tar -xzf dist/caelza-mind-android-arm64-*.tar.gz -C bundle
-          cp mind/android/smoke.mjs bundle/smoke.mjs
+          cp mind/android/smoke.mjs mind/android/ci_smoke.sh bundle/
           chmod -R a+rX bundle
       # Termux's image is Android's own linker64 and bionic on an arm64 kernel (it keeps them under
       # <prefix>/opt/aosp). The bundle sits in /opt/caelza, outside Termux's prefix, and runs with the
-      # environment the app gives it (MindRuntime.environment); the first step fails if node mapped
-      # a single file from Termux other than that Android system.
-      - name: Start the Mind the way the app does and make the Runtime's calls
+      # environment the app gives it (MindRuntime.environment).
+      #
+      # The image is also a phone that has Termux installed. Seen from the Caelza app's uid, Termux's
+      # files are there and cannot be read, and the openssl.cnf path compiled into this Node then stops
+      # it at startup (a REVVL on Android 16 showed that). Root makes <prefix>/etc/tls and the
+      # openssl.cnf in it unreadable; ci_smoke.sh then runs as a user that is not root, checks first
+      # that node does fail without OPENSSL_CONF, and then runs everything with the bundle's own.
+      - name: Start the Mind the way the app does, beside a Termux it cannot read
         run: |
           set -euo pipefail
-          docker run --rm --security-opt seccomp=unconfined -v "$PWD/bundle:/opt/caelza:ro" termux/termux-docker:aarch64 sh -c '
+          P=/data/data/com.termux/files/usr
+          docker run -d --name mind --security-opt seccomp=unconfined -v "$PWD/bundle:/opt/caelza:ro" termux/termux-docker:aarch64 sh -c 'id -u; sleep 1500'
+          sleep 5
+          docker logs mind
+          uid="$(docker logs mind 2>/dev/null | grep -E '^[0-9]+$' | tail -1 || true)"
+          if [ -z "$uid" ] || [ "$uid" = 0 ]; then uid=1000; fi
+          echo "the image's own user is uid $uid"
+          docker exec --user 0:0 -e "PATH=$P/bin:/system/bin" mind sh -c "
             set -eu
-            export HOME=/data/data/com.termux/files/home
-            mkdir -p "$HOME/tmp"
-            export TMPDIR="$HOME/tmp" LD_LIBRARY_PATH=/opt/caelza/lib SSL_CERT_FILE=/opt/caelza/etc/cert.pem NODE_NO_WARNINGS=1
-            unset LD_PRELOAD
-            /opt/caelza/bin/node -e "
-              const maps = require(\"fs\").readFileSync(\"/proc/self/maps\", \"utf8\");
-              const files = [...new Set(maps.split(\"\\n\").map((l) => l.trim().split(/\\s+/)[5]).filter((f) => f && f.startsWith(\"/\")))];
-              console.log(files.join(\"\\n\"));
-              const termux = files.filter((f) => f.includes(\"com.termux\") && !f.includes(\"/opt/aosp/\"));
-              if (termux.length) { console.error(\"loaded from Termux: \" + termux.join(\", \")); process.exit(1); }
-              console.log(\"node \" + process.version + \" \" + process.platform + \"/\" + process.arch + \", nothing loaded from Termux\");
-            "
-            /opt/caelza/bin/node /opt/caelza/smoke.mjs --cli /opt/caelza/mind/node_modules/xanima-server/dist/cli.js --require-vec
-          '
+            mkdir -p $P/etc/tls
+            : > $P/etc/tls/openssl.cnf
+            chown -R 0:0 $P/etc/tls
+            chmod 000 $P/etc/tls/openssl.cnf
+            chmod 000 $P/etc/tls
+            mkdir -p /data/local/tmp
+            chmod 1777 /data/local/tmp
+            ls -ld $P/etc/tls /data/local/tmp
+          "
+          docker exec --user "$uid:$uid" -e "PATH=$P/bin:/system/bin" mind sh /opt/caelza/ci_smoke.sh /opt/caelza /data/local/tmp
+          docker rm -f mind >/dev/null

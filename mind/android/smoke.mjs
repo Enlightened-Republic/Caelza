@@ -3,6 +3,9 @@
 //
 //   node mind/android/smoke.mjs --cli <.../node_modules/xanima-server/dist/cli.js> [--port N] [--require-vec]
 //
+// On Android start it with the bundle's environment (android/README.md has the line): at least
+// LD_LIBRARY_PATH=<root>/lib and OPENSSL_CONF=<root>/etc/openssl.cnf.
+//
 // It makes a fresh home in a temp dir, mints a token the way the installers do,
 // starts `serve`, waits for /health and then makes the calls the Runtime's
 // `xanima` memory backend makes (runtime/overlay/crates/caelza-memory/src/xanima.rs):
@@ -14,10 +17,10 @@
 // PC against the same files (tests/test_mind_android.py), which is how the
 // node:sqlite shim is checked before a phone ever sees it.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 function arg(name, fallback = null) {
   const i = process.argv.indexOf(name);
@@ -47,6 +50,17 @@ if (!cli) {
 const home = mkdtempSync(join(tmpdir(), "caelza-mind-smoke-"));
 // The service finds its files under the home it is given; nothing of the caller's is touched.
 const env = { ...process.env, XANIMA_HOME_OVERRIDE: home, HOME: home, USERPROFILE: home };
+// An Android bundle (mind/android/pack.py): its Node has Termux's paths compiled in, so every child
+// is told where the bundle keeps each thing, as the app does (MindRuntime.environment). The
+// caller has to do the same for this process: an unreadable Termux openssl.cnf stops node at startup.
+const bundle = resolve(cli, "../../../../..");
+if (existsSync(join(bundle, "etc", "openssl.cnf")) && existsSync(join(bundle, "bin", "node"))) {
+  env.OPENSSL_CONF = join(bundle, "etc", "openssl.cnf");
+  env.SSL_CERT_FILE = join(bundle, "etc", "cert.pem");
+  env.SSL_CERT_DIR = join(bundle, "etc", "certs");
+  env.OPENSSL_MODULES = join(bundle, "lib", "ossl-modules");
+  env.TMPDIR = home;
+}
 delete env.XANIMA_SERVICE_ROOT;
 delete env.SHARPWAVE_SERVICE_ROOT;
 const base = `http://127.0.0.1:${port}`;

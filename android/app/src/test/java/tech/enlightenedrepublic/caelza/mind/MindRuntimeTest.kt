@@ -37,7 +37,7 @@ class MindRuntimeTest {
         val answer = if (mintWorks) """echo "{\"tokenId\":\"t1\",\"token\":\"swt_${d}5\"}"""" else """echo '{"error":"nope"}'"""
         val script = """
             #!/bin/sh
-            echo "${d}LD_LIBRARY_PATH|${d}XANIMA_HOME_OVERRIDE|${d}SSL_CERT_FILE|${d}*" >> "${d}HOME/node-calls.txt"
+            echo "${d}LD_LIBRARY_PATH|${d}XANIMA_HOME_OVERRIDE|${d}OPENSSL_CONF|${d}*" >> "${d}HOME/node-calls.txt"
             if [ "${d}2" = token ]; then echo "note: a line before the answer"; $answer; fi
         """.trimIndent() + "\n"
         val out = ByteArrayOutputStream()
@@ -137,6 +137,13 @@ class MindRuntimeTest {
         assertEquals(tmp.root.path, env["XANIMA_HOME_OVERRIDE"])
         assertEquals(File(tmp.root, "runtime/mind/0.9.0/lib").path, env["LD_LIBRARY_PATH"])
         assertEquals(File(tmp.root, "runtime/mind/0.9.0/etc/cert.pem").path, env["SSL_CERT_FILE"])
+        // Termux's openssl.cnf is compiled into this Node; unreadable (Termux installed, another uid) it is fatal.
+        // This archive carries no openssl.cnf (an older pack): the install wrote an empty one for OPENSSL_CONF to name.
+        assertEquals(File(tmp.root, "runtime/mind/0.9.0/etc/openssl.cnf").path, env["OPENSSL_CONF"])
+        assertTrue(File(env["OPENSSL_CONF"]!!).isFile)
+        assertEquals(File(tmp.root, "runtime/mind/0.9.0/etc/certs").path, env["SSL_CERT_DIR"])
+        assertEquals(File(tmp.root, "runtime/mind/0.9.0/lib/ossl-modules").path, env["OPENSSL_MODULES"])
+        assertFalse("nothing in the environment points into Termux", env.values.any { it.contains("com.termux") })
         assertEquals(File(tmp.root, "cache").path, env["TMPDIR"])
         assertEquals(File(tmp.root, ".xanima/tokens"), mind.tokensDir)
         assertEquals(File(tmp.root, ".xanima/service/config.json"), mind.serviceConfig)
@@ -171,7 +178,7 @@ class MindRuntimeTest {
         assertFalse(File(mind.tokensDir, "not an alias.token").exists())
         val calls = File(tmp.root, "node-calls.txt").readLines()
         assertEquals(3, calls.size)
-        assertTrue(calls[0].startsWith("${mind.dir("0.9.0").path}/lib|${tmp.root.path}|${mind.dir("0.9.0").path}/etc/cert.pem|"))
+        assertTrue(calls[0].startsWith("${mind.dir("0.9.0").path}/lib|${tmp.root.path}|${mind.dir("0.9.0").path}/etc/openssl.cnf|"))
         assertTrue(calls[0].endsWith("token mint --agent main --scopes read,write --json"))
         assertTrue(calls[1].endsWith("token mint --agent cael --scopes read --json"))
         assertTrue(calls[2].endsWith("token mint --agent provisioner --scopes provision --json"))

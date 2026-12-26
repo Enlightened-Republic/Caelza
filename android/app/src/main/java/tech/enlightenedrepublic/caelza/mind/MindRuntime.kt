@@ -103,6 +103,8 @@ class MindRuntime(val home: File) {
             val unpacked = binDir.parentFile ?: throw IllegalArgumentException("the archive has no bin/$NODE")
             if (!File(unpacked, CLI).isFile) throw IllegalArgumentException("the archive is not a Caelza Mind (no $CLI inside)")
             File(unpacked, "bin/$NODE").setExecutable(true, false)
+            // An archive packed before the bundle carried one: node must never fall back to Termux's openssl.cnf.
+            File(unpacked, OPENSSL_CNF).let { if (!it.isFile) { it.parentFile?.mkdirs(); it.writeText("") } }
             root.mkdirs()
             val dest = dir(version)
             if (dest.exists()) dest.deleteRecursively()
@@ -134,9 +136,13 @@ class MindRuntime(val home: File) {
     fun command(version: String, vararg args: String): List<String> = listOf(node(version).path, cli(version).path) + args
 
     /**
-     * The environment the Mind runs in. Node is Termux's build, which looks
-     * for its libraries, its certificates and its temp dir in Termux's
-     * prefix unless told otherwise; these four lines are what tell it.
+     * The environment the Mind runs in, for `serve` and for every CLI call
+     * (token mint). Node is Termux's build: Termux's prefix is compiled into
+     * it and its libraries as the place for the home, the temp dir, the
+     * libraries, OpenSSL's configuration, its certificates and its modules.
+     * On a phone that has Termux those paths exist but belong to another
+     * app, and an unreadable openssl.cnf stops node at startup; each one is
+     * named here instead (BUNDLE_ENV in mind/android/pack.py is the same list).
      */
     fun environment(version: String, tmp: File): Map<String, String> {
         val env = linkedMapOf(
@@ -148,8 +154,11 @@ class MindRuntime(val home: File) {
             "NODE_NO_WARNINGS" to "1",
             "TERM" to "dumb",
         )
-        val cert = File(dir(version), "etc/cert.pem")
-        if (cert.isFile) env["SSL_CERT_FILE"] = cert.path
+        val root = dir(version)
+        env["OPENSSL_CONF"] = File(root, OPENSSL_CNF).path
+        env["SSL_CERT_FILE"] = File(root, "etc/cert.pem").path
+        env["SSL_CERT_DIR"] = File(root, "etc/certs").path
+        env["OPENSSL_MODULES"] = File(root, "lib/ossl-modules").path
         return env
     }
 
@@ -163,6 +172,8 @@ class MindRuntime(val home: File) {
     companion object {
         const val NODE = "node"
         const val CLI = "mind/node_modules/xanima-server/dist/cli.js"
+        /** The bundle's OpenSSL configuration, which sets nothing; `OPENSSL_CONF` names it. */
+        const val OPENSSL_CNF = "etc/openssl.cnf"
         /** The brain service's port (`MIND_PORT` in api_mind_install.rs, `service_url` in bundle/manifest.toml). */
         const val PORT = 18790
         const val ASSET_PREFIX = "caelza-mind-android-arm64-"

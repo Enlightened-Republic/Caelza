@@ -47,6 +47,7 @@ BRIDGE_KT = (SRC / "web" / "ShellBridge.kt").read_text(encoding="utf-8")
 GRADLE = (APP / "build.gradle.kts").read_text(encoding="utf-8")
 RELEASE = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 WORKFLOW = (REPO_ROOT / ".github" / "workflows" / "mind-android.yml").read_text(encoding="utf-8")
+CI_SMOKE = (DIR / "ci_smoke.sh").read_text(encoding="utf-8")
 ANDROID_YML = (REPO_ROOT / ".github" / "workflows" / "android.yml").read_text(encoding="utf-8")
 WEB = REPO_ROOT / "runtime" / "overlay" / "web" / "src"
 
@@ -114,10 +115,38 @@ def test_the_service_runs_the_mind_beside_the_runtime_with_the_environment_that_
     env = MIND_KT[MIND_KT.index("fun environment("):]
     for key in ('"HOME" to home.path', '"LD_LIBRARY_PATH" to File(dir(version), "lib").path', '"XANIMA_HOME_OVERRIDE" to home.path', '"TMPDIR" to tmp.path', 'env["SSL_CERT_FILE"]'):
         assert key in env
-    # The same lines the CI job gives the packed archive under Android's linker.
-    for word in ("LD_LIBRARY_PATH=/opt/caelza/lib", "SSL_CERT_FILE=/opt/caelza/etc/cert.pem", "nothing loaded from Termux", "--require-vec"):
-        assert word in WORKFLOW
     assert "runs-on: ubuntu-24.04-arm" in WORKFLOW and "termux/termux-docker:aarch64" in WORKFLOW
+    assert "nothing loaded from Termux" in CI_SMOKE and "--require-vec" in CI_SMOKE
+
+
+def test_every_launcher_names_the_bundles_own_paths_so_an_unreadable_termux_cannot_stop_node():
+    """Termux's prefix is compiled into this Node. On a phone with Termux installed its openssl.cnf
+    exists and cannot be read from another uid, which stopped node at startup on a REVVL."""
+    assert set(pack.BUNDLE_ENV) == {"LD_LIBRARY_PATH", "OPENSSL_CONF", "SSL_CERT_FILE", "SSL_CERT_DIR", "OPENSSL_MODULES"}
+    env = MIND_KT[MIND_KT.index("fun environment("):MIND_KT.index("private fun point(")]
+    smoke = SMOKE.read_text(encoding="utf-8")
+    readme = (REPO_ROOT / "android" / "README.md").read_text(encoding="utf-8")
+    for name, value in pack.BUNDLE_ENV.items():
+        rel = value.removeprefix("{root}/")
+        assert f'"{name}"' in env, f"the app sets {name}"
+        assert rel in MIND_KT, f"the app points {name} at {rel}"
+        assert f'export {name}="$R/{rel}"' in CI_SMOKE, f"the CI run sets {name}"
+        assert f"{name}=$R/{rel}" in readme, f"the documented phone command sets {name}"
+        if name != "LD_LIBRARY_PATH":  # (the caller's: node could not have started smoke.mjs without it)
+            assert f"env.{name} = join(bundle, " in smoke, f"smoke.mjs gives its children {name}"
+    # MindSetup's CLI calls (token mint) and the service's `serve` both take that environment.
+    assert "pb.environment().putAll(mind.environment(version, tmp))" in SETUP_KT
+    assert "pb.environment().putAll(mind.environment(version, cacheDir))" in SERVICE_KT
+    # An archive packed before the bundle carried the file still gets one.
+    assert "File(unpacked, OPENSSL_CNF).let { if (!it.isFile)" in MIND_KT
+    # CI reproduces the phone: root makes Termux's openssl.cnf unreadable, the run is not root's, and
+    # a control proves node does fail there without OPENSSL_CONF before anything else is trusted.
+    for line in ("chmod 000 $P/etc/tls/openssl.cnf", "chmod 000 $P/etc/tls", "chown -R 0:0 $P/etc/tls", 'docker exec --user "$uid:$uid"', "ci_smoke.sh /opt/caelza"):
+        assert line in WORKFLOW, line
+    assert 'if [ -z "$uid" ] || [ "$uid" = 0 ]; then uid=1000; fi' in WORKFLOW
+    control = CI_SMOKE[:CI_SMOKE.index('export OPENSSL_CONF=')]
+    assert 'if out="$("$R/bin/node" -e 1 2>&1)"; then' in control and "*openssl.cnf*)" in control
+    assert "unset LD_PRELOAD NODE_OPTIONS OPENSSL_CONF" in control
 
 
 def test_the_app_does_what_the_pcs_install_does_for_tokens_and_the_inner_life():
@@ -262,7 +291,9 @@ def test_pack_takes_node_and_exactly_the_libraries_it_needs_and_writes_what_the_
     # What MindRuntime.kt runs and what its environment points at.
     assert "bin/node" in files and members["bin/node"].mode == 0o755
     assert "mind/node_modules/xanima-server/dist/cli.js" in files and "const val CLI = \"mind/node_modules/xanima-server/dist/cli.js\"" in MIND_KT
-    assert "etc/cert.pem" in files
+    assert "etc/cert.pem" in files and "etc/openssl.cnf" in files
+    assert members["etc/certs"].isdir()
+    assert manifest["env"]["OPENSSL_CONF"] == "<root>/etc/openssl.cnf" and set(manifest["env"]) == set(pack.BUNDLE_ENV)
     # The closure of node's libraries: the ones a package brought (a symlinked soname followed), none of Android's own.
     # libz.so is the one name opened at run time (OpenSSL's zlib-dynamic): it travels too, so the lookup never reaches Termux.
     assert {f for f in files if f.startswith("lib/")} == {"lib/libc++_shared.so", "lib/libssl.so.4", "lib/libcrypto.so.4", "lib/libz.so.1", "lib/libz.so"}

@@ -187,9 +187,18 @@ debug APK as artifacts. To try the archive on a phone without the app:
 adb push caelza-mind-android-arm64-<version>.tar.gz /data/local/tmp/mind.tar.gz
 adb push mind/android/smoke.mjs /data/local/tmp/smoke.mjs
 adb shell 'cd /data/local/tmp && rm -rf cm && mkdir cm && tar -xzf mind.tar.gz -C cm && \
-  HOME=/data/local/tmp TMPDIR=/data/local/tmp LD_LIBRARY_PATH=/data/local/tmp/cm/lib \
-  cm/bin/node smoke.mjs --cli cm/mind/node_modules/xanima-server/dist/cli.js --require-vec'
+  R=/data/local/tmp/cm; HOME=/data/local/tmp TMPDIR=/data/local/tmp LD_LIBRARY_PATH=$R/lib \
+  OPENSSL_CONF=$R/etc/openssl.cnf SSL_CERT_FILE=$R/etc/cert.pem SSL_CERT_DIR=$R/etc/certs OPENSSL_MODULES=$R/lib/ossl-modules \
+  $R/bin/node smoke.mjs --cli $R/mind/node_modules/xanima-server/dist/cli.js --require-vec'
 ```
+
+The environment matters. This Node is Termux's build and has Termux's paths
+compiled in. On a phone that has Termux installed, Termux's `openssl.cnf` is
+there but belongs to another app, and without `OPENSSL_CONF` node stops at
+startup with `OpenSSL configuration error ... Permission denied`. The bundle
+carries an `etc/openssl.cnf` that sets nothing; the app names it for every
+process it starts (`MindRuntime.environment`), and the workflow's smoke job
+runs beside an unreadable Termux `openssl.cnf` to keep it so.
 
 In the debug app, an archive pushed to `files/caelza-mind-android-arm64.tar.gz`
 (`adb shell run-as tech.enlightenedrepublic.caelza cp /data/local/tmp/mind.tar.gz files/caelza-mind-android-arm64.tar.gz`)
