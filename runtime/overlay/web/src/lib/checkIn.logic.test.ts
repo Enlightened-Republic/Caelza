@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, ago, everyText, fromForm, isOn, summary, timeOrNull, unseen, withAgent, type CheckInNote } from "./checkIn.logic.ts";
+import { DEFAULT_SETTINGS, ago, earlierLabel, everyText, fromForm, isOn, newestId, readUpTo, splitNotes, summary, timeOrNull, unseen, withAgent, type CheckInNote } from "./checkIn.logic.ts";
 
 const form = {
   every: 60,
@@ -80,4 +80,42 @@ test("the settings form refuses what the Runtime would, in plain words", () => {
   // Nowhere to go: the app.
   const none = fromForm(DEFAULT_SETTINGS, { ...form, app: false });
   assert.ok("settings" in none && none.settings.app === true);
+});
+
+const note = (id: number): CheckInNote => ({ id, at: id * 1000, agent: "main", name: "Pip", text: `note ${id}`, kind: "note", held: false, to: ["app"] });
+
+test("new notes show; notes read on an earlier visit fold into one line", () => {
+  const notes = [note(4), note(5), note(6)];
+  // First visit: nothing read yet, all three show and nothing is folded.
+  assert.deepEqual(splitNotes(notes, readUpTo(0, 0)).fresh.map((n) => n.id), [4, 5, 6]);
+  assert.deepEqual(splitNotes(notes, readUpTo(0, 0)).earlier, []);
+  // A later visit: 4 and 5 were on screen before, so only 6 shows.
+  const later = splitNotes(notes, readUpTo(5, 0));
+  assert.deepEqual(later.fresh.map((n) => n.id), [6]);
+  assert.deepEqual(later.earlier.map((n) => n.id), [4, 5]);
+  // Old notes all read: the card has no stack at all, just the one line.
+  const old = splitNotes(notes, readUpTo(6, 0));
+  assert.deepEqual(old.fresh, []);
+  assert.equal(earlierLabel(old.earlier.length), "3 earlier notes");
+});
+
+test("the card's button dismisses every note on it, and a newer note still shows afterwards", () => {
+  const notes = [note(4), note(5), note(6)];
+  const dismissed = newestId(notes);
+  assert.equal(dismissed, 6);
+  assert.deepEqual(splitNotes(notes, readUpTo(0, dismissed)).fresh, []);
+  // The dismissal wins over an older "seen" mark, and the other way round.
+  assert.equal(readUpTo(2, 6), 6);
+  assert.equal(readUpTo(6, 2), 6);
+  assert.equal(readUpTo(Number.NaN, 0), 0);
+  const next = splitNotes([note(5), note(6), note(7)], readUpTo(0, dismissed));
+  assert.deepEqual(next.fresh.map((n) => n.id), [7]);
+  assert.deepEqual(next.earlier.map((n) => n.id), [5, 6]);
+  assert.equal(newestId([]), 0);
+});
+
+test("the folded line counts in plain words, and is absent with nothing to fold", () => {
+  assert.equal(earlierLabel(0), null);
+  assert.equal(earlierLabel(1), "1 earlier note");
+  assert.equal(earlierLabel(3), "3 earlier notes");
 });
