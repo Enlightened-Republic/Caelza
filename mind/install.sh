@@ -9,7 +9,9 @@
 #      asset through the GitHub API, downloads it, checks the .sha256 beside it
 #   2. installs it under ~/.local/share/caelza/mind with `npm install --omit=dev`
 #      (the service's two native sqlite modules come prebuilt for Linux x86_64
-#      and aarch64; Termux builds them, which is what clang and make are for)
+#      and aarch64; Termux builds better-sqlite3, which is what clang and make
+#      are for), then opens a database with the module to prove it was built:
+#      npm 12 skips install scripts it was not told to allow and still exits 0
 #   3. writes the `caelza-mind` launcher ($PREFIX/bin on Termux, ~/.local/bin
 #      elsewhere) and, with CAELZA_SERVICE=1, what starts it after a reboot
 #      (a Termux:Boot script, or a systemd user unit on a hub)
@@ -37,14 +39,34 @@ MIND_DIR="${CAELZA_MIND_DIR:-$DATA_DIR/mind}"
 say() { printf '\033[1;36m[caelza-mind]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[caelza-mind] error:\033[0m %s\n' "$*" >&2; exit 1; }
 
+node_new_enough() {
+  command -v node >/dev/null 2>&1 \
+    && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1
+}
+
 termux=0
 case "${PREFIX:-}" in */com.termux/*) termux=1 ;; esac
 if [ "$termux" = 1 ]; then
   BIN_DIR="${CAELZA_BIN_DIR:-$PREFIX/bin}"
   # Termux's own sh for the scripts this writes: /usr/bin/env is only there through termux-exec's preload.
   SHEBANG="$PREFIX/bin/sh"
-  say "installing packages (node, jq for the token lines below, and what the native sqlite modules build with)"
-  pkg install -y nodejs python make clang pkg-config jq >/dev/null
+  # A node that is there and new enough stays (nodejs and nodejs-lts replace each other); else Termux's LTS.
+  node_pkg=""
+  node_new_enough || node_pkg="nodejs-lts"
+  say "installing packages (node${node_pkg:+: $node_pkg}, the libraries it links to, jq for the token lines below, and what the native sqlite module builds with)"
+  # The libraries are named so pkg brings them up to the node it installs: node's package asks for
+  # them without a version, and a new node beside an old openssl does not start (libcrypto.so.4 not found).
+  # shellcheck disable=SC2086
+  pkg install -y $node_pkg openssl libicu c-ares libsqlite zlib libc++ python make clang pkg-config jq >/dev/null \
+    || die "pkg install failed. Run it yourself to see why: pkg install ${node_pkg:-nodejs-lts} openssl python make clang pkg-config jq"
+  # Termux's node packages no longer carry npm.
+  command -v npm >/dev/null 2>&1 || pkg install -y npm >/dev/null || die "npm is not installed and pkg install npm failed"
+  if ! node -e 0 >/dev/null 2>&1; then
+    say "node does not start ($(node --version 2>&1 | head -1)); upgrading Termux's packages (pkg upgrade)"
+    pkg upgrade -y >/dev/null || true
+    node -e 0 >/dev/null 2>&1 \
+      || die "node is installed but does not start: $(node --version 2>&1 | head -1). Run pkg upgrade, then this installer again."
+  fi
 else
   BIN_DIR="${CAELZA_BIN_DIR:-$HOME/.local/bin}"
   SHEBANG="/usr/bin/env sh"
@@ -116,11 +138,62 @@ mkdir -p "$MIND_DIR"
 # and the tarball stays beside it as the record of what is installed.
 [ -f "$MIND_DIR/package.json" ] || printf '{\n  "name": "caelza-mind",\n  "private": true,\n  "description": "the Caelza Mind: xanima-server, installed by mind/install.sh"\n}\n' > "$MIND_DIR/package.json"
 cp -f "$archive" "$MIND_DIR/caelza-mind.tgz"
-say "installing into $MIND_DIR (npm install --omit=dev; the native sqlite modules can take a minute)"
+# npm 12 runs a dependency's install script only when the project's package.json allows it by name
+# (allowScripts; the command-line flag is refused for a project install). better-sqlite3's install
+# script is what fetches or builds its native addon: without this line npm 12 says "added N
+# packages", exits 0 and leaves a Mind that cannot open a database. Older npm ignores the field.
+cat > "$work/allow-scripts.cjs" <<'JS'
+const fs = require("fs");
+const file = process.argv[2];
+const pkg = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
+const allow = pkg.allowScripts && typeof pkg.allowScripts === "object" ? pkg.allowScripts : {};
+if (allow["better-sqlite3"] !== true) {
+  pkg.allowScripts = { ...allow, "better-sqlite3": true };
+  fs.writeFileSync(file + ".tmp", JSON.stringify(pkg, null, 2) + "\n");
+  fs.renameSync(file + ".tmp", file);
+}
+JS
+"$NODE" "$work/allow-scripts.cjs" "$MIND_DIR/package.json" || die "could not write allowScripts into $MIND_DIR/package.json"
+if [ "$termux" = 1 ]; then
+  # node-gyp's common.gypi asks for android_ndk_path on Android; Termux builds with its own clang and has no NDK.
+  GYP_DEFINES="${GYP_DEFINES:+$GYP_DEFINES }android_ndk_path=''"
+  export GYP_DEFINES
+fi
+say "installing into $MIND_DIR (npm install --omit=dev; the native sqlite module can take a few minutes to build on a phone)"
 (cd "$MIND_DIR" && npm install --omit=dev --no-save --no-audit --no-fund --loglevel=error ./caelza-mind.tgz) \
   || die "npm install failed. On Termux the native modules need: pkg install clang make python pkg-config; on a hub, node >= 22 and a network path to registry.npmjs.org"
 cli="$MIND_DIR/node_modules/xanima-server/dist/cli.js"
 [ -f "$cli" ] || die "the install left no $cli"
+
+# Proof, not npm's word: the service cannot start without better-sqlite3's native addon, so open a
+# database with it here. npm exits 0 whether or not the addon was built.
+addon_loads() {
+  (cd "$MIND_DIR" && "$NODE" -e 'const Database = require("better-sqlite3"); new Database(":memory:").close()') >"$work/addon.log" 2>&1
+}
+if ! addon_loads && [ "$termux" = 1 ]; then
+  say "the native sqlite module was not built by npm; building it with node-gyp (a few minutes)"
+  gyp=""
+  for candidate in \
+    "$(npm root -g 2>/dev/null)/npm/node_modules/node-gyp/bin/node-gyp.js" \
+    "$PREFIX/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js" \
+    "$(npm root -g 2>/dev/null)/node-gyp/bin/node-gyp.js"; do
+    if [ -f "$candidate" ]; then gyp="$candidate"; break; fi
+  done
+  if [ -n "$gyp" ]; then
+    (cd "$MIND_DIR/node_modules/better-sqlite3" && "$NODE" "$gyp" rebuild --release) >"$work/gyp.log" 2>&1 \
+      || { tail -n 15 "$work/gyp.log" >&2; say "node-gyp could not build it (the lines above)"; }
+  else
+    say "no node-gyp found beside npm"
+  fi
+fi
+if ! addon_loads; then
+  grep -v '^[[:space:]]*$' "$work/addon.log" | grep -i -m 3 -E 'error|bindings|not found|cannot' >&2 || tail -n 3 "$work/addon.log" >&2
+  if [ "$termux" = 1 ]; then
+    die "the Mind is unpacked in $MIND_DIR but its database module (better-sqlite3) does not load, so the Mind cannot start. Nothing was changed under ~/.xanima. Run: pkg upgrade && pkg install clang make python pkg-config, then this installer again."
+  fi
+  die "the Mind is unpacked in $MIND_DIR but its database module (better-sqlite3) does not load, so the Mind cannot start. Nothing was changed under ~/.xanima. It needs node >= 22 and a network path to registry.npmjs.org and github.com (its prebuilt addon), or a C++ compiler, make and python to build it."
+fi
+say "the native sqlite module loads"
 
 # The inner life (xanima 0.8.0: needs, moods, wants, bonds) on for the owner's
 # agents, Cael left out: brain.innerLife in the service's config.json, read

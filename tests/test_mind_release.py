@@ -117,7 +117,7 @@ def test_the_installer_lands_the_service_and_the_launcher_where_the_docs_say():
         '"$HOME/.termux/boot/caelza-mind"',
         "caelza-mind.service",
         'ExecStart="$BIN_DIR/caelza-mind" serve',  # quoted: a HOME with a space
-        "pkg install -y nodejs python make clang pkg-config jq",  # jq: the token lines in the next steps
+        "python make clang pkg-config jq >/dev/null",  # jq: the token lines in the next steps (tests/test_mind_install_sh.py runs the rest)
         # A release asset with no .sha256 beside it is refused, not installed with a note in the scroll-back.
         'die "no .sha256 published beside $name; refusing to install it unverified (CAELZA_SKIP_CHECKSUM=1 to override)"',
         'elif [ "${CAELZA_SKIP_CHECKSUM:-0}" = "1" ]; then',
