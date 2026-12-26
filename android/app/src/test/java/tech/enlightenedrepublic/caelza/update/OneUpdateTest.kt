@@ -16,6 +16,9 @@ class OneUpdateTest {
         assertEquals("0.8.9", RuntimeSync.wanted("0.8.9", "0.8.8"))
         assertEquals("0.9.0", RuntimeSync.wanted("0.9.0", "0.8.10"))
         assertEquals("0.8.10", RuntimeSync.wanted("0.8.10", "0.8.9"))     // numbers, not text: 10 > 9
+        assertEquals("0.8.14", RuntimeSync.wanted("0.8.14", "0.8.13"))
+        assertEquals(8_014L, AppUpdater.versionCode("v0.8.14"))
+        assertTrue(AppUpdater.versionCode("0.8.14")!! > AppUpdater.versionCode("0.8.13")!!)
         assertEquals("0.8.13", RuntimeSync.wanted("0.8.13", "0.8.12"))
         assertEquals(8_013L, AppUpdater.versionCode("v0.8.13"))
         assertTrue(AppUpdater.versionCode("0.8.13")!! > AppUpdater.versionCode("0.8.12")!!)
