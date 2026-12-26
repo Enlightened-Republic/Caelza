@@ -1,0 +1,113 @@
+On a phone the options above the chat fold away, so the conversation has the screen.
+
+At phone width the chat page stacked, above the conversation: the agent's
+title row, the conversation picker and the voice switch, the model picker,
+the check-in line with its buttons, and the Compact / tool activity / Clear
+toolbar. On a 6 inch phone that left the conversation a strip of about five
+lines above the message box.
+
+- At 640px and narrower (the width the phone-first CSS already uses) the
+  title row gets one button, sliders with a chevron. Everything between that
+  row and the conversation is folded until the owner taps it; a second tap
+  folds it again. The choice is kept in localStorage
+  (caelza_chat_options_open), like Compact and the tool-activity switch.
+- A check-in note that has not been read shows as a count on the button, and
+  the button's label says so ("Show chat options, 2 new notes"). The folded
+  card stays mounted and does not mark notes read that were never on screen.
+- Wider screens are unchanged: no button, nothing folds.
+- Nothing is removed. Every control is where it was, one tap further away on
+  a phone.
+
+The rules are overlay (lib/chatOptions.logic.ts and its test, lib/chatOptions.ts
+for the two hooks); components/CheckInNotes.tsx takes `folded` and `onUnread`.
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 4ab014f..956dc6b 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -1,6 +1,6 @@
+ import { memo, useState, useEffect, useRef, useCallback } from 'react';
+ import { Link, Navigate, useParams } from 'react-router-dom';
+-import { Send, Square, User, AlertCircle, Copy, Check, X, Trash2, Minimize2, Maximize2, ChevronDown, Wrench, BarChart2, FolderOpen, ImagePlus, Loader2 } from 'lucide-react';
++import { Send, Square, User, AlertCircle, Copy, Check, X, Trash2, Minimize2, Maximize2, ChevronDown, Wrench, BarChart2, FolderOpen, ImagePlus, Loader2, SlidersHorizontal } from 'lucide-react';
+ import ReactMarkdown, { type Components } from 'react-markdown';
+ import remarkGfm from 'remark-gfm';
+ import { useAgent, type ChatMessage } from '@/contexts/AgentContext';
+@@ -32,6 +32,8 @@ import { instantAnswer, instantMarkdown } from '@/guide/instant.logic';
+ import { GUIDE } from '@/lib/cael.logic';
+ import CheckInNotes from '@/components/CheckInNotes';
+ import { askConfirm } from '@/lib/ask';
++import { useChatOptionsOpen, useNarrowScreen } from '@/lib/chatOptions';
++import { optionsBadge, optionsFolded, optionsLabel } from '@/lib/chatOptions.logic';
+ 
+ const DRAFT_KEY_PREFIX = 'agent-chat';
+ 
+@@ -204,6 +206,16 @@ export function AgentChatInner({
+   const [showToolActivity, setShowToolActivity] = useState(() => {
+     try { return localStorage.getItem('caelza_show_tool_activity') === '1'; } catch { return false; }
+   });
++  // On a phone the rows above the conversation (the pickers, the check-in
++  // card, the toolbar) fold behind one button on the title row, so the
++  // conversation has the screen (lib/chatOptions.logic.ts). Notes still to
++  // read show as a count on that button. Wider screens never fold.
++  const narrow = useNarrowScreen();
++  const [optionsOpen, toggleOptions] = useChatOptionsOpen();
++  const [unreadNotes, setUnreadNotes] = useState(0);
++  const optionsAreFolded = optionsFolded(narrow, optionsOpen);
++  const waitingNotes = agentAlias !== GUIDE ? unreadNotes : 0;
++  const optionsCount = optionsBadge(waitingNotes, optionsOpen);
+ 
+   const messagesEndRef = useRef<HTMLDivElement>(null);
+   const inputRef = useRef<HTMLTextAreaElement>(null);
+@@ -604,7 +616,32 @@ export function AgentChatInner({
+           </Link>
+         </div>
+ 
+-        <div className="flex items-center gap-2 flex-wrap min-w-0">
++        {/* Phone only: one button for everything between this row and the conversation. */}
++        {narrow && (
++          <button
++            type="button"
++            onClick={toggleOptions}
++            aria-expanded={optionsOpen}
++            aria-label={optionsLabel(optionsOpen, waitingNotes)}
++            title={optionsLabel(optionsOpen, waitingNotes)}
++            data-chat-options-toggle
++            className="relative inline-flex items-center gap-1 px-2.5 h-9 rounded-[var(--radius-md)] border border-pc-border bg-pc-elevated text-pc-text-secondary transition-colors hover:text-pc-text hover:border-pc-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pc-focus)]"
++          >
++            <SlidersHorizontal className="h-4 w-4" />
++            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${optionsOpen ? 'rotate-180' : ''}`} />
++            {optionsCount && (
++              <span
++                data-chat-options-badge
++                aria-hidden="true"
++                className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pc-accent text-[#0b1220] text-[10px] font-semibold leading-[18px] text-center"
++              >
++                {optionsCount}
++              </span>
++            )}
++          </button>
++        )}
++
++        <div className={`flex items-center gap-2 flex-wrap min-w-0 ${optionsAreFolded ? 'hidden' : ''}`} data-chat-option>
+           <SessionPicker agentAlias={agentAlias} />
+           <SpeakToggle alias={agentAlias} />
+ 
+@@ -657,11 +694,16 @@ export function AgentChatInner({
+       )}
+ 
+       {/* What the agent wrote on its own (check-ins), and when it may write. */}
+-      {agentAlias !== GUIDE && <CheckInNotes alias={agentAlias} name={agentLabel} />}
++      {agentAlias !== GUIDE && (
++        <CheckInNotes alias={agentAlias} name={agentLabel} folded={optionsAreFolded} onUnread={setUnreadNotes} />
++      )}
+ 
+       {/* Chat toolbar */}
+       {messages.length > 0 && (
+-        <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-pc-border bg-pc-surface">
++        <div
++          className={`flex items-center justify-end gap-2 px-4 py-2 border-b border-pc-border bg-pc-surface ${optionsAreFolded ? 'hidden' : ''}`}
++          data-chat-option
++        >
+           <Button
+             variant="ghost"
+             size="sm"
