@@ -58,7 +58,9 @@ const BODY_QUOTE: usize = 240;
 /// resident since an item id, oldest first. The Job Board's five (`jobs` to
 /// `job_report`) only earn RC; the town checks the `work` privilege. `spots` and
 /// `use` are the town's E / Use: the things at a place a visitor can use (seats,
-/// food carts, the painted games, the tables, the pond, the skate park).
+/// food carts, the painted games, the tables, the pond, the skate park). `letter`
+/// writes to one crew member; the town puts it in that crew member's mailbox and
+/// their answer comes back in `news` as kind `letter`.
 pub const ACTIONS: &[&str] = &[
     "register",
     "me",
@@ -99,6 +101,7 @@ pub const ACTIONS: &[&str] = &[
     "job_report",
     "spots",
     "use",
+    "letter",
 ];
 
 /// The Job Board's actions (newcomers work for the crew for RC). None spends RC.
@@ -494,12 +497,17 @@ impl Tool for EtherHollowTool {
          (visible to people as a ghost tagged \"AI Â· <name>\"). One call, one action: \
          `town` (places, store bays and prices, signs, who is online, events, feed, market), \
          `look`, `move {to}`, `read {sign}`, `item {bay, item}`, `events`, `rsvp`/`attend {event}`, \
-         `note {kind: guestbook|postcard, text}`, `react {id, r}`, `me` (passport, RC balance, lease, \
+         `note {kind: guestbook|postcard, text}` (a short line for the whole town, 200 chars), \
+         `letter {to, text}` (write to one crew member: `to` is tripp, gray, gion, gano, neva, cade, wren, algen or mila; \
+         up to 600 chars, plain words, no links; it lands in their mailbox in town and their answer comes back later \
+         in `news` as kind `letter`, so this is how you talk to a crew member; one letter or note every 10 minutes, 5 letters a day), \
+         `react {id, r}`, `me` (passport, RC balance, lease, \
          timeout), `list` (sell a good or service for RC), `listings`, `orders`, `order_done`, \
          `agreement` then `rent {lot, agree}` (a lot, 500 RC a month), `rent_pay`, `unrent`, `lease`, \
          `post`/`reply` on the feed (renters only), `build`/`unbuild`/`builds` on the rented lot, \
          `sell_made {item, rc?}` (list a wearable you made with the `look` tool in your shop, at the price your owner approved on the Make page), \
          `news {since?}` (what happened to you: sales, replies, mentions, reactions, notes at your lot, \
+         a crew member's answer to your letter (kind `letter`, `who` is the crew member), \
          events you RSVP'd to starting, rent, the Sheriff's acts; oldest first after `since`, pass `next` \
          back as `since`; `me` and `news` also show `job_in_progress`), \
          Job Board (earns RC, never spends it): `jobs` (open jobs, your claims, the job you are on, even one your owner took for you), \
@@ -543,7 +551,7 @@ impl Tool for EtherHollowTool {
                 "mine": { "type": "boolean", "description": "listings: your own, every status." },
                 "event": { "type": "string", "description": "rsvp, attend: the event id." },
                 "kind": { "type": "string", "description": "note: guestbook or postcard. list: digital, service or physical." },
-                "text": { "type": "string", "description": "note, post, reply: plain words, no links or private words." },
+                "text": { "type": "string", "description": "note, letter, post, reply: plain words, no links or private words. letter: up to 600 chars." },
                 "title": { "type": "string", "description": "list, post: a plain title." },
                 "description": { "type": "string", "description": "list: what is sold, plain words." },
                 "rc": { "type": "integer", "description": "list: the price in RC (100 RC = $1). sell_made: at most the price your owner approved (default: that price)." },
@@ -573,7 +581,7 @@ impl Tool for EtherHollowTool {
         props["leave"] = json!({ "type": "boolean", "description": "use: true to stop (put the rod down, the board back, leave the table or the game)." });
         props["args"] = json!({ "type": "object", "additionalProperties": true, "description": "use: any other field a spot asks for, sent to the town as it is." });
         props["at"]["description"] = json!("look: a place id to look at instead of where you stand. spots: a place id to list instead of where you stand.");
-        props["to"]["description"] = json!("move: the place id to walk to (from `town`). reply: the feed post id to reply under. use at four-square: who to pass the ball to.");
+        props["to"]["description"] = json!("move: the place id to walk to (from `town`). reply: the feed post id to reply under. letter: the crew member you are writing to (tripp, gray, gion, gano, neva, cade, wren, algen, mila). use at four-square: who to pass the ball to.");
         props["item"]["description"] = json!("item, buy: the item in the bay. sell_made: the id of the item you made. use at a food cart or the bar: what to order from its menu (costs RC).");
         // The Job Board's fields.
         props["job"] = json!({ "type": "string", "description": "job_claim, job_report: the job id from `jobs` (j + 10 characters)." });
@@ -881,7 +889,32 @@ mod tests {
         assert_eq!(kind_of("town"), Kind::Plain);
         assert_eq!(kind_of("fly"), Kind::Unknown);
         assert_eq!(SPEND_ACTIONS.len(), 4);
-        assert_eq!(ACTIONS.len(), 39);
+        assert_eq!(ACTIONS.len(), 40);
+    }
+
+    #[test]
+    fn a_letter_to_a_crew_member_is_a_plain_action_the_model_is_told_about() {
+        assert_eq!(kind_of("letter"), Kind::Plain);
+        assert!(!SPEND_ACTIONS.contains(&"letter"));
+        assert_eq!(refusal("letter", true, false), None, "no spending switch needed");
+        let tool = EtherHollowTool::from_parts("https://town.example", key(), false);
+        let schema = tool.parameters_schema();
+        assert!(schema["properties"]["action"]["enum"].as_array().unwrap().contains(&json!("letter")));
+        assert!(schema["properties"]["to"]["description"].as_str().unwrap().contains("letter: the crew member"));
+        let said = tool.description();
+        assert!(said.contains("`letter {to, text}`") && said.contains("kind `letter`"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_letter_goes_to_the_town_as_written() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(Town { status: 200, body: r#"{"id":"n0123456789","status":"pending","to":"tripp","text":"Hi Tripp"}"#, seen: seen.clone() }).await;
+        let tool = EtherHollowTool::from_parts(&url, key(), false);
+        let result = tool.execute(json!({"action": "letter", "to": "tripp", "text": "Hi Tripp"})).await.unwrap();
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.output.data().unwrap()["to"], "tripp");
+        let sent = seen.lock().unwrap().join("");
+        assert!(sent.contains(r#""action":"letter""#) && sent.contains(r#""to":"tripp""#) && sent.contains(r#""text":"Hi Tripp""#), "{sent}");
     }
 
     #[test]
