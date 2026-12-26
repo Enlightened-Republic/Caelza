@@ -146,6 +146,55 @@ doors, and the contract against the Python server's `list-tools`
    set`, create Cael as `agents.cael` on the guide profile and give him his
    `SOUL.md`.
 
+## The Mind inside the app (off by default)
+
+A first step toward a phone that has long-term memory with no PC and no
+Termux. It is behind a build switch and no release turns it on, so the app
+people install still joins a Mind on another device.
+
+- **What runs.** One release asset, `caelza-mind-android-arm64-<version>.tar.gz`
+  ([`../mind/android/pack.py`](../mind/android/pack.py)): Node for Android arm64
+  (Termux's `nodejs-lts` build with the shared libraries it needs, started with
+  `LD_LIBRARY_PATH` so it runs from the app's files), the service from
+  `caelza-mind-<version>.tgz`, and a `better-sqlite3` answered by Node's own
+  `node:sqlite` ([`../mind/android/shim`](../mind/android/shim)), so nothing is
+  compiled on the phone. `vec0.so` is built with the NDK for 16 KB pages.
+- **Where it lives.** `files/runtime/mind/<version>/` with a `current` pointer,
+  beside the Runtime's versions and llama.cpp's (`mind/MindRuntime.kt`). The
+  brains, the tokens and the service's config are in `files/.xanima`, outside
+  the versioned directory.
+- **Who starts it.** `RuntimeService`, before the daemon, the way it starts
+  `llama-server`: restarted when it exits, given up on after three exits in ten
+  minutes, its output in `files/logs/mind.log`.
+- **How it is turned on.** The Memory page's *Turn on memory* asks the app
+  through `window.caelzaShell.mindInstall()`; `mind/MindSetup.kt` unpacks the
+  archive, mints one token per agent into `.xanima/tokens`, turns on the inner
+  life in the service's `config.json` and flips the switch file; the page then
+  sets `memory.backend = "xanima"` as it does on a PC.
+
+Build the app with the switch on (a debug build; it will not install over a
+release-signed app):
+
+```sh
+./gradlew assembleDebug -PcaelzaMindOnPhone=true
+```
+
+`.github/workflows/mind-android.yml` packs the archive on every change, runs it
+under Android's own linker on an arm64 runner, and keeps the archive and that
+debug APK as artifacts. To try the archive on a phone without the app:
+
+```sh
+adb push caelza-mind-android-arm64-<version>.tar.gz /data/local/tmp/mind.tar.gz
+adb push mind/android/smoke.mjs /data/local/tmp/smoke.mjs
+adb shell 'cd /data/local/tmp && rm -rf cm && mkdir cm && tar -xzf mind.tar.gz -C cm && \
+  HOME=/data/local/tmp TMPDIR=/data/local/tmp LD_LIBRARY_PATH=/data/local/tmp/cm/lib \
+  cm/bin/node smoke.mjs --cli cm/mind/node_modules/xanima-server/dist/cli.js --require-vec'
+```
+
+In the debug app, an archive pushed to `files/caelza-mind-android-arm64.tar.gz`
+(`adb shell run-as tech.enlightenedrepublic.caelza cp /data/local/tmp/mind.tar.gz files/caelza-mind-android-arm64.tar.gz`)
+is installed instead of a release's, so it can be tried before a release holds one.
+
 ## targetSdk 28, on purpose
 
 From API 29 on, Android refuses to execute a binary the app wrote into its own

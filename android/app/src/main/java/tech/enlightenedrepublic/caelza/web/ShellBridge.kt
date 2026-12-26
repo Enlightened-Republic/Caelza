@@ -16,6 +16,8 @@ class ShellBridge(
     context: Context,
     private val onOpenSetup: (door: String) -> Unit = {},
     private val onUpdate: (version: String?) -> Unit = {},
+    private val onMindInstall: () -> Unit = {},
+    private val mindReport: () -> String = { "" },
     private val onChange: () -> Unit,
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(SimpleStrip.PREFS, Context.MODE_PRIVATE)
@@ -55,6 +57,20 @@ class ShellBridge(
     /** Where the update is, as `/api/update` would answer it (JSON). */
     @JavascriptInterface
     fun updateStatus(): String = tech.enlightenedrepublic.caelza.update.UpdateJob.json()
+
+    /**
+     * The Memory page's Turn on memory inside the app (web lib/mind.ts): the app unpacks the Mind
+     * it can run itself and starts it ([tech.enlightenedrepublic.caelza.mind.MindSetup]). Nothing
+     * happens in a build without the Mind (the page then offers to join one on another device).
+     */
+    @JavascriptInterface
+    fun mindInstall() {
+        main.post(onMindInstall)
+    }
+
+    /** Where that is, as `/api/mind/install` would answer it (JSON); empty when this build runs no Mind. */
+    @JavascriptInterface
+    fun mindStatus(): String = mindReport()
 
     val simple: Boolean get() = SimpleStrip.mode(prefs.getString(SimpleStrip.KEY_MODE, null)) == SimpleStrip.SIMPLE
     val name: String get() = prefs.getString(SimpleStrip.KEY_NAME, "") ?: ""

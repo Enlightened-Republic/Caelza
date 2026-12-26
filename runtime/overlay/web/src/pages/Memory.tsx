@@ -27,7 +27,7 @@ import {
   type MindStatus,
 } from '@/lib/mind';
 import { brainTone, brainTotals, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic';
-import { POLL_MS, installBackendOps, megabytes, percent, stageLabel } from './mind.install.logic';
+import { POLL_MS, installBackendOps, installSizeNote, megabytes, percent, stageLabel } from './mind.install.logic';
 import {
   STORAGE_KEY,
   STORAGE_PATH,
@@ -180,7 +180,11 @@ function MindMemory() {
 
 // --- the Mind turned on from here -----------------------------------------------------
 
-/** No Mind yet on a PC or hub: install it with one tap (the gateway's job), then point the Runtime at it. */
+/**
+ * No Mind yet: install it with one tap, then point the Runtime at it. On a PC or hub the gateway does the
+ * install; inside an Android app that carries a Mind the app does (lib/mind.ts asks its shell), and the
+ * card is the same.
+ */
 function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => void; onChanged: () => void }) {
   const [info, setInfo] = useState<MindInstall | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -258,6 +262,12 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
           {ready ? (
             <p className="text-pc-text">
               The Mind is installed and running on this device. Use it as Cael's memory here.
+            </p>
+          ) : info.via === 'app' ? (
+            <p className="text-pc-text" data-mind-install="phone">
+              Cael keeps a long-term memory, the Mind, that lasts across sessions and sleeps to tidy itself. Turn it on and
+              it is set up on this phone: {installSizeNote(info.via)}. No PC, no Termux, no account, and nothing leaves
+              this phone.
             </p>
           ) : (
             <p className="text-pc-text">

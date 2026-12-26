@@ -11,6 +11,9 @@ plugins {
 val caelzaVersion = (findProperty("caelzaVersion") as String?)?.takeIf { it.isNotBlank() } ?: "0.0.0-dev"
 val caelzaVersionCode = (findProperty("caelzaVersionCode") as String?)?.toIntOrNull() ?: 1
 val caelzaBuildId = (findProperty("caelzaBuildId") as String?)?.takeIf { it.isNotBlank() } ?: "dev"
+// The Mind inside the app (xanima-server run from the app's files, mind/android/pack.py): off unless a build asks
+// for it with -PcaelzaMindOnPhone=true. Off, the app behaves as before: a phone joins a Mind on another device.
+val caelzaMindOnPhone = (findProperty("caelzaMindOnPhone") as String?)?.trim()?.lowercase() == "true"
 // The release keystore, when the environment names one (release.yml decodes it from the repo's secrets).
 // Without it the release build type signs with the debug key, so `assembleRelease` still yields an
 // installable APK; release.yml names that one -debug-signed so nobody mistakes it for the real thing.
@@ -34,6 +37,7 @@ android {
         buildConfigField("String", "RELEASE_REPO", "\"Enlightened-Republic/Caelza\"")
         // The tag (v0.1.0) or `dev`: shown in the bug report's header beside the version.
         buildConfigField("String", "BUILD_ID", "\"$caelzaBuildId\"")
+        buildConfigField("boolean", "MIND_ON_PHONE", caelzaMindOnPhone.toString())
         // The embedded town's engine (Godot) ships for phones only: the arm64 runtime is the only Android one.
         ndk { abiFilters += setOf("arm64-v8a") }
     }
