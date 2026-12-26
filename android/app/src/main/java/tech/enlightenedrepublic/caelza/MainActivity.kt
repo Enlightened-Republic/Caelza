@@ -30,6 +30,7 @@ import tech.enlightenedrepublic.caelza.logs.LogsActivity
 import tech.enlightenedrepublic.caelza.mind.MindJob
 import tech.enlightenedrepublic.caelza.mind.MindRuntime
 import tech.enlightenedrepublic.caelza.mind.MindSetup
+import tech.enlightenedrepublic.caelza.runtime.Bundled
 import tech.enlightenedrepublic.caelza.runtime.Gateway
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
 import tech.enlightenedrepublic.caelza.runtime.HttpFetch
@@ -290,12 +291,29 @@ class MainActivity : AppCompatActivity() {
                     val mind = MindRuntime(filesDir)
                     // A developer's own pack, pushed into a debug build's files dir, installs without a release.
                     val sideload = File(filesDir, MIND_SIDELOAD).takeIf { BuildConfig.DEBUG && it.isFile }
-                    val version = if (sideload != null) "sideload" else BuildConfig.VERSION_NAME.substringBefore('+')
-                    MindSetup(
-                        mind, HttpFetch(), cacheDir,
-                        log = { line -> MindJob.log(line); BugReport.append(installLog, line) },
-                        stage = { stage, detail -> MindJob.stage(stage, detail) },
-                    ).run(version, MindSetup.agentsIn(store.configDir), archive = sideload)
+                    // A test build made from a branch carries its Mind (assets/bundled): no release holds one for it.
+                    val bundledNames = try {
+                        assets.list(Bundled.DIR)?.toList().orEmpty()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    val bundledName = if (sideload == null) Bundled.mindAsset(bundledNames) else null
+                    val bundledDir = File(cacheDir, "bundled-mind")
+                    val archive = sideload ?: bundledName?.let { Bundled.extract(it, bundledNames, { path -> assets.open(path) }, bundledDir) }
+                    val version = when {
+                        sideload != null -> "sideload"
+                        bundledName != null -> Bundled.mindVersion(bundledName) ?: "bundled"
+                        else -> BuildConfig.VERSION_NAME.substringBefore('+')
+                    }
+                    try {
+                        MindSetup(
+                            mind, HttpFetch(), cacheDir,
+                            log = { line -> MindJob.log(line); BugReport.append(installLog, line) },
+                            stage = { stage, detail -> MindJob.stage(stage, detail) },
+                        ).run(version, MindSetup.agentsIn(store.configDir), archive = archive)
+                    } finally {
+                        bundledDir.deleteRecursively()
+                    }
                     MindJob.stage("start", "starting the Mind")
                 }
                 RuntimeService.start(this@MainActivity)

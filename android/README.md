@@ -204,6 +204,61 @@ In the debug app, an archive pushed to `files/caelza-mind-android-arm64.tar.gz`
 (`adb shell run-as tech.enlightenedrepublic.caelza cp /data/local/tmp/mind.tar.gz files/caelza-mind-android-arm64.tar.gz`)
 is installed instead of a release's, so it can be tried before a release holds one.
 
+### The memories that were there before
+
+Turning the Mind on switches the Runtime's memory to it. What the agent
+already remembered is in the Runtime's own store (`files/.caelza`, SQLite)
+and would be left behind, so the gateway copies it first
+(`GET|POST /api/mind/move`, `runtime/overlay/crates/caelza-gateway/src/api_mind_move.rs`):
+
+- It reads each agent's own memory the way `/api/memory` does and writes each
+  entry into that agent's brain with the calls the `xanima` backend makes for
+  a live turn: a conversation turn as an episode, anything else as a node,
+  with its category, kind and importance.
+- A moved memory says where it came from (the tag `moved:device-memory`, or
+  `meta.source` on an episode) and when it was first written (the tag
+  `at:<time>`, or `meta.original_timestamp`). The Mind stamps its own time on
+  what it writes and takes none from a caller, so inside the Mind a moved
+  memory is as old as the move.
+- A ledger per agent, `files/.caelza/mind-move/<agent>.json`, records what was
+  moved. A second run sends nothing; a run that failed part-way carries on
+  from the ledger. The old store is never changed or deleted.
+- The Memory page runs it after the Mind answers and before it switches the
+  backend, and shows the counts. If the Mind is not answering, nothing is
+  switched.
+- A brain whose token is read-only takes nothing, and the page says so. That
+  is Cael: his token carries `read` alone, here as on a PC.
+
+### A test build that installs over the released app
+
+A phone that has the released app has an agent in it, and a debug-signed APK
+cannot replace that app. `release.yml` can build one that can, from a branch,
+without making a release:
+
+```sh
+gh workflow run release.yml --ref <branch> -f mind_test=true
+```
+
+That run builds the Runtime and the Mind from the branch and then the app
+(`app_mind_test`) with the Mind switched on, signed with the release key. The
+result is the workflow artifact `mind-test-app`, nothing else: no tag, no
+release, and the app's own Update never offers it.
+
+- **Version.** `<manifest version>-mind.<run number>`, with the versionCode of
+  the manifest's version (`0.8.15-mind.7` is 8015). Android installs an APK
+  over one with the same versionCode when the signing key is the same, and
+  refuses only a lower one. The next real release has a higher code, so the
+  app's Update offers it and it installs over the test build.
+- **What it carries.** The run's own Runtime and Mind are inside the APK
+  (`assets/bundled`, `runtime/Bundled.kt`), because a branch build has no
+  release to download them from. On its first start the app installs the
+  bundled Runtime over the installed one through the guard (checksum, probe,
+  `last-good` kept); *Turn on memory* installs the bundled Mind. The agent,
+  its workspaces and its config are not touched. The APK is about 90 MB.
+- **Going back.** Installing the released APK of the same version again is
+  not a downgrade and Android allows it; the Runtime the test build installed
+  stays until the next release replaces it.
+
 ## targetSdk 28, on purpose
 
 From API 29 on, Android refuses to execute a binary the app wrote into its own

@@ -37,6 +37,7 @@ import tech.enlightenedrepublic.caelza.runtime.CaelzaCli
 import tech.enlightenedrepublic.caelza.model.LlamaRuntime
 import tech.enlightenedrepublic.caelza.model.ModelServe
 import tech.enlightenedrepublic.caelza.model.ModelStore
+import tech.enlightenedrepublic.caelza.runtime.Bundled
 import tech.enlightenedrepublic.caelza.runtime.CrashLoop
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
 import tech.enlightenedrepublic.caelza.runtime.ProcessProber
@@ -546,6 +547,7 @@ class RuntimeService : Service() {
             retiring = null
         }
         val myGeneration = generation
+        installBundledRuntime()
         catchUpWithTheApp()
         awaitMind()
         while (!stopping && myGeneration == generation) {
@@ -579,6 +581,46 @@ class RuntimeService : Service() {
             recordCrash("$version exited $code")
             if (_state.value.phase == Phase.HALTED) return
             delay(RESTART_DELAY_MS)
+        }
+    }
+
+    /** The bundled Runtime was looked at (and installed, or not) by this process already. */
+    @Volatile private var bundledChecked = false
+
+    /**
+     * A test build made from a branch has no release to take its Runtime from, so it carries one
+     * (`assets/bundled`, [Bundled]). Before the daemon starts, that Runtime replaces the installed
+     * one when it is another build of the same or an older release, through the guard's pipeline:
+     * its sha256 checked, a probe on a copy of the config, `last-good` kept. A released app
+     * carries nothing and this does nothing. The agent, its workspaces and the config are not touched.
+     */
+    private fun installBundledRuntime() {
+        if (bundledChecked) return
+        bundledChecked = true
+        val names = try {
+            assets.list(Bundled.DIR)?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val name = Bundled.runtimeAsset(names) ?: return
+        val version = Bundled.runtimeVersion(name) ?: return
+        if (!Bundled.shouldInstall(version, store.current.takeIf { store.currentBinary != null })) return
+        _state.value = RuntimeState(Phase.STARTING, store.current, getString(R.string.status_catching_up, version))
+        updateNotification(getString(R.string.status_catching_up, version))
+        val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
+        val dir = File(cacheDir, "bundled-runtime")
+        try {
+            synchronized(RuntimeSync.LOCK) {
+                BugReport.append(installLog, "== this build carries the Runtime $version: installing it over ${store.current ?: "nothing"}")
+                val archive = Bundled.extract(name, names, { assets.open(it) }, dir)
+                val r = ReleaseInstaller(store, prober = ProcessProber(home = filesDir), log = { BugReport.append(installLog, it) }).update(archive = archive)
+                BugReport.append(installLog, if (r.promoted) "installed ${r.version}" else "${r.version}: ${r.detail}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not install the bundled Runtime $version: ${e.message}")
+            BugReport.append(installLog, "failed: ${e.message ?: e.javaClass.simpleName}; ${store.current ?: "nothing"} starts")
+        } finally {
+            dir.deleteRecursively()
         }
     }
 

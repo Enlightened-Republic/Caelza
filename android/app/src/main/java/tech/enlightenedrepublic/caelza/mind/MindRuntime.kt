@@ -85,6 +85,11 @@ class MindRuntime(val home: File) {
                 if (!archive.isFile) throw IllegalArgumentException("no such file: ${archive.path}")
                 tarball = archive
                 log("using ${archive.name}")
+                // A sum beside it (a bundled archive carries one) is checked like a download's.
+                File(archive.parentFile, archive.name + ".sha256").takeIf { it.isFile }?.let {
+                    ReleaseInstaller.verifySha256(tarball, it.readText())
+                    log("checksum ok")
+                }
             } else {
                 val name = assetName(version)
                 val url = assetUrl(repo, version)

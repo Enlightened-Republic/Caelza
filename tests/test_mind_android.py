@@ -91,7 +91,11 @@ def test_the_asset_name_is_one_string_everywhere_and_is_never_taken_for_another_
 def test_the_switch_is_off_unless_a_build_asks_for_it():
     assert '(findProperty("caelzaMindOnPhone") as String?)?.trim()?.lowercase() == "true"' in GRADLE
     assert 'buildConfigField("boolean", "MIND_ON_PHONE", caelzaMindOnPhone.toString())' in GRADLE
-    assert "caelzaMindOnPhone" not in ANDROID_YML and "caelzaMindOnPhone" not in RELEASE, "no workflow turns it on: the released app is unchanged"
+    # No tag build turns it on: the released app is unchanged. The one place release.yml names the
+    # switch is the phone test build, which only a dispatch that asks for it runs.
+    assert "caelzaMindOnPhone" not in ANDROID_YML
+    tagged = RELEASE[:RELEASE.index("\n  app_mind_test:\n")] + RELEASE[RELEASE.index("\n  release:\n"):]
+    assert "caelzaMindOnPhone" not in tagged and "caelzaBundleDir" not in tagged
     start = SERVICE_KT[SERVICE_KT.index("private fun startMind()"):]
     assert start.split("\n")[1].strip() == "if (!BuildConfig.MIND_ON_PHONE) return", "off: the service never looks for a Mind"
     assert "if (!mind.enabled || version == null)" in start, "on: only once the owner turned memory on and it is installed"
@@ -176,6 +180,64 @@ def test_release_yml_packs_it_after_the_mind_and_attaches_it():
     assert "node mind/android/smoke.mjs --cli" in job, "the pack is run before it is attached"
     assert "name: caelza-mind-android\n" in job, "the artifact matches the release job's caelza-* pattern"
     assert "needs: [build, windows, app, mind, mind_android]" in RELEASE
+
+
+def test_a_phone_test_build_is_release_signed_carries_what_it_needs_and_is_never_a_release():
+    """The owner's phone has the released app and an agent in it. A build from this branch has to
+    install over that app (the release key, a versionCode that is not lower) and has no release to
+    take its Runtime and its Mind from, so it carries them."""
+    assert "  workflow_dispatch:\n    inputs:\n      mind_test:\n" in RELEASE
+    assert "        type: boolean\n        default: false\n" in RELEASE
+    assert "  MIND_TEST: ${{ inputs.mind_test }}\n" in RELEASE
+    text = RELEASE[RELEASE.index("\n  app_mind_test:\n"):RELEASE.index("\n  release:\n")]
+    assert "    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mind_test }}\n" in text, "a tag push never runs it"
+    assert "    needs: [build, mind_android]\n" in text
+    # Never a release: the release job is for tags and does not wait for this one; the artifact's
+    # name is outside the pattern the release job collects; nothing here talks to the releases API.
+    release = RELEASE[RELEASE.index("\n  release:\n"):]
+    assert "    if: github.ref_type == 'tag'\n    needs: [build, windows, app, mind, mind_android]\n" in release
+    assert "pattern: caelza-*" in release and "app_mind_test" not in release
+    assert "          name: mind-test-app\n" in text
+    assert "name: caelza-" not in text.replace("name: caelza-aarch64-linux-android", "").replace("name: caelza-mind-android", ""), \
+        "the only caelza-* names here are the two artifacts it downloads"
+    assert 'name="mind-test-app-${{ steps.version.outputs.ver }}.apk"' in text
+    for word in ("softprops", "gh release", "git tag", "git push"):
+        assert word not in text, word
+    # The release key or nothing: a debug-signed APK cannot replace the installed app.
+    assert "a phone test build must carry the release signature" in text and "exit 1" in text
+    assert "debug-signed" not in text.replace("No debug-signed fallback here", "")
+    for secret in ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"):
+        assert f"${{{{ secrets.{secret} }}}}" in text, secret
+    assert "echo \"$KEYSTORE" not in text and "cat \"$RUNNER_TEMP/release.keystore\"" not in text, "the keystore is never printed"
+    # The version: a pre-release of the manifest's version, at that version's code. The same code
+    # installs over the released app (Android refuses a lower one only) and the next release's is higher.
+    assert 'ver="$base-mind.$GITHUB_RUN_NUMBER"' in text
+    assert 'code="$(python3 scripts/app_version.py "v$base" --github | sed -n \'s/^code=//p\')"' in text
+    for arg in ("-PcaelzaVersionCode=${{ steps.version.outputs.code }}", "-PcaelzaMindOnPhone=true", "-PcaelzaBundleDir=${{ runner.temp }}/bundle"):
+        assert arg in text, arg
+    spec = importlib.util.spec_from_file_location("caelza_app_version", REPO_ROOT / "scripts" / "app_version.py")
+    app_version = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(app_version)
+    assert app_version.app_version("v0.8.15")["code"] == 8015 < app_version.app_version("v0.8.16")["code"]
+    # Every artifact of such a run carries that one version, so the app's installers know the names.
+    assert RELEASE.count('if [ "${MIND_TEST:-}" = true ]; then ver="$(sed -n -E') == 4
+    assert RELEASE.count('if [ "${MIND_TEST:-}" = true ]; then id="v$ver"; fi') == 2, "the crates are stamped with it (stamp_version.py reads the build id)"
+    for f in ('"caelza-$ver-aarch64-linux-android.tar.gz"', '"caelza-mind-android-arm64-$ver.tar.gz"', 'sha256sum -c "$f.sha256"'):
+        assert f in text, f
+    assert "path: ${{ runner.temp }}/bundle/bundled" in text
+    # The app's side: the assets dir is added only when the build names one, and the service and the
+    # Memory page's install read from it.
+    assert 'sourceSets.getByName("main").assets.srcDir(caelzaBundleDir)' in GRADLE and "if (caelzaBundleDir != null) {" in GRADLE
+    bundled = (SRC / "runtime" / "Bundled.kt").read_text(encoding="utf-8")
+    assert 'const val DIR = "bundled"' in bundled
+    supervise = SERVICE_KT[SERVICE_KT.index("private suspend fun supervise()"):]
+    assert supervise.index("installBundledRuntime()") < supervise.index("catchUpWithTheApp()")
+    assert "ReleaseInstaller(store, prober = ProcessProber(home = filesDir), log = { BugReport.append(installLog, it) }).update(archive = archive)" in SERVICE_KT, \
+        "through the guard: checksum, probe, last-good"
+    assert "Bundled.mindAsset(bundledNames)" in MAIN_KT and "ReleaseInstaller.verifySha256(tarball, it.readText())" in MIND_KT
+    # The ordinary jobs a phone test does not need stand down for it, and run as before for a tag.
+    assert "  app:\n    name: Android app\n    if: ${{ !inputs.mind_test }}\n" in RELEASE
+    assert "  stage:\n    name: Stage tree for Windows\n    if: ${{ !inputs.mind_test }}\n" in RELEASE
 
 
 def test_the_scripts_parse():

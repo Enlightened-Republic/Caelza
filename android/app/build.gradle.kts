@@ -14,6 +14,10 @@ val caelzaBuildId = (findProperty("caelzaBuildId") as String?)?.takeIf { it.isNo
 // The Mind inside the app (xanima-server run from the app's files, mind/android/pack.py): off unless a build asks
 // for it with -PcaelzaMindOnPhone=true. Off, the app behaves as before: a phone joins a Mind on another device.
 val caelzaMindOnPhone = (findProperty("caelzaMindOnPhone") as String?)?.trim()?.lowercase() == "true"
+// A Runtime and a Mind carried inside the APK, for a test build made from a branch (no release holds its assets):
+// -PcaelzaBundleDir=<dir> adds <dir> to the assets; the archives sit in <dir>/bundled (runtime/Bundled.kt reads them).
+// Unset, the APK carries nothing extra. release.yml's app_mind_test job is the one caller.
+val caelzaBundleDir = (findProperty("caelzaBundleDir") as String?)?.takeIf { it.isNotBlank() }
 // The release keystore, when the environment names one (release.yml decodes it from the repo's secrets).
 // Without it the release build type signs with the debug key, so `assembleRelease` still yields an
 // installable APK; release.yml names that one -debug-signed so nobody mistakes it for the real thing.
@@ -40,6 +44,10 @@ android {
         buildConfigField("boolean", "MIND_ON_PHONE", caelzaMindOnPhone.toString())
         // The embedded town's engine (Godot) ships for phones only: the arm64 runtime is the only Android one.
         ndk { abiFilters += setOf("arm64-v8a") }
+    }
+
+    if (caelzaBundleDir != null) {
+        sourceSets.getByName("main").assets.srcDir(caelzaBundleDir)
     }
 
     signingConfigs {

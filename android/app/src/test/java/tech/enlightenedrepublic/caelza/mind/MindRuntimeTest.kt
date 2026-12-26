@@ -128,6 +128,29 @@ class MindRuntimeTest {
     }
 
     @Test
+    fun an_archive_already_on_the_phone_is_checked_against_the_sum_beside_it() {
+        val bytes = archive()
+        val dir = File(tmp.root, "cache/bundled-mind").apply { mkdirs() }
+        val file = File(dir, MindRuntime.assetName("0.8.15-mind.3")).apply { writeBytes(bytes) }
+        val sum = File(dir, file.name + ".sha256")
+        val never = Fetch { url, _ -> throw AssertionError("a local archive needs no network: $url") }
+        val mind = MindRuntime(tmp.root)
+        // A sum that does not match: nothing is laid out.
+        sum.writeText("${"0".repeat(64)}  ${file.name}\n")
+        val e = assertThrows(IllegalStateException::class.java) { mind.install("0.8.15-mind.3", never, archive = file) }
+        assertTrue(e.message!!.contains("checksum mismatch"))
+        assertFalse(mind.installed)
+        // The right sum (a bundled archive carries one): installed under its own version.
+        sum.writeText("${sha256Hex(bytes)}  ${file.name}\n")
+        mind.install("0.8.15-mind.3", never, archive = file)
+        assertEquals("0.8.15-mind.3", mind.currentVersion)
+        // No sum beside it (a developer's own pack): taken as it is.
+        sum.delete()
+        mind.install("sideload", never, archive = file)
+        assertEquals("sideload", mind.currentVersion)
+    }
+
+    @Test
     fun the_environment_keeps_node_inside_the_apps_files_and_the_switch_is_a_file() {
         val bytes = archive()
         val mind = MindRuntime(tmp.root)
