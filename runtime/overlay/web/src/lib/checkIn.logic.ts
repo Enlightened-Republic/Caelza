@@ -115,6 +115,30 @@ export function unseen(notes: CheckInNote[], seenId: number): CheckInNote[] {
   return notes.filter((n) => n.id > seenId);
 }
 
+/** The newest note's id (0 with none): what "Got it" dismisses up to. */
+export function newestId(notes: CheckInNote[]): number {
+  return notes.reduce((m, n) => Math.max(m, n.id), 0);
+}
+
+/**
+ * The id up to which notes count as read: on screen on an earlier visit
+ * (`seenId`), or dismissed with the card's button (`dismissedId`).
+ */
+export function readUpTo(seenId: number, dismissedId: number): number {
+  return Math.max(seenId || 0, dismissedId || 0);
+}
+
+/** The card's two piles: notes still to read (shown), and read ones (folded into one line). */
+export function splitNotes(notes: CheckInNote[], readId: number): { fresh: CheckInNote[]; earlier: CheckInNote[] } {
+  return { fresh: unseen(notes, readId), earlier: notes.filter((n) => n.id <= readId) };
+}
+
+/** The one line read notes fold into: "1 earlier note", "3 earlier notes"; null with none. */
+export function earlierLabel(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1 ? "1 earlier note" : `${count} earlier notes`;
+}
+
 /** A time field's value as the Runtime keeps it: `HH:MM`, or null when empty. */
 export function timeOrNull(v: string): string | null {
   const t = v.trim();

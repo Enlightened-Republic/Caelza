@@ -1,0 +1,76 @@
+The chat's "Clear all" says what it does, and asks first.
+
+Right under the check-in notes ("While you were away") sat the chat toolbar,
+whose one loud control was a full red "Clear all". It deletes the whole
+conversation (the saved session too) the moment it is tapped, and on a phone
+it read as the way to clear the notes above it.
+
+- The button now reads "Clear this chat", as a quiet ghost button with red
+  words beside Compact and the tool-activity switch, not a filled red one.
+- Tapping it asks in the dashboard's own dialog (lib/ask.ts, never the
+  browser's): "Clear this chat?" with what goes (every message in this
+  conversation, for good) and what stays (what the agent remembers). Only
+  "Clear this chat" in that dialog clears; Cancel, Esc and a tap outside
+  leave everything as it is. The typed /clear command is unchanged.
+
+The notes card's own changes are overlay (components/CheckInNotes.tsx,
+lib/checkIn.logic.ts and its test): a "Got it" button on the card, read notes
+folded into one line, and the notes scrolling inside their own box.
+diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
+index 3b2e1d0..114f174 100644
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -2268,7 +2268,9 @@ const translations: Record<Locale, Record<string, string>> = {
+     'agent.message_error': 'Message error',
+     'agent.failed_switch_model': 'Failed to switch model',
+     'agent.model_switch_timeout': 'Model switch timed out. Please check your connection and try again.',
+-    'agent.clear_all': 'Clear all',
++    'agent.clear_all': 'Clear this chat',
++    'agent.clear_all_title': 'Clear this chat?',
++    'agent.clear_all_body': "This deletes every message in this conversation, and it can't be undone. What your agent remembers about you stays.",
+     'agent.delete_message': 'Delete message',
+     // Multi-session chat (#7543)
+     'agent.sessions': 'Conversations',
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 5d4450b..4ab014f 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -31,6 +31,7 @@ import { stripThink } from '@/lib/think.logic';
+ import { instantAnswer, instantMarkdown } from '@/guide/instant.logic';
+ import { GUIDE } from '@/lib/cael.logic';
+ import CheckInNotes from '@/components/CheckInNotes';
++import { askConfirm } from '@/lib/ask';
+ 
+ const DRAFT_KEY_PREFIX = 'agent-chat';
+ 
+@@ -476,8 +477,15 @@ export function AgentChatInner({
+     deleteMessage(msgId);
+   }, [deleteMessage]);
+ 
+-  const handleClearAll = useCallback(() => {
+-    clearAllMessages();
++  // Clearing deletes the whole conversation for good, so it asks first (lib/ask.ts).
++  const handleClearAll = useCallback(async () => {
++    const yes = await askConfirm({
++      title: t('agent.clear_all_title'),
++      body: t('agent.clear_all_body'),
++      confirmLabel: t('agent.clear_all'),
++      danger: true,
++    });
++    if (yes) clearAllMessages();
+   }, [clearAllMessages]);
+ 
+   // Stop button: POST /api/sessions/{id}/abort. The gateway cancels the
+@@ -674,9 +682,10 @@ export function AgentChatInner({
+             {showToolActivity ? t('agent.tool_activity_hide') : t('agent.tool_activity_show')}
+           </Button>
+           <Button
+-            variant="danger"
++            variant="ghost"
+             size="sm"
+-            onClick={handleClearAll}
++            className="text-status-error"
++            onClick={() => void handleClearAll()}
+             aria-label={t('agent.clear_all')}
+           >
+             <Trash2 className="h-3 w-3" />

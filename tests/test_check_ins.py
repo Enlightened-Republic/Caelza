@@ -16,6 +16,7 @@ RUNTIME = ROOT / "runtime"
 OVERLAY = RUNTIME / "overlay"
 PATCHES = RUNTIME / "patches"
 PATCH = (PATCHES / "0060-check-ins.patch").read_text(encoding="utf-8")
+CLEAR_PATCH = (PATCHES / "0063-clear-this-chat.patch").read_text(encoding="utf-8")
 CHECK_IN_RS = (OVERLAY / "crates" / "caelza-runtime" / "src" / "check_in.rs").read_text(encoding="utf-8")
 API_RS = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_check_in.rs").read_text(encoding="utf-8")
 WEB = OVERLAY / "web" / "src"
@@ -121,6 +122,29 @@ def test_the_message_reaches_the_phone_the_chat_and_a_channel():
     assert "getCheckInMessages(alias, SHOWN)" in NOTES_TSX and "When I message you" in NOTES_TSX
     assert "pub async fn handle_check_in_messages" in API_RS and "MAX_MESSAGES: usize = 50" in API_RS
     assert 'import "./checkIn.logic.test.ts";' in (WEB / "lib" / "simple.logic.test.ts").read_text(encoding="utf-8")
+
+
+def test_the_notes_card_has_its_own_dismiss_and_stays_small():
+    # A real button on the card; what it dismisses stays dismissed on the next visit.
+    assert "data-check-in-dismiss" in NOTES_TSX and "Got it" in NOTES_TSX
+    assert "storeId(DISMISSED_PREFIX, alias, newest)" in NOTES_TSX
+    # Read notes fold into one line, and the notes scroll inside their own box.
+    assert "splitNotes(notes, readId)" in NOTES_TSX and "earlierLabel(earlier.length)" in NOTES_TSX
+    assert "overflow-y-auto max-h-[26vh]" in NOTES_TSX
+    for fn in ("newestId", "readUpTo", "splitNotes", "earlierLabel"):
+        assert f"export function {fn}(" in LOGIC, fn
+    # The settings are still one tap away.
+    assert "When I message you" in NOTES_TSX
+
+
+def test_clearing_the_chat_says_what_it_does_and_asks_first():
+    assert "+    'agent.clear_all': 'Clear this chat'," in CLEAR_PATCH
+    assert "+    const yes = await askConfirm({" in CLEAR_PATCH and "+      danger: true," in CLEAR_PATCH
+    assert "+    if (yes) clearAllMessages();" in CLEAR_PATCH
+    # No longer the one filled red button beside harmless controls.
+    assert '-            variant="danger"' in CLEAR_PATCH and '+            variant="ghost"' in CLEAR_PATCH
+    files = [line[6:] for line in CLEAR_PATCH.splitlines() if line.startswith("+++ b/")]
+    assert files == ["web/src/lib/i18n.ts", "web/src/pages/AgentChat.tsx"], files
 
 
 def test_ci_runs_the_rust_tests_and_the_faq_answers():

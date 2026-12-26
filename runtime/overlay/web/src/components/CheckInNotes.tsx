@@ -1,18 +1,28 @@
 // Above the chat: what the agent wrote its person on its own (check-ins, the
 // Runtime's check_in.rs), newest last, and one line saying when it may write.
+// New notes show with a "Got it" button on the card itself; a note that was on
+// screen on an earlier visit, or dismissed, is read, and read notes fold into
+// one line ("3 earlier notes") that opens them again. The notes never take
+// more than about a quarter of the screen's height: they scroll inside their
+// own box, so the conversation stays in view on a phone.
 // "When I message you" opens the settings: on/off for this agent, how often
 // it looks around, quiet hours, an optional daily cap, the daily update, and
 // where the messages go (the phone's notification, a channel as well). The
 // settings are everyone's; the on/off is this agent's.
 import { useCallback, useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { getCheckIn, getCheckInMessages, putCheckIn } from '@/lib/checkIn';
 import {
   ago,
+  earlierLabel,
   everyText,
   fromForm,
   isOn,
+  newestId,
+  readUpTo,
+  splitNotes,
   summary,
-  unseen,
   withAgent,
   type CheckInInfo,
   type CheckInNote,
@@ -20,18 +30,48 @@ import {
 } from '@/lib/checkIn.logic';
 
 const SEEN_PREFIX = 'caelza_checkin_seen';
+const DISMISSED_PREFIX = 'caelza_checkin_dismissed';
 const SHOWN = 3;
 
-function seenId(alias: string): number {
-  return Number(localStorage.getItem(`${SEEN_PREFIX}.${alias}`) ?? 0) || 0;
+function storedId(prefix: string, alias: string): number {
+  try {
+    return Number(localStorage.getItem(`${prefix}.${alias}`) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function storeId(prefix: string, alias: string, id: number): void {
+  try {
+    localStorage.setItem(`${prefix}.${alias}`, String(id));
+  } catch {
+    /* private mode: the card still works for this visit */
+  }
+}
+
+function Note({ n, fresh, now }: { n: CheckInNote; fresh: boolean; now: number }) {
+  return (
+    <div
+      className={`rounded-[var(--radius-md)] px-3 py-2 border ${fresh ? 'border-pc-accent/60 bg-pc-accent/10' : 'border-pc-border bg-pc-elevated'}`}
+      data-check-in-note={fresh ? 'new' : 'earlier'}
+    >
+      <p className="text-pc-text whitespace-pre-wrap">{n.text}</p>
+      <p className="mt-0.5 text-xs text-pc-text-faint">
+        {ago(n.at, now)}
+        {n.held ? ' · saved for your daily update' : ''}
+        {n.kind === 'digest' ? ' · daily update' : ''}
+      </p>
+    </div>
+  );
 }
 
 export default function CheckInNotes({ alias, name }: { alias: string; name: string }) {
   const [info, setInfo] = useState<CheckInInfo | null>(null);
   const [notes, setNotes] = useState<CheckInNote[]>([]);
-  const [seen] = useState(() => seenId(alias));
+  const [seen] = useState(() => storedId(SEEN_PREFIX, alias));
+  const [dismissed, setDismissed] = useState(() => storedId(DISMISSED_PREFIX, alias));
   const [open, setOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [showEarlier, setShowEarlier] = useState(false);
 
   const load = useCallback(() => {
     getCheckIn().then(setInfo).catch(() => setInfo(null));
@@ -46,59 +86,75 @@ export default function CheckInNotes({ alias, name }: { alias: string; name: str
     return () => window.clearInterval(id);
   }, [load]);
 
-  // What is on screen now counts as seen next time.
+  // What is on screen now counts as read next time.
   useEffect(() => {
-    const newest = notes.reduce((m, n) => Math.max(m, n.id), 0);
-    if (newest > 0) localStorage.setItem(`${SEEN_PREFIX}.${alias}`, String(newest));
+    const newest = newestId(notes);
+    if (newest > 0) storeId(SEEN_PREFIX, alias, newest);
   }, [notes, alias]);
 
-  if (!info || hidden) return null;
+  if (!info) return null;
   const agent = info.agents.find((a) => a.alias === alias) ?? null;
   if (!agent) return null;
-  const fresh = new Set(unseen(notes, seen).map((n) => n.id));
+  const readId = readUpTo(seen, dismissed);
+  const { fresh, earlier } = splitNotes(notes, readId);
+  const earlierLine = earlierLabel(earlier.length);
   const now = Date.now();
 
+  // The card's own dismiss: every note on it is read, here and on the next visit.
+  const gotIt = () => {
+    const newest = newestId(notes);
+    storeId(DISMISSED_PREFIX, alias, newest);
+    setDismissed(newest);
+    setShowEarlier(false);
+  };
+
+  const listed = showEarlier ? [...earlier, ...fresh] : fresh;
+
   return (
-    <div className="px-4 py-2 border-b border-pc-border bg-pc-surface text-sm" data-check-in>
-      {notes.length > 0 && (
-        <div className="mb-2 space-y-1.5" data-check-in-notes>
-          <div className="text-xs text-pc-text-faint">While you were away</div>
-          {notes.map((n) => (
-            <div
-              key={n.id}
-              className={`rounded-[var(--radius-md)] px-3 py-2 border ${fresh.has(n.id) ? 'border-pc-accent/60 bg-pc-accent/10' : 'border-pc-border bg-pc-elevated'}`}
-              data-check-in-note
-            >
-              <p className="text-pc-text whitespace-pre-wrap">{n.text}</p>
-              <p className="mt-0.5 text-xs text-pc-text-faint">
-                {ago(n.at, now)}
-                {n.held ? ' · saved for your daily update' : ''}
-                {n.kind === 'digest' ? ' · daily update' : ''}
-              </p>
+    <div className="px-4 py-2 border-b border-pc-border bg-pc-surface text-sm shrink-0" data-check-in>
+      {listed.length > 0 && (
+        <div className="mb-2" data-check-in-notes>
+          {fresh.length > 0 && (
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs text-pc-text-faint">While you were away</span>
+              <Button variant="primary" size="sm" onClick={gotIt} data-check-in-dismiss>
+                <Check className="h-3 w-3" />
+                Got it
+              </Button>
             </div>
-          ))}
+          )}
+          {/* The notes scroll inside this box, so the conversation below keeps most of the screen. */}
+          <div className="space-y-1.5 overflow-y-auto max-h-[26vh]" data-check-in-list>
+            {listed.map((n) => (
+              <Note key={n.id} n={n} fresh={n.id > readId} now={now} />
+            ))}
+          </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-pc-text-muted">
-        <span data-check-in-summary>{summary(info.settings, { ...agent, name: agent.name || name })}</span>
-        <button type="button" className="underline hover:text-pc-text" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          When I message you
-        </button>
-        {notes.length > 0 && (
-          <button type="button" className="underline hover:text-pc-text" onClick={() => setHidden(true)}>
-            Hide
-          </button>
+      <p className={`text-xs text-pc-text-muted ${open ? '' : 'truncate'}`} data-check-in-summary>
+        {summary(info.settings, { ...agent, name: agent.name || name })}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {earlierLine && (
+          <Button variant="ghost" size="sm" onClick={() => setShowEarlier((v) => !v)} aria-expanded={showEarlier} data-check-in-earlier-toggle>
+            {showEarlier ? 'Hide earlier notes' : earlierLine}
+          </Button>
         )}
+        <Button variant="ghost" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-check-in-settings-toggle>
+          When I message you
+        </Button>
       </div>
       {open && (
-        <CheckInSettingsForm
-          info={info}
-          alias={alias}
-          onSaved={(s) => {
-            setInfo({ ...info, settings: s });
-            load();
-          }}
-        />
+        <div className="overflow-y-auto max-h-[45vh]">
+          <CheckInSettingsForm
+            info={info}
+            alias={alias}
+            onSaved={(s) => {
+              setInfo({ ...info, settings: s });
+              load();
+            }}
+          />
+        </div>
       )}
     </div>
   );
