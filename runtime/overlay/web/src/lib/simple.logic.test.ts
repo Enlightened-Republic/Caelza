@@ -3,6 +3,7 @@ import test from "node:test";
 // The Diary page's logic (lib/diary.logic.ts) runs with this suite.
 import "./diary.logic.test.ts";
 import "./checkIn.logic.test.ts";
+import "./chatOptions.logic.test.ts";
 import {
   BRAIN_CHOICES,
   brainKind,

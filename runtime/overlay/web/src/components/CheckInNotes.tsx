@@ -9,6 +9,10 @@
 // it looks around, quiet hours, an optional daily cap, the daily update, and
 // where the messages go (the phone's notification, a channel as well). The
 // settings are everyone's; the on/off is this agent's.
+// On a phone the chat folds this card away with its other options
+// (lib/chatOptions.logic.ts). Folded, the card stays mounted and tells the chat
+// how many notes are still to read, so the chat can show the count on its
+// options button; a note that was never on screen is not marked read.
 import { useCallback, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui';
@@ -65,7 +69,19 @@ function Note({ n, fresh, now }: { n: CheckInNote; fresh: boolean; now: number }
   );
 }
 
-export default function CheckInNotes({ alias, name }: { alias: string; name: string }) {
+export default function CheckInNotes({
+  alias,
+  name,
+  folded = false,
+  onUnread,
+}: {
+  alias: string;
+  name: string;
+  /** The chat folded its options (a phone): nothing of the card is on screen. */
+  folded?: boolean;
+  /** How many notes are still to read, for the count on the chat's options button. */
+  onUnread?: (count: number) => void;
+}) {
   const [info, setInfo] = useState<CheckInInfo | null>(null);
   const [notes, setNotes] = useState<CheckInNote[]>([]);
   const [seen] = useState(() => storedId(SEEN_PREFIX, alias));
@@ -86,11 +102,19 @@ export default function CheckInNotes({ alias, name }: { alias: string; name: str
     return () => window.clearInterval(id);
   }, [load]);
 
-  // What is on screen now counts as read next time.
+  // What is on screen now counts as read next time. Folded away, nothing is on screen.
   useEffect(() => {
+    if (folded) return;
     const newest = newestId(notes);
     if (newest > 0) storeId(SEEN_PREFIX, alias, newest);
-  }, [notes, alias]);
+  }, [notes, alias, folded]);
+
+  // The notes still to read, told to the chat (zero while the card has nothing to show).
+  const known = !!info && info.agents.some((a) => a.alias === alias);
+  const unread = known ? splitNotes(notes, readUpTo(seen, dismissed)).fresh.length : 0;
+  useEffect(() => {
+    onUnread?.(unread);
+  }, [unread, onUnread]);
 
   if (!info) return null;
   const agent = info.agents.find((a) => a.alias === alias) ?? null;
@@ -111,7 +135,11 @@ export default function CheckInNotes({ alias, name }: { alias: string; name: str
   const listed = showEarlier ? [...earlier, ...fresh] : fresh;
 
   return (
-    <div className="px-4 py-2 border-b border-pc-border bg-pc-surface text-sm shrink-0" data-check-in>
+    <div
+      className={`px-4 py-2 border-b border-pc-border bg-pc-surface text-sm shrink-0 ${folded ? 'hidden' : ''}`}
+      data-check-in
+      data-chat-option
+    >
       {listed.length > 0 && (
         <div className="mb-2" data-check-in-notes>
           {fresh.length > 0 && (

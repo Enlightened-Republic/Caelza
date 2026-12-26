@@ -40,6 +40,7 @@ import tech.enlightenedrepublic.caelza.voice.VoiceBridge
 import tech.enlightenedrepublic.caelza.web.DashboardChrome
 import tech.enlightenedrepublic.caelza.web.ShellBridge
 import tech.enlightenedrepublic.caelza.web.SimpleStrip
+import tech.enlightenedrepublic.caelza.web.StripFold
 import tech.enlightenedrepublic.caelza.world.TownAppBridge
 import java.io.File
 
@@ -61,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     private var shell: ShellBridge? = null
     /** What Simple's one button asks for right now. */
     private var simpleAsk: SimpleStrip.Ask? = null
+    /** Advanced, with the dashboard on screen: the owner opened the Body and Sensors lines ([StripFold]). */
+    private var stripOpen = false
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         chrome?.deliverFiles(r.resultCode, r.data)
     }
@@ -104,6 +107,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.updateButton.setOnClickListener { install() }
+        // Advanced, with the dashboard on screen: a tap on the Runtime line opens or folds the detail under it.
+        stripOpen = getSharedPreferences(StripFold.PREFS, MODE_PRIVATE).getBoolean(StripFold.KEY_OPEN, false)
+        binding.runtimeStatus.setOnClickListener {
+            if (shell?.simple != false || binding.dashboard.visibility != View.VISIBLE) return@setOnClickListener
+            stripOpen = !stripOpen
+            getSharedPreferences(StripFold.PREFS, MODE_PRIVATE).edit().putBoolean(StripFold.KEY_OPEN, stripOpen).apply()
+            renderStrip()
+        }
         binding.primaryAction.setOnClickListener {
             if (store.currentBinary == null) install() else RuntimeService.start(this)
         }
@@ -297,7 +308,8 @@ class MainActivity : AppCompatActivity() {
         }
         val model = RuntimeService.model.value
         val modelLine = if (model.configured) " · " + getString(R.string.status_model, model.model?.substringBefore("-Q4") ?: "", model.detail) else ""
-        binding.runtimeStatus.text = "${getString(R.string.status_runtime_prefix)} · $label$modelLine"
+        val hint = if (shell?.simple == false) stripRows().hint else ""
+        binding.runtimeStatus.text = "${getString(R.string.status_runtime_prefix)} · $label$modelLine$hint"
         val running = state.phase == RuntimeService.Phase.RUNNING || state.phase == RuntimeService.Phase.STARTING
         binding.toggleButton.text = getString(if (running) R.string.action_stop else R.string.action_start)
         binding.toggleButton.isEnabled = !installing
@@ -335,7 +347,10 @@ class MainActivity : AppCompatActivity() {
     private fun renderSimple() {
         val bridge = shell ?: return
         val simple = bridge.simple
-        binding.bodyRow.visibility = if (simple) View.GONE else View.VISIBLE
+        // Advanced folds the Body and Sensors lines while the dashboard is on screen and nothing needs the owner.
+        val rows = stripRows()
+        binding.bodyRow.visibility = if (simple || !rows.body) View.GONE else View.VISIBLE
+        binding.sensorsRow.visibility = if (simple || rows.sensors) View.VISIBLE else View.GONE
         binding.sensorsStatus.visibility = if (simple) View.GONE else View.VISIBLE
         if (!simple) {
             simpleAsk = null
@@ -361,6 +376,14 @@ class MainActivity : AppCompatActivity() {
         binding.sensorsAction.text = line.button ?: ""
         binding.sensorsAction.visibility = if (line.button == null) View.GONE else View.VISIBLE
     }
+
+    /** Which of the strip's detail lines show right now, and the mark on the Runtime line ([StripFold]). */
+    private fun stripRows(): StripFold.Rows = StripFold.rows(
+        dashboard = binding.dashboard.visibility == View.VISIBLE,
+        open = stripOpen,
+        bodyReady = RuntimeService.body.value.serving && ShizukuStatus.state() == ShizukuStatus.State.READY,
+        sensorsReady = SensorPermissions.missing(this).isEmpty(),
+    )
 
     /** The Body line: whether it serves (tools, port) and where Shizuku, its privilege, stands. */
     private fun renderShizuku() {
@@ -419,6 +442,8 @@ class MainActivity : AppCompatActivity() {
         dashboardShown = show
         binding.dashboard.visibility = if (show) View.VISIBLE else View.GONE
         binding.emptyState.visibility = if (show) View.GONE else View.VISIBLE
+        // The strip folds its detail lines while the dashboard is on screen.
+        renderStrip()
     }
 
     /** Where the dashboard opens next: an agent's chat when a check-in notification was tapped. */
