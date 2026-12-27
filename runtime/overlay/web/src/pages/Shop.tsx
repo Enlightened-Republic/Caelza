@@ -422,11 +422,16 @@ export default function Shop() {
             ) : null}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
               {items.map((pack) => {
-                const state = buyState(pack, wardrobe, buyer);
+                const state = buyState(pack, wardrobe, buyer, catalog);
                 const isOwned = owned.has(pack.id);
                 const price = rcPrice(pack) ?? 0;
                 return (
-                  <div key={pack.id} className="cz-pack-sheet" style={{ display: "flex", flexDirection: "column", gap: 6, padding: 8 }} data-shop-item={pack.id}>
+                  <div
+                    key={pack.id}
+                    className="cz-pack-sheet"
+                    style={{ display: "flex", flexDirection: "column", gap: 6, padding: 8, ...(pack.together || pack.includes ? { gridColumn: "span 2" } : {}) }}
+                    data-shop-item={pack.id}
+                  >
                     <img src={sheetUrl(basePath, pack.id)} alt="" className="cz-look" loading="lazy" style={{ width: "100%", height: "auto" }} />
                     <div className="flex items-center gap-2 flex-wrap">
                       <Badge tone={state === "owned" ? "ok" : "neutral"}>{state === "owned" ? t("shop.store_owned") : priceLabel(pack)}</Badge>

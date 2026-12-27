@@ -5,6 +5,9 @@
 > accessories, priced in RC as the town prices them:
 > [looks-store-rc.md](looks-store-rc.md). Importing a PNGtuber the owner
 > bought elsewhere (below, "What works today") stays as it is.
+>
+> **Updated 2026-12-26 (Hailey):** the four cats (Gamer, Knight, Cowboy, Chef) are sold after all, but
+> as customizable look pieces, not flat characters: [cat-crew-looks.md](cat-crew-looks.md).
 
 Status: **proposal, waiting on decisions** (2026-11-25). The mechanism ships in
 patch 0031: Looks → Characters imports any PNGtuber zip as a look that any

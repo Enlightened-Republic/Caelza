@@ -229,6 +229,53 @@ test("what an RC item's card offers: owned, buy, short, spending off, no residen
   assert.equal(passportBalance(null), null);
 });
 
+test("the Cat Crew: four cats to dress and a bundle that opens all of them", () => {
+  const items = storeItems(catalog, "cat-crew");
+  assert.deepEqual(items.map((p) => p.id), ["eh_cat_gamer", "eh_cat_knight", "eh_cat_cowboy", "eh_cat_chef", "eh_cat_crew"]);
+  assert.ok(catalog.stores?.["cat-crew"] && catalog.stores["cat-crew"].maker === "gion");
+  const cats = items.filter((p) => !p.includes);
+  const crew = items.find((p) => p.includes)!;
+  for (const p of items) {
+    assert.equal(p.maker, "gion", p.id);
+    assert.equal(p.unlock, "rc", p.id);
+    assert.ok(p.town && p.id === `eh_${p.town.item}`, `${p.id}: the pack is eh_<town item>`);
+    assert.ok(rcPrice(p)! > 0 && !("usd" in (p.price as object)), `${p.id}: RC only`);
+  }
+  // Each cat is a head on the body layer whose fur is the skin key (any fur colour) and a costume on the other layers.
+  for (const p of cats) {
+    const own = catalog.parts.filter((x) => x.pack === p.id);
+    const head = own.find((x) => x.layer === "body")!;
+    assert.deepEqual(head.slots, ["skin"], `${p.id}: the fur recolours`);
+    assert.ok(own.some((x) => x.layer === "hat") && own.some((x) => x.layer === "outfit") && own.some((x) => x.layer === "neck"), `${p.id}: a hat, clothes and a neck piece`);
+    assert.ok(p.together && Object.keys(p.preview ?? {}).length === 5, `${p.id}: sold as a whole costume with its own colours`);
+  }
+  // The bundle holds the four, no parts of its own, and costs less than they do.
+  assert.deepEqual(crew.includes, cats.map((p) => p.id));
+  assert.ok(!catalog.parts.some((x) => x.pack === crew.id));
+  assert.ok(rcPrice(crew)! < cats.reduce((n, p) => n + rcPrice(p)!, 0), "the bundle is a discount");
+  assert.equal(bagId(crew), "gion_cat_crew");
+  // Owning the bundle is owning every cat; owning one cat is owning only it; unpaid is shut.
+  const bundleOwned = { version: 1 as const, packs: [crew.id], unlocks: { [crew.id]: "rc:2001" } };
+  assert.deepEqual([...ownedPacks(catalog, bundleOwned)], [STARTER, crew.id, ...crew.includes!]);
+  assert.deepEqual([...ownedPacks(catalog, { version: 1, packs: [cats[1]!.id], unlocks: { [cats[1]!.id]: "town" } })], [STARTER, cats[1]!.id]);
+  assert.deepEqual([...ownedPacks(catalog, { version: 1, packs: [crew.id] })], [STARTER], "in the wardrobe but never paid for: shut");
+  assert.deepEqual(addedPacks(catalog, ownedPacks(catalog, bundleOwned)).map((p) => p.id), crew.includes, "the cats are listed on Looks, the bundle is not");
+  // The Shop's card for a cat says owned once the bundle is open or in the passport bag.
+  const buyer: Buyer = { registered: true, spend: true, name: "Moss", balance: 900, bag: [] };
+  assert.equal(buyState(cats[0]!, null, buyer, catalog), "buy");
+  assert.equal(buyState(cats[0]!, bundleOwned, buyer, catalog), "owned");
+  assert.equal(buyState(cats[0]!, null, { ...buyer, bag: ["gion_cat_crew"] }, catalog), "owned");
+  assert.equal(buyState(cats[0]!, null, { ...buyer, bag: ["gion_cat_crew"] }), "buy", "without the catalog a card cannot know the bundle");
+  assert.equal(buyState(crew, null, { ...buyer, balance: 1399 }, catalog), "short");
+  assert.deepEqual(itemsInBag(catalog, ["gion_cat_crew"]).map((p) => p.id), [crew.id]);
+  // A cat's head takes any fur: the part recolours on the skin key, so a look with it and a colour validates.
+  const look = defaultLook("cat-test", catalog);
+  const wearing = { ...look, parts: { ...look.parts, body: "body.cat_knight", hat: "hat.cat_cowboy_hat", outfit: "outfit.cat_gamer_hoodie", neck: "neck.cat_chef_neckerchief" }, colors: { ...look.colors, skin: "#8c93a8" } };
+  assert.deepEqual(validateLook(wearing, catalog), [], "cats' pieces mix across cats");
+  assert.deepEqual(lockedParts(wearing, catalog, new Set([STARTER])).sort(), ["body.cat_knight", "hat.cat_cowboy_hat", "neck.cat_chef_neckerchief", "outfit.cat_gamer_hoodie"], "without the packs the pieces are locked");
+  assert.deepEqual(lockedParts(wearing, catalog, ownedPacks(catalog, bundleOwned)), [], "the bundle opens every cat's pieces");
+});
+
 test("an unlock code's shape: the pack, eight characters, the signature", () => {
   const code = "ARCADE-TEST2345-Pnj8FQev4WFjpZzV5W7lLxPCuAfWQVi5tqaTVoXR4xsirpwYtC907gtdHruBANsm2J_goTsOL6fOd2qclwMRBg";
   assert.deepEqual(parseUnlockCode(code), { pack: "arcade", id: "TEST2345" });
