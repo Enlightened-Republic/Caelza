@@ -202,9 +202,12 @@ class MindSetup(
                 val t = list.optJSONObject(i) ?: continue
                 val agent = t.optString("agentId", "")
                 if (agent.isEmpty() || !t.isNull("revokedAt")) continue
+                val scopes = t.optJSONArray("scopes")
+                val have = if (scopes == null) emptyList() else (0 until scopes.length()).map { scopes.optString(it) }
+                // The provisioner's key is not an agent's: it makes brains, it has none of its own.
+                if ("provision" in have) continue
                 seen += agent
-                val scopes = t.optJSONArray("scopes") ?: continue
-                for (j in 0 until scopes.length()) if (scopes.optString(j) in setOf("write", "admin")) writers += agent
+                if ("write" in have || "admin" in have) writers += agent
             }
             return seen - writers
         }
