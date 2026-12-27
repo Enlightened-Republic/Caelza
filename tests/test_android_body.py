@@ -144,8 +144,12 @@ def test_kotlin_layout_port_and_names_are_the_python_bodys():
 
 def test_the_runtime_wiring_gates_the_bodys_classes():
     """The risk profile the app writes is generated from the Kotlin specs: READ_ONLY auto-approved, DESTRUCTIVE always asked."""
-    assert "BodyTools.names(BodyTools.Safety.READ_ONLY)" in STORE_KT.split("auto_approve")[1].split("always_ask")[0]
-    assert "BodyTools.names(BodyTools.Safety.DESTRUCTIVE)" in STORE_KT.split("always_ask")[1]
+    # The block itself: the Body's reads (then the Runtime's own, tests/test_read_only_runs.py) under
+    # auto_approve, the destructive tools under always_ask.
+    block = STORE_KT.split("fun riskProfileBlock(): String {")[1].split("\n        }\n")[0]
+    assert '"auto_approve = [\\n" + list(phoneAutoApprove())' in block
+    assert "BodyTools.names(BodyTools.Safety.DESTRUCTIVE)" in block.split("always_ask")[1]
+    assert 'BodyTools.names(BodyTools.Safety.READ_ONLY).map { "body__$it" } + READ_ONLY_BUILTINS' in STORE_KT
     assert 'level = \\"supervised\\"' in STORE_KT
 
 
