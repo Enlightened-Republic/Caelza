@@ -1,7 +1,7 @@
 {
   "_": "The pack catalog behind the Looks and the Shop (vision M8). A look is one part per layer (looks/parts.py draws them; scripts/looks.py export writes the PNGs the dashboard composes) and one colour per slot. Packs are what the Shop sells: `free` packs join the wardrobe with one tap, a priced pack takes an unlock code (`unlock: \"code\"`) signed by the owner's key and checked by the gateway against `unlock.public_key` (scripts/unlock_codes.py mints them); `soon` packs are announced and empty. Add a pack by drawing its parts in parts.py, listing them here, running `python3 scripts/looks.py export`, and `check` keeps everything in step.",
   "version": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-12-26",
   "canvas": {
     "width": 40,
     "height": 44
@@ -375,6 +375,124 @@
         "item": "snow_boots"
       },
       "town_only": true
+    },
+    {
+      "id": "eh_cat_gamer",
+      "name": "Gamer Cat",
+      "blurb": "A black cat with a glowing headset: a cat head in any fur, a cat-ear headband, a headset with a mic, a hoodie with a d-pad on the chest and a console pendant.",
+      "price": {
+        "rc": 400
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "cat-crew",
+      "town": {
+        "bay": "bay_gion_cats",
+        "item": "cat_gamer"
+      },
+      "together": true,
+      "preview": {
+        "skin": "#3d4160",
+        "hair": "#7b6bff",
+        "outfit": "#1a1250",
+        "accent": "#22e6ff",
+        "eyes": "#22e6ff"
+      }
+    },
+    {
+      "id": "eh_cat_knight",
+      "name": "Knight Cat",
+      "blurb": "A tabby in plate: a striped cat head, a cat-eared helm with a crest, armour with the cat badge in gold and a steel gorget.",
+      "price": {
+        "rc": 400
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "cat-crew",
+      "town": {
+        "bay": "bay_gion_cats",
+        "item": "cat_knight"
+      },
+      "together": true,
+      "preview": {
+        "skin": "#e8963a",
+        "hair": "#8a5a3a",
+        "outfit": "#b9c6d6",
+        "accent": "#d83a4a",
+        "eyes": "#0a8fb0"
+      }
+    },
+    {
+      "id": "eh_cat_cowboy",
+      "name": "Cowboy Cat",
+      "blurb": "A pointed cat out west: a dark-masked cat head, a cowboy hat with the ears poking through, a vest with the sheriff's star and a polka-dot bandana.",
+      "price": {
+        "rc": 400
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "cat-crew",
+      "town": {
+        "bay": "bay_gion_cats",
+        "item": "cat_cowboy"
+      },
+      "together": true,
+      "preview": {
+        "skin": "#e8d4b0",
+        "hair": "#8a5a3a",
+        "outfit": "#8a5a3a",
+        "accent": "#d83a4a",
+        "eyes": "#0a8fb0"
+      }
+    },
+    {
+      "id": "eh_cat_chef",
+      "name": "Chef Cat",
+      "blurb": "A bicolour cat in the kitchen: a blazed cat head, a toque with cat ears, a double-breasted jacket with a red apron and a neckerchief.",
+      "price": {
+        "rc": 400
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "cat-crew",
+      "town": {
+        "bay": "bay_gion_cats",
+        "item": "cat_chef"
+      },
+      "together": true,
+      "preview": {
+        "skin": "#8c93a8",
+        "hair": "#2b1b4a",
+        "outfit": "#e8e4f0",
+        "accent": "#d83a4a",
+        "eyes": "#ffe600"
+      }
+    },
+    {
+      "id": "eh_cat_crew",
+      "name": "Cat Crew",
+      "blurb": "All four cats and every piece they wear (17 in all): Gamer, Knight, Cowboy and Chef, for 1400 RC instead of 1600. Own it and every cat's pieces are in your wardrobe.",
+      "price": {
+        "rc": 1400
+      },
+      "status": "available",
+      "unlock": "rc",
+      "maker": "gion",
+      "store": "cat-crew",
+      "town": {
+        "bay": "bay_gion_cats",
+        "item": "cat_crew"
+      },
+      "includes": [
+        "eh_cat_gamer",
+        "eh_cat_knight",
+        "eh_cat_cowboy",
+        "eh_cat_chef"
+      ]
     }
   ],
   "parts": [
@@ -857,6 +975,165 @@
       "name": "Ugly Holiday Sweater",
       "pack": "eh_ugly_sweater",
       "slots": []
+    },
+    {
+      "id": "body.cat_gamer",
+      "layer": "body",
+      "name": "Gamer Cat",
+      "pack": "eh_cat_gamer",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "hat.cat_gamer_ears",
+      "layer": "hat",
+      "name": "Cat-ear headband",
+      "pack": "eh_cat_gamer",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "accessory.cat_gamer_headset",
+      "layer": "accessory",
+      "name": "Gamer headset",
+      "pack": "eh_cat_gamer",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.cat_gamer_hoodie",
+      "layer": "outfit",
+      "name": "Gamer hoodie",
+      "pack": "eh_cat_gamer",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.cat_gamer_pendant",
+      "layer": "neck",
+      "name": "Console pendant",
+      "pack": "eh_cat_gamer",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "body.cat_knight",
+      "layer": "body",
+      "name": "Knight Cat",
+      "pack": "eh_cat_knight",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "hat.cat_knight_helm",
+      "layer": "hat",
+      "name": "Cat-ear helm",
+      "pack": "eh_cat_knight",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "outfit.cat_knight_armor",
+      "layer": "outfit",
+      "name": "Knight armour",
+      "pack": "eh_cat_knight",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.cat_knight_gorget",
+      "layer": "neck",
+      "name": "Steel gorget",
+      "pack": "eh_cat_knight",
+      "slots": [
+        "outfit"
+      ]
+    },
+    {
+      "id": "body.cat_cowboy",
+      "layer": "body",
+      "name": "Cowboy Cat",
+      "pack": "eh_cat_cowboy",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "hat.cat_cowboy_hat",
+      "layer": "hat",
+      "name": "Cowboy hat",
+      "pack": "eh_cat_cowboy",
+      "slots": [
+        "outfit",
+        "accent",
+        "skin"
+      ]
+    },
+    {
+      "id": "outfit.cat_cowboy_vest",
+      "layer": "outfit",
+      "name": "Cowboy vest",
+      "pack": "eh_cat_cowboy",
+      "slots": [
+        "outfit"
+      ]
+    },
+    {
+      "id": "neck.cat_cowboy_bandana",
+      "layer": "neck",
+      "name": "Bandana",
+      "pack": "eh_cat_cowboy",
+      "slots": [
+        "accent"
+      ]
+    },
+    {
+      "id": "body.cat_chef",
+      "layer": "body",
+      "name": "Chef Cat",
+      "pack": "eh_cat_chef",
+      "slots": [
+        "skin"
+      ]
+    },
+    {
+      "id": "hat.cat_chef_toque",
+      "layer": "hat",
+      "name": "Chef toque",
+      "pack": "eh_cat_chef",
+      "slots": [
+        "outfit"
+      ]
+    },
+    {
+      "id": "outfit.cat_chef_jacket",
+      "layer": "outfit",
+      "name": "Chef jacket",
+      "pack": "eh_cat_chef",
+      "slots": [
+        "outfit",
+        "accent"
+      ]
+    },
+    {
+      "id": "neck.cat_chef_neckerchief",
+      "layer": "neck",
+      "name": "Neckerchief",
+      "pack": "eh_cat_chef",
+      "slots": [
+        "accent"
+      ]
     }
   ],
   "cael": {
@@ -884,6 +1161,12 @@
       "maker": "gion",
       "blurb": "Gion's clothes from the Ether Hollow clothing store, one piece at a time, paid in RC from your agent's passport. Own it in town, own it here.",
       "bay": "bay_gion_clothing"
+    },
+    "cat-crew": {
+      "name": "Gion's Cat Crew",
+      "maker": "gion",
+      "blurb": "Gion's four PNGtuber cats, built to be dressed: each one is a cat head in whatever fur colour you pick plus that cat's costume, one piece per layer. Wear them whole, mix them with each other and with any clothes you own, recolour all of it.",
+      "bay": "bay_gion_cats"
     }
   }
 }

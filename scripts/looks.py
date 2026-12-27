@@ -5,6 +5,7 @@
     python3 scripts/looks.py check             # the catalog agrees with looks/parts.py and the exported PNGs are current
     python3 scripts/looks.py render <alias> out.png [--frame open] [--scale 8]
     python3 scripts/looks.py lineup out.png    # Cael and a few dealt defaults, side by side
+    python3 scripts/looks.py cats out.png      # the Cat Crew: each cat in three fur colours, then mixed looks
     python3 scripts/looks.py avatar <alias> out.png [--look ~/.caelza/agents/<alias>/look.json] [--size 512]
                                                # the look as a square profile picture, what the customizer's "Save as avatar" downloads
 
@@ -82,12 +83,62 @@ def pack_of(catalog: dict, pack: str) -> dict:
     return next((p for p in catalog["packs"] if p["id"] == pack), {})
 
 
+def sheet_colors(catalog: dict, pack: str) -> dict:
+    """The colours a pack's sheet is dressed in: its own `preview` (the Cat Crew's signature colours) or the base's."""
+    return {**SHEET_COLORS, **(pack_of(catalog, pack).get("preview") or {})}
+
+
+def together_parts(catalog: dict, pack: str) -> dict[str, str]:
+    """A pack worn whole: the base look with every part of the pack on its layer, the pack's cat head over
+    the base body and no hair under its headgear."""
+    parts = dict(SHEET_BASE_PARTS)
+    parts["hair"] = "hair.none"
+    for p in catalog["parts"]:
+        if p["pack"] == pack:
+            parts[p["layer"]] = p["id"]
+    return parts
+
+
+Tile = tuple[str, dict[str, str], str, dict[str, str]]
+
+
+def sheet_tiles(catalog: dict, pack: str) -> list[Tile]:
+    """(label, parts, frame, colours) for each tile of a pack's sheet. A pack
+    sold `together` (a Cat Crew cat) leads with the whole costume on its head, then each piece on that head;
+    a bundle (`includes`) shows each pack it holds worn whole; any other pack shows each part on the base."""
+    meta = pack_of(catalog, pack)
+    if meta.get("includes"):
+        return [(pack_of(catalog, inc).get("name", inc), together_parts(catalog, inc), "closed", sheet_colors(catalog, inc)) for inc in meta["includes"]]
+    colours = sheet_colors(catalog, pack)
+    tiles: list[Tile] = []
+    base = dict(SHEET_BASE_PARTS)
+    if meta.get("together"):
+        tiles.append(("Together", together_parts(catalog, pack), "closed", colours))
+        base = together_parts(catalog, pack)
+        for layer in lib.LAYER_ORDER:
+            if layer not in ("backdrop", "body", "face"):
+                base[layer] = SHEET_BASE_PARTS[layer] if layer != "hair" else "hair.none"
+    for p in catalog["parts"]:
+        if p["pack"] != pack:
+            continue
+        parts = dict(base)
+        parts[p["layer"]] = p["id"]
+        tiles.append((p["name"], parts, "open" if p["layer"] == "face" else "closed", colours))
+    return tiles
+
+
 def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Image:
     """Every part of a pack on the base look, labelled, in the pack's own order. A store's item is one
-    piece, so its sheet is one tile; a town-only item's tile is its own art, as big as fits."""
+    piece, so its sheet is one tile; a town-only item's tile is its own art, as big as fits. A Cat Crew
+    cat (`together`) or the bundle (`includes`) is a small grid of tiles, whole costume first."""
     items = [p for p in catalog["parts"] if p["pack"] == pack]
-    if pack_of(catalog, pack).get("store"):
+    meta = pack_of(catalog, pack)
+    if meta.get("includes"):
+        items = [{"name": inc} for inc in meta["includes"]]
+    if meta.get("store"):
         cols = 1
+    if meta.get("together") or meta.get("includes"):
+        cols = 3 if meta.get("together") else 2
     try:
         font = ImageFont.load_default(size=12)
     except TypeError:
@@ -111,18 +162,16 @@ def sheet(catalog: dict, pack: str, scale: int = 4, cols: int = 6) -> Image.Imag
     if not items:
         im = Image.new("RGBA", (cols * lib.W * scale, lib.H * scale + 24), (12, 9, 24, 255))
         return im
-    rows = -(-len(items) // cols)
+    tiles = sheet_tiles(catalog, pack)
+    rows = -(-len(tiles) // cols)
     im = Image.new("RGBA", (cw * cols, ch * rows), (12, 9, 24, 255))
     d = ImageDraw.Draw(im)
-    for i, p in enumerate(items):
-        parts = dict(SHEET_BASE_PARTS)
-        parts[p["layer"]] = p["id"]
-        frame = "open" if p["layer"] == "face" else "closed"
-        char = lib.compose(parts, frame, SHEET_COLORS).resize((lib.W * scale, lib.H * scale), Image.NEAREST)
+    for i, (label, parts, frame, colours) in enumerate(tiles):
+        char = lib.compose(parts, frame, colours).resize((lib.W * scale, lib.H * scale), Image.NEAREST)
         ox, oy = (i % cols) * cw + 4, (i // cols) * ch + 4
         d.rectangle([ox - 2, oy - 2, ox + lib.W * scale + 1, oy + lib.H * scale + 1], fill=(18, 14, 34, 255))
         im.alpha_composite(char, (ox, oy))
-        d.text((ox, oy + lib.H * scale + 4), p["name"], fill=(168, 168, 192, 255), font=font)
+        d.text((ox, oy + lib.H * scale + 4), label, fill=(168, 168, 192, 255), font=font)
     return im
 
 
@@ -173,8 +222,9 @@ def check(catalog: dict) -> list[str]:
         if pack["status"] == "soon" and any(p["pack"] == pack["id"] for p in catalog["parts"]):
             problems.append(f"pack {pack['id']}: a soon pack lists parts")
         has_parts = any(p["pack"] == pack["id"] for p in catalog["parts"])
-        if pack["status"] == "available" and pack["id"] != "starter" and not has_parts and not pack.get("town_only"):
+        if pack["status"] == "available" and pack["id"] != "starter" and not has_parts and not pack.get("town_only") and not pack.get("includes"):
             problems.append(f"pack {pack['id']}: an available pack with no parts")
+        problems += bundle_problems(catalog, pack, has_parts)
         if pack.get("town_only") and (has_parts or pack["id"] not in lib.STORE_PREVIEWS):
             problems.append(f"pack {pack['id']}: a town-only item has no parts and a store preview")
         if pack["price"] != "free" and "unlock" not in pack:
@@ -217,6 +267,40 @@ def check(catalog: dict) -> list[str]:
         if not current(SHEETS_DIR / f"{pack['id']}.png", sheet(catalog, pack["id"])):
             problems.append(f"sheet for {pack['id']} is missing or stale: run scripts/looks.py export")
     return problems
+
+
+def bundle_problems(catalog: dict, pack: dict, has_parts: bool) -> list[str]:
+    """A bundle (`includes`) is an RC pack that holds other RC packs and no parts of its own: owning it
+    is owning each of them. It must cost less than they do, or it is no bundle. `preview` is the colours
+    a pack's sheet is dressed in."""
+    out: list[str] = []
+    pid = pack["id"]
+    for slot, hexcolour in (pack.get("preview") or {}).items():
+        if slot not in lib.SLOTS or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(hexcolour)):
+            out.append(f"pack {pid}: preview.{slot} is not a slot colour #rrggbb")
+    if pack.get("together") and not has_parts:
+        out.append(f"pack {pid}: a together pack has parts to wear together")
+    inc = pack.get("includes")
+    if inc is None:
+        return out
+    by_id = {p["id"]: p for p in catalog["packs"]}
+    if not isinstance(inc, list) or not inc or len(set(inc)) != len(inc):
+        return out + [f"pack {pid}: includes is a list of pack ids, each once"]
+    if has_parts:
+        out.append(f"pack {pid}: a bundle has no parts of its own (they belong to the packs it includes)")
+    total = 0
+    for other in inc:
+        o = by_id.get(other)
+        if o is None or other == pid or o.get("includes"):
+            out.append(f"pack {pid}: includes {other!r}, which is not a pack of its own in the catalog")
+            continue
+        if not isinstance(o["price"], dict) or "rc" not in o["price"] or o.get("store") != pack.get("store"):
+            out.append(f"pack {pid}: includes {other}, which is not an RC item of the same store")
+            continue
+        total += o["price"]["rc"]
+    if isinstance(pack["price"], dict) and "rc" in pack["price"] and total and pack["price"]["rc"] >= total:
+        out.append(f"pack {pid}: a bundle costs less than the {total} RC of the packs it holds")
+    return out
 
 
 def price_problems(catalog: dict, pack: dict) -> list[str]:
@@ -262,6 +346,58 @@ def lineup(catalog: dict, aliases: list[str], scale: int = 6) -> Image.Image:
     return im
 
 
+#: Three fur colours the Cat Crew contact sheet shows every cat in, and the mixed looks in its last row.
+CAT_FURS = ("#3d4160", "#e8963a", "#e8d4b0")
+CAT_MIXES: tuple[tuple[str, dict[str, str], dict[str, str]], ...] = (
+    ("Chef head, Cowboy hat, Knight armour", {"body": "body.cat_chef", "hat": "hat.cat_cowboy_hat", "outfit": "outfit.cat_knight_armor", "neck": "neck.cat_cowboy_bandana"},
+     {"skin": "#8c93a8", "outfit": "#b9c6d6", "accent": "#d83a4a", "eyes": "#ffe600"}),
+    ("Knight head, Gamer headset on a Chef jacket", {"body": "body.cat_knight", "hat": "hat.cat_gamer_ears", "accessory": "accessory.cat_gamer_headset", "outfit": "outfit.cat_chef_jacket", "neck": "neck.cat_gamer_pendant"},
+     {"skin": "#ff7a1a", "outfit": "#e8e4f0", "accent": "#22e6ff", "eyes": "#39ff14"}),
+    ("Gamer head, Chef toque, Cowboy vest, Starter shades", {"body": "body.cat_gamer", "hat": "hat.cat_chef_toque", "outfit": "outfit.cat_cowboy_vest", "neck": "neck.cat_chef_neckerchief", "accessory": "accessory.shades"},
+     {"skin": "#e8d4b0", "outfit": "#3b2f5a", "accent": "#ff2d78", "eyes": "#22e6ff"}),
+    ("A cat head on the Starter's own clothes", {"body": "body.cat_cowboy", "hat": "hat.beanie", "outfit": "outfit.bomber", "hair": "hair.none"},
+     {"skin": "#c98a6a", "outfit": "#1a1250", "accent": "#ffe600", "eyes": "#0a8fb0"}),
+)
+
+
+def cat_contact_sheet(catalog: dict, scale: int = 5) -> Image.Image:
+    """The Cat Crew on one sheet: each cat whole in three fur colours (a row each), then mixed looks that
+    borrow pieces from other cats and from the Starter, to show the customizing the Shop sells."""
+    try:
+        font = ImageFont.load_default(size=13)
+        big = ImageFont.load_default(size=18)
+    except TypeError:
+        font = big = ImageFont.load_default()
+    cats = [p for p in catalog["packs"] if p.get("together")]
+    tw, th = lib.W * scale, lib.H * scale
+    pad = 10
+    cols = len(cats)
+    rows = len(CAT_FURS) + 1
+    head = 34
+    im = Image.new("RGBA", (cols * (tw + pad) + pad, head + rows * (th + 22 + pad) + pad + 6), (12, 9, 24, 255))
+    d = ImageDraw.Draw(im)
+    d.text((pad, 8), "Cat Crew: four cats, any fur, any outfit (looks/parts.py, scripts/looks.py cats)", fill=(232, 228, 240, 255), font=big)
+    for r, fur in enumerate(CAT_FURS):
+        for c, pack in enumerate(cats):
+            parts = together_parts(catalog, pack["id"])
+            colours = {**sheet_colors(catalog, pack["id"]), "skin": fur}
+            x, y = pad + c * (tw + pad), head + r * (th + 22 + pad)
+            d.rectangle([x - 2, y - 2, x + tw + 1, y + th + 1], fill=(18, 14, 34, 255))
+            im.alpha_composite(lib.compose(parts, "open" if (r + c) % 2 else "closed", colours).resize((tw, th), Image.NEAREST), (x, y))
+            d.text((x, y + th + 4), f"{pack['name']} in {fur}", fill=(168, 168, 192, 255), font=font)
+    y0 = head + len(CAT_FURS) * (th + 22 + pad)
+    for c, (label, pieces, colours) in enumerate(CAT_MIXES[:cols]):
+        parts = {**SHEET_BASE_PARTS, "hair": "hair.none", **pieces}
+        x, y = pad + c * (tw + pad), y0
+        d.rectangle([x - 2, y - 2, x + tw + 1, y + th + 1], fill=(18, 14, 34, 255))
+        im.alpha_composite(lib.compose(parts, "closed", {**SHEET_COLORS, **colours}).resize((tw, th), Image.NEAREST), (x, y))
+        words = label.split(" ")
+        mid = max(1, len(words) // 2)
+        d.text((x, y + th + 3), " ".join(words[:mid]), fill=(168, 168, 192, 255), font=font)
+        d.text((x, y + th + 3 + 14), " ".join(words[mid:]), fill=(168, 168, 192, 255), font=font)
+    return im
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -275,6 +411,9 @@ def main(argv: list[str] | None = None) -> int:
     lu = sub.add_parser("lineup")
     lu.add_argument("out", type=Path)
     lu.add_argument("--aliases", default="cael,main,niba,atlas,pixel,juno")
+    ca = sub.add_parser("cats", help="the Cat Crew contact sheet: each cat in three fur colours, then mixed looks")
+    ca.add_argument("out", type=Path)
+    ca.add_argument("--scale", type=int, default=5)
     av = sub.add_parser("avatar", help="the look as a square profile picture (the default dealt from the alias, or a saved look.json)")
     av.add_argument("alias")
     av.add_argument("out", type=Path)
@@ -286,6 +425,10 @@ def main(argv: list[str] | None = None) -> int:
         look = json.loads(args.look.read_text(encoding="utf-8")) if args.look else lib.default_look(args.alias, catalog)
         lib.avatar(look, args.size).save(args.out)
         print(f"wrote {args.out} ({args.size} x {args.size})")
+        return 0
+    if args.cmd == "cats":
+        cat_contact_sheet(catalog, args.scale).save(args.out)
+        print(f"wrote {args.out}")
         return 0
     if args.cmd == "export":
         n = export(catalog)

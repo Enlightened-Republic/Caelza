@@ -72,6 +72,12 @@ export interface CatalogPack {
   town?: { bay: string; item: string };
   /** A slot a head-and-shoulders look has no place for (shoes, a backpack): owned here, worn in town. */
   town_only?: boolean;
+  /** A bundle (the Cat Crew): the packs it holds. Owning it is owning each of them; it has no parts of its own. */
+  includes?: string[];
+  /** Sold as a whole costume (a Cat Crew cat): the sheet shows it worn together first. */
+  together?: boolean;
+  /** The colours the pack's sheet is dressed in (the cat's own fur and costume colours). */
+  preview?: Partial<Record<Slot, string>>;
 }
 export interface CatalogStore {
   name: string;
@@ -279,6 +285,11 @@ export function ownedPacks(catalog: Catalog, wardrobe: Wardrobe | null): Set<str
     if (isPriced(pack) && !unlocked(pack.id, wardrobe)) continue;
     owned.add(pack.id);
   }
+  // A bundle opens every pack it holds (the Cat Crew: the four cats).
+  for (const pack of catalog.packs) {
+    if (!owned.has(pack.id) || !pack.includes) continue;
+    for (const id of pack.includes) owned.add(id);
+  }
   return owned;
 }
 
@@ -408,9 +419,9 @@ export function lookEquals(a: Look, b: Look): boolean {
 }
 
 /** The packs the owner added (not the starter every wardrobe holds), in catalog order; a town-only
- *  item has nothing to wear here, so it is not one of them. */
+ *  item has nothing to wear here, so it is not one of them, nor is a bundle (the packs it holds are). */
 export function addedPacks(catalog: Catalog, owned: Set<string>): CatalogPack[] {
-  return catalog.packs.filter((p) => p.id !== STARTER && p.status === "available" && owned.has(p.id) && !p.town_only);
+  return catalog.packs.filter((p) => p.id !== STARTER && p.status === "available" && owned.has(p.id) && !p.town_only && !p.includes);
 }
 
 /** The layers a pack has pieces for, in draw order. */
@@ -508,10 +519,16 @@ export type BuyState =
   | "no_resident"; // no resident: an unlock code is the way in
 
 /** What an RC item's card offers. */
-export function buyState(pack: CatalogPack, wardrobe: Wardrobe | null, buyer: Buyer | null): BuyState {
+export function buyState(pack: CatalogPack, wardrobe: Wardrobe | null, buyer: Buyer | null, catalog?: Catalog): BuyState {
   if (unlocked(pack.id, wardrobe)) return "owned";
   const id = bagId(pack);
   if (id && buyer?.bag.includes(id)) return "owned";
+  // A bundle that holds this pack, opened or in the bag, is owning it.
+  for (const bundle of catalog?.packs ?? []) {
+    if (!bundle.includes?.includes(pack.id)) continue;
+    const bundleBag = bagId(bundle);
+    if (unlocked(bundle.id, wardrobe) || (bundleBag && buyer?.bag.includes(bundleBag))) return "owned";
+  }
   if (!buyer?.registered) return "no_resident";
   if (!buyer.spend) return "spend_off";
   const price = rcPrice(pack);
