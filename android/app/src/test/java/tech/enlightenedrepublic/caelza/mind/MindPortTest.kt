@@ -1,14 +1,13 @@
 package tech.enlightenedrepublic.caelza.mind
 
-import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 
 /**
  * Whose Mind is on the port. A phone can have another Mind on the usual port (one in Termux,
@@ -17,33 +16,65 @@ import java.net.ServerSocket
  * the port and the app has to tell it from its own and move.
  */
 class MindPortTest {
-    private val servers = mutableListOf<HttpServer>()
+    private val servers = mutableListOf<ServerSocket>()
 
     @After
-    fun stop() = servers.forEach { it.stop(0) }
+    fun stop() = servers.forEach { it.close() }
 
     /** A Mind that accepts exactly `key` (null: none, a stranger's): `/health` open, `/mcp` behind the bearer. */
     private fun mind(key: String?, toolError: Boolean = false): Int {
-        val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
-        server.createContext("/health") { ex ->
-            val body = """{"status":"ok","version":"0.8.0"}""".toByteArray()
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
-        }
-        server.createContext("/mcp") { ex ->
-            ex.requestBody.readBytes()
-            val ok = key != null && ex.requestHeaders.getFirst("Authorization") == "Bearer $key"
-            val body = when {
-                !ok -> """{"error":"unauthorized"}"""
-                toolError -> """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Error: nope"}],"isError":true}}"""
-                else -> """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"brains\":[]}"}]}}"""
-            }.toByteArray()
-            ex.sendResponseHeaders(if (ok) 200 else 401, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
-        }
-        server.start()
+        val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
         servers += server
-        return server.address.port
+        Thread {
+            while (!server.isClosed) {
+                val socket = try {
+                    server.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                try {
+                    answer(socket, key, toolError)
+                } catch (_: Exception) {
+                } finally {
+                    socket.close()
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        return server.localPort
+    }
+
+    /** One HTTP exchange: the request line, the headers, the body by its length; then the canned answer. */
+    private fun answer(socket: Socket, key: String?, toolError: Boolean) {
+        val input = socket.getInputStream()
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) {
+            val b = input.read()
+            if (b < 0) return
+            head.append(b.toChar())
+        }
+        val lines = head.lines()
+        val path = lines.first().split(' ').getOrElse(1) { "/" }
+        val headers = lines.drop(1).mapNotNull { l -> l.indexOf(':').takeIf { it > 0 }?.let { l.substring(0, it).trim().lowercase() to l.substring(it + 1).trim() } }.toMap()
+        var left = headers["content-length"]?.toIntOrNull() ?: 0
+        val buf = ByteArray(4096)
+        while (left > 0) {
+            val n = input.read(buf, 0, minOf(left, buf.size))
+            if (n < 0) break
+            left -= n
+        }
+        val ok = path == "/health" || (key != null && headers["authorization"] == "Bearer $key")
+        val body = when {
+            path == "/health" -> """{"status":"ok","version":"0.8.0"}"""
+            !ok -> """{"error":"unauthorized"}"""
+            toolError -> """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Error: nope"}],"isError":true}}"""
+            else -> """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"brains\":[]}"}]}}"""
+        }.toByteArray()
+        val status = if (ok) "200 OK" else "401 Unauthorized"
+        socket.getOutputStream().apply {
+            write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write(body)
+            flush()
+        }
     }
 
     @Test
