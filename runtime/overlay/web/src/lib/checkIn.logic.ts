@@ -87,12 +87,20 @@ export function withAgent(s: CheckInSettings, alias: string, on: boolean): Check
   return { ...s, off };
 }
 
-/** One line saying when the agent may write, for the strip under the chat's header. */
+/**
+ * One line saying when the agent may write, for the strip under the chat's header.
+ * It says what a check-in is (the Runtime's check_in.rs): most of them only read what
+ * is new in the agent's notes and cost nothing; a longer look, a full turn of its model,
+ * is due every 6 hours (12 on Caelza Free). This is not the town card's "Lives here"
+ * check-in, which has its own monthly budget.
+ */
 export function summary(s: CheckInSettings, a: Pick<CheckInAgent, "alias" | "name" | "ready" | "every_minutes" | "free"> | null): string {
   const name = a?.name || "Your agent";
   if (!a || !isOn(s, a.alias)) return `${name} doesn't check in on its own. Switch it on to hear from it.`;
   if (!a.ready) return `${name} starts checking in once you two have met.`;
-  const parts = [`${name} looks around ${everyText(a.every_minutes)} and messages you when something exciting happens`];
+  const parts = [
+    `${name} checks what is new ${everyText(a.every_minutes)}, takes a longer look around ${a.free ? "twice a day" : "a few times a day"}, and messages you when something exciting happens`,
+  ];
   if (a.free) parts.push("(Caelza Free: at most every 4 hours)");
   if (s.digest_at) parts.push(`· saved for one update at ${s.digest_at}`);
   if (s.quiet_from && s.quiet_to) parts.push(`· quiet ${s.quiet_from}–${s.quiet_to}`);

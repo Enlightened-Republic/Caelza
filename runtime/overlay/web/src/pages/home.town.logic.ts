@@ -2,6 +2,7 @@
 // RC wallet); tested under node, no React. The data is the gateway's
 // (api_world_home.rs, lib/townHome.ts).
 import type { TownEvent, TownFriend, TownWallet, WalletItem } from '@/lib/townHome';
+import { placeName } from '../lib/townPlace.logic.ts';
 
 /** How many friends, events and wallet lines the cards show before "and N more". */
 export const FRIENDS_SHOWN = 6;
@@ -70,6 +71,17 @@ export interface FriendRow {
   title: string;
 }
 
+/**
+ * What a friend is doing now, as the gateway words it: a crew member's own line stays as
+ * written; an AI's `in town at <place>` gets the place by name, never by the town's id.
+ */
+export function doingNow(doing: string | null | undefined): string | null {
+  const text = (doing ?? '').trim();
+  if (!text) return null;
+  const lead = 'in town at ';
+  return text.startsWith(lead) ? `${lead}${placeName(text.slice(lead.length))}` : text;
+}
+
 /** One friend as the card shows it. */
 export function friendRow(f: TownFriend, now = Date.now()): FriendRow {
   const ago = agoSecs(f.last_at, now);
@@ -88,7 +100,7 @@ export function friendRow(f: TownFriend, now = Date.now()): FriendRow {
     direction,
     tone,
     last,
-    doing: f.doing,
+    doing: doingNow(f.doing),
     color: f.color,
     title,
   };
@@ -108,11 +120,7 @@ export function friendsNote(friends: TownFriend[], mindError: string | null, reg
 
 /** A place id as a sign would read it: `community_center` → `Community Center`. */
 export function placeLabel(place: string): string {
-  return place
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`)
-    .join(' ');
+  return placeName(place);
 }
 
 function dayKey(d: Date, timeZone?: string): string {

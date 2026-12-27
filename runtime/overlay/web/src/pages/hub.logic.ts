@@ -6,6 +6,11 @@
 // part is missing the page says so instead of making anything up.
 import type { HubMap, HubNewsItem, HubPlace, TownHub } from '@/lib/townHub';
 import type { WorldHomeResident } from '@/lib/world';
+import { emptyPlanLine } from '../lib/townBudget.logic.ts';
+import { passportRc, placeName } from '../lib/townPlace.logic.ts';
+
+// A place as the owner reads it: the one helper every town card uses (lib/townPlace.logic.ts).
+export { placeName };
 
 /** How many lines each page shows before "More". */
 export const HUB_SHOWN = 4;
@@ -71,8 +76,8 @@ export function isoMs(iso: string | null | undefined): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
-/** A place id as a sign reads it: `community_center` → `Community Center`, `lot_9` → `Lot 9`. */
-export function placeName(id: string | null | undefined): string {
+/** A kind or a style as a label: `job_pay` → `Job Pay`, `cabin` → `Cabin`. Places go through `placeName`. */
+function words(id: string | null | undefined): string {
   return String(id ?? '')
     .split(/[_\s]+/)
     .filter(Boolean)
@@ -106,9 +111,9 @@ export function passportHead(r: WorldHomeResident | null, hub: TownHub | null): 
   const name = me?.agent?.name || r?.name || hub?.name || r?.agent || '';
   const pid = String(me?.passport?.pid ?? me?.agent?.pid ?? '').toUpperCase();
   let home = 'No plot yet';
-  if (hub?.plot?.lot) home = [`Plot ${hub.plot.lot}`, hub.plot.style ? placeName(hub.plot.style) : ''].filter(Boolean).join(' · ');
+  if (hub?.plot?.lot) home = [`Plot ${hub.plot.lot}`, hub.plot.style ? words(hub.plot.style) : ''].filter(Boolean).join(' · ');
   else if (me?.lease?.lot) home = `Rents lot ${me.lease.lot}`;
-  const rc = rcText(num(hub?.balance) ?? num(me?.passport?.balance) ?? num(me?.passport?.rc));
+  const rc = rcText(num(hub?.balance) ?? num(me?.passport?.balance) ?? passportRc(me));
   const p = r?.presence;
   const inTown = !!p?.in_town;
   let now = 'At home (not in town)';
@@ -156,7 +161,7 @@ const KIND_TAG: Record<string, string> = {
 
 function newsLine(n: HubNewsItem, now: number): HubLine {
   const at = isoMs(n.at);
-  return { key: `n${n.id}`, tag: KIND_TAG[n.kind] ?? placeName(n.kind), text: n.text, when: agoMs(at, now), at };
+  return { key: `n${n.id}`, tag: KIND_TAG[n.kind] ?? words(n.kind), text: n.text, when: agoMs(at, now), at };
 }
 
 function byNewest(a: HubLine, b: HubLine): number {
@@ -208,6 +213,17 @@ export function planRows(hub: TownHub | null, r: WorldHomeResident | null): Plan
     ran: ran.has(`${day.day} ${s.at}`),
     now: !!r?.presence?.in_town && nowAt === s.at,
   }));
+}
+
+/**
+ * Why today's plan is empty, in the Connect card's own words: a budget of 0
+ * turns the day plan off, an agent that lives in town is not asked for one.
+ * Without the gateway's plan report, the short line.
+ */
+export function noPlanLine(hub: TownHub | null): string {
+  const p = hub?.plan;
+  if (!p?.budget) return HUB_WORDS.no_plan;
+  return emptyPlanLine({ budget: p.budget.visits_month, livesOn: p.lives?.on === true, runs: p.runs === true });
 }
 
 /** The last time the town woke the agent, in a line: `Woken 2 h ago: someone replied to its post`. */

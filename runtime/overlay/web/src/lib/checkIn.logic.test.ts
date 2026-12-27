@@ -42,11 +42,14 @@ test("one agent switches off and on without touching the others", () => {
 
 test("the strip says when the agent may write", () => {
   const a = { alias: "pip", name: "Pip", ready: true, every_minutes: 60, free: false };
-  assert.match(summary(DEFAULT_SETTINGS, a), /^Pip looks around every hour and messages you when something exciting happens · quiet 22:00–08:00\.$/);
+  assert.match(summary(DEFAULT_SETTINGS, a), /^Pip checks what is new every hour, takes a longer look around a few times a day, and messages you when something exciting happens · quiet 22:00–08:00\.$/);
   assert.match(summary({ ...DEFAULT_SETTINGS, digest_at: "19:00", cap_per_day: 2 }, a), /one update at 19:00 .* at most 2 a day/);
   assert.match(summary(DEFAULT_SETTINGS, { ...a, ready: false }), /once you two have met/);
   assert.match(summary(withAgent(DEFAULT_SETTINGS, "pip", false), a), /doesn't check in/);
-  assert.match(summary(DEFAULT_SETTINGS, { ...a, free: true, every_minutes: 240 }), /every 4 hours .*Caelza Free/);
+  assert.match(summary(DEFAULT_SETTINGS, { ...a, free: true, every_minutes: 240 }), /every 4 hours.*Caelza Free/);
+  // It never claims a look every hour: the longer look is a few times a day (twice on Caelza Free).
+  assert.doesNotMatch(summary(DEFAULT_SETTINGS, a), /looks around every hour/);
+  assert.match(summary(DEFAULT_SETTINGS, { ...a, free: true, every_minutes: 240 }), /a longer look around twice a day/);
 });
 
 test("ago and unseen", () => {

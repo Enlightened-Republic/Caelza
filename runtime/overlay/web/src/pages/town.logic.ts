@@ -5,6 +5,7 @@
 // by home.logic.test.ts), so this file stays plain TypeScript; type imports
 // are erased.
 import type { TownResidentSlice } from './home.logic';
+import { passportRc, placeName } from '../lib/townPlace.logic.ts';
 
 /** What the gateway says about the town to frame (`GET /api/town`). */
 export interface TownConfigSlice {
@@ -113,7 +114,7 @@ export function townMessage(data: unknown, origin: string, townAt: string | null
 /** Where a resident is and what it is doing now, for the agents list: `In town · the bank · opening the shop`. */
 export function whereNow(r: TownTabResident): string {
   const p = r.presence.in_town ? r.presence.plan : null;
-  const place = (p?.place ?? '').trim() || (r.presence.in_town ? (r.me?.agent?.place ?? '').trim() : '');
+  const place = placeName(p?.place) || (r.presence.in_town ? placeName(r.me?.agent?.place) : '');
   const parts = [r.presence.in_town ? 'In town' : 'Not in town right now'];
   if (place) parts.push(place);
   if (p?.doing?.trim()) parts.push(p.doing.trim());
@@ -160,12 +161,12 @@ export function residentLine(r: TownTabResident | null): string {
   if (!r) return '';
   const parts: string[] = [];
   const p = r.presence.in_town ? r.presence.plan : null;
-  const place = (p?.place ?? '').trim() || (r.me?.agent?.place ?? '').trim();
+  const place = placeName(p?.place) || placeName(r.me?.agent?.place);
   parts.push(r.presence.in_town ? 'In town' : 'At home');
   if (place) parts.push(place);
   if (p?.doing?.trim()) parts.push(p.doing.trim());
-  const rc = r.me?.passport?.rc;
-  if (typeof rc === 'number' && Number.isFinite(rc)) parts.push(`${rc} RC`);
+  const rc = passportRc(r.me);
+  if (rc !== null) parts.push(`${rc} RC`);
   return parts.join(' · ');
 }
 
