@@ -1,0 +1,241 @@
+The chat is still there when you come back, and each message shows when it was sent.
+
+What the owner saw (QA on the phone, 0.8.15): after four messages, a visit to
+another page and back, only the last message and its answer were in the chat.
+Nothing earlier to scroll to, and the same on first opening the chat. And every
+message read the time the chat was opened: one sent at 4:42 showed 5:28:21 PM
+after coming back at 5:28.
+
+Why. After every turn the Runtime replaces the conversation it keeps with what
+the model still holds in its context (gateway ws.rs,
+persist_agent_conversation_state), and that is capped by a message count and a
+token budget with every tool call and tool answer counted, so a turn or two
+with a few tools can be all of it. The dashboard showed exactly that list. The
+same rewrite (session_sqlite.rs rewrite_messages_on)
+gives every kept row the time of the rewrite, and the dashboard ignored even
+that and made up times counting back one second each from "now".
+
+What changed (the rules are overlay: lib/chatHistory.logic.ts with its test,
+components/EarlierMessages.tsx):
+
+- The device keeps its own copy of each conversation (the newest 400 bubbles,
+  fewer when the text is very long; it kept 100 before and threw them away on
+  every open). When the chat opens, what the Runtime still has is laid over
+  the end of that copy, so the earlier messages are still there. A row both
+  sides have keeps the device's time and id.
+- The chat opens on the newest 40 messages with a "Show 40 earlier messages"
+  line above them, 40 more per tap.
+- A message shows the time it was sent: the device's own record, or the
+  "[CURRENT DATE & TIME: ...]" stamp the Runtime keeps on the owner's turns.
+  Where neither exists (an agent's reply first seen on another device) the
+  bubble shows no time instead of a wrong one. Today's messages show the time
+  ("4:42 PM"); older ones show the day too ("Dec 3, 9:05 AM").
+- Copies saved by an older version carry the made-up times; those are dropped
+  the first time the copy is read.
+- A cleared chat stays cleared: when the Runtime has no messages for the
+  conversation nothing is shown, and Clear still empties the device's copy.
+  A device copy that does not line up with the Runtime's is not used.
+
+What the Runtime keeps is not changed here: the model's context is as it was,
+and a second device still only gets what the Runtime has.
+
+diff --git a/web/src/contexts/AgentContext.tsx b/web/src/contexts/AgentContext.tsx
+index 0db5c66..d410fdf 100644
+--- a/web/src/contexts/AgentContext.tsx
++++ b/web/src/contexts/AgentContext.tsx
+@@ -46,6 +46,7 @@ import {
+   saveChatHistory,
+   uiMessagesToPersisted,
+ } from '@/lib/chatHistoryStorage';
++import { mergeHistory } from '@/lib/chatHistory.logic';
+ 
+ export interface ChatMessage {
+   id: string;
+@@ -55,6 +56,8 @@ export interface ChatMessage {
+   markdown?: boolean;
+   toolCall?: ToolCallInfo;
+   timestamp: Date;
++  /** No record of when this was sent (lib/chatHistory.logic.ts): the bubble shows no time. */
++  timeUnknown?: boolean;
+   /** True for messages composed locally in the web UI (verbatim user input).
+    *  Such content never carries the gateway's `[timestamp]` prefix, so the
+    *  bubble must NOT run stripServerTimestamp on it — otherwise a user message
+@@ -343,7 +346,9 @@ export function AgentProvider({
+         setSessionPersistence(res.session_persistence);
+         if (res.session_persistence) {
+           if (localMessageMutationVersionRef.current === hydrationStartedAtMutationVersion) {
+-            setMessages(persistedToUiMessages(mapServerMessagesToPersisted(res.messages)));
++            // The Runtime keeps only what the model still holds, so the earlier messages come
++            // from the device's own copy, with the Runtime's rows laid over its end.
++            setMessages(persistedToUiMessages(mergeHistory(loadChatHistory(sid), mapServerMessagesToPersisted(res.messages))));
+           }
+         } else if (!res.session_persistence) {
+           setMessages((prev) => {
+diff --git a/web/src/lib/chatHistoryStorage.ts b/web/src/lib/chatHistoryStorage.ts
+index 16e82e2..fa58e38 100644
+--- a/web/src/lib/chatHistoryStorage.ts
++++ b/web/src/lib/chatHistoryStorage.ts
+@@ -1,7 +1,7 @@
+ import type { SessionMessageRow } from '@/types/api';
+ import { generateUUID } from '@/lib/uuid';
++import { KEEP_CHARS, STORE_VERSION, dropMadeUpTimes, forStorage, sentTimes } from '@/lib/chatHistory.logic';
+ 
+-const MAX_MESSAGES = 100;
+ const PREFIX = 'caelza_chat_history_v1:';
+ 
+ export interface PersistedChatBubble {
+@@ -15,6 +15,8 @@ export interface PersistedChatBubble {
+   local?: boolean;
+   toolCall?: { name: string; args?: unknown; output?: string };
+   timestamp: string;
++  /** No record of when this was sent (lib/chatHistory.logic.ts): the bubble shows no time. */
++  timeUnknown?: boolean;
+ }
+ 
+ function storageKey(sessionId: string): string {
+@@ -25,20 +27,27 @@ export function loadChatHistory(sessionId: string): PersistedChatBubble[] {
+   try {
+     const raw = localStorage.getItem(storageKey(sessionId));
+     if (!raw) return [];
+-    const parsed = JSON.parse(raw) as { messages?: PersistedChatBubble[] };
++    const parsed = JSON.parse(raw) as { v?: number; messages?: PersistedChatBubble[] };
+     if (!parsed.messages?.length) return [];
+-    return parsed.messages;
++    // A copy written before the device kept real times carries made-up ones: those are dropped.
++    return parsed.v === STORE_VERSION ? parsed.messages : dropMadeUpTimes(parsed.messages);
+   } catch {
+     return [];
+   }
+ }
+ 
+ export function saveChatHistory(sessionId: string, messages: PersistedChatBubble[]): void {
++  // The device's own copy of the conversation: the Runtime keeps only what the model still
++  // holds, so this is where the earlier messages live (lib/chatHistory.logic.ts).
+   try {
+-    const slice = messages.slice(-MAX_MESSAGES);
+-    localStorage.setItem(storageKey(sessionId), JSON.stringify({ messages: slice }));
++    localStorage.setItem(storageKey(sessionId), JSON.stringify({ v: STORE_VERSION, messages: forStorage(messages) }));
+   } catch {
+-    // QuotaExceeded or private mode
++    // The device's storage is full: keep the newest part rather than nothing.
++    try {
++      localStorage.setItem(storageKey(sessionId), JSON.stringify({ v: STORE_VERSION, messages: forStorage(messages, KEEP_CHARS / 8) }));
++    } catch {
++      // Private mode: nothing is kept.
++    }
+   }
+ }
+ 
+@@ -65,17 +74,25 @@ export function isTrimBreadcrumb(content: string): boolean {
+     || /^\[[^\]\n]*(omitted|trimmed)[^\]\n]*context[^\]\n]*\]$/i.test(text);
+ }
+ 
+-/** Map server-persisted rows into UI messages (timestamps are synthetic for ordering). */
++/**
++ * Map server-persisted rows into UI messages. A row keeps the time it was sent where the
++ * Runtime has a record of it (sentTimes); where it has none the timestamp only keeps the
++ * order and the bubble is marked `timeUnknown`, so it shows no time instead of a made-up one.
++ */
+ export function mapServerMessagesToPersisted(rows: SessionMessageRow[]): PersistedChatBubble[] {
+   const base = Date.now() - rows.length * 1000;
++  const sent = sentTimes(rows);
+   const out: PersistedChatBubble[] = [];
+   let idx = 0;
++  let at = -1;
+   for (const row of rows) {
++    at += 1;
+     if (row.role === 'system') continue;
+     // The Runtime's note to the model that older turns were dropped is the model's, not a
+     // message from the owner.
+     if (row.role === 'user' && isTrimBreadcrumb(row.content)) continue;
+-    const ts = new Date(base + idx * 1000).toISOString();
++    const known = sent[at] ?? null;
++    const ts = known ?? new Date(base + idx * 1000).toISOString();
+     idx += 1;
+     if (row.role === 'user') {
+       out.push({
+@@ -101,6 +118,7 @@ export function mapServerMessagesToPersisted(rows: SessionMessageRow[]): Persist
+         timestamp: ts,
+       });
+     }
++    if (!known) out[out.length - 1]!.timeUnknown = true;
+   }
+   return out;
+ }
+@@ -116,6 +134,7 @@ export function persistedToUiMessages(
+   local?: boolean;
+   toolCall?: { name: string; args?: unknown; output?: string };
+   timestamp: Date;
++  timeUnknown?: boolean;
+ }> {
+   return rows.map((m) => ({
+     id: m.id,
+@@ -126,6 +145,7 @@ export function persistedToUiMessages(
+     local: m.local,
+     toolCall: m.toolCall,
+     timestamp: new Date(m.timestamp),
++    timeUnknown: m.timeUnknown,
+   }));
+ }
+ 
+@@ -140,6 +160,7 @@ export function uiMessagesToPersisted(
+     ephemeral?: boolean;
+     toolCall?: { name: string; args?: unknown; output?: string };
+     timestamp: Date;
++    timeUnknown?: boolean;
+   }>,
+ ): PersistedChatBubble[] {
+   return messages
+@@ -158,5 +179,6 @@ export function uiMessagesToPersisted(
+       local: m.local,
+       toolCall: m.toolCall,
+       timestamp: m.timestamp.toISOString(),
++      timeUnknown: m.timeUnknown,
+     }));
+ }
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 956dc6b..38f2aad 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -22,6 +22,8 @@ import ToolCallCard from '@/components/ToolCallCard';
+ import ApprovalBanner from '@/components/ApprovalBanner';
+ import { resolveContextBarState } from '@/lib/contextBar';
+ import SessionPicker from '@/components/SessionPicker';
++import { EarlierMessages, useEarlierMessages } from '@/components/EarlierMessages';
++import { timeCaption } from '@/lib/chatHistory.logic';
+ import { AgentLook } from '@/looks/Look';
+ import { useAgentName } from '@/lib/agentName';
+ import { emptyChatLine, withAgentName } from '@/lib/activeChat.logic';
+@@ -218,6 +220,8 @@ export function AgentChatInner({
+   const optionsCount = optionsBadge(waitingNotes, optionsOpen);
+ 
+   const messagesEndRef = useRef<HTMLDivElement>(null);
++  // The chat opens on its newest messages; the earlier ones are one tap away.
++  const earlier = useEarlierMessages(messages.filter((msg) => showToolActivity || !msg.toolCall), sessionId);
+   const inputRef = useRef<HTMLTextAreaElement>(null);
+   const modelDropdownRef = useRef<HTMLDivElement>(null);
+ 
+@@ -763,8 +767,8 @@ export function AgentChatInner({
+           </div>
+         )}
+ 
+-        {messages
+-          .filter((msg) => showToolActivity || !msg.toolCall)
++        <EarlierMessages hidden={earlier.hidden} onMore={earlier.more} />
++        {earlier.shown
+           .map((msg, idx) => (
+             <MessageItem
+               key={msg.id}
+@@ -1042,9 +1046,9 @@ const MessageItem = memo(function MessageItem({
+           ) : (
+             <p className={`${compact ? 'text-xs' : 'text-sm'} whitespace-pre-wrap break-words leading-relaxed`}>{cleanContent}</p>
+           )}
+-          {!compact && (
+-            <p className="text-[10px] mt-1.5 text-pc-text-faint">
+-              {msg.timestamp.toLocaleTimeString()}
++          {!compact && !msg.timeUnknown && (
++            <p className="text-[10px] mt-1.5 text-pc-text-faint" title={msg.timestamp.toLocaleString()}>
++              {timeCaption(msg.timestamp, new Date())}
+             </p>
+           )}
+         </div>
