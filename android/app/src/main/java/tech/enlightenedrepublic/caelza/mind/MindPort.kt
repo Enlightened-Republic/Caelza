@@ -83,8 +83,8 @@ object MindProbe {
     }
 
     /** The agents among `tokens` (alias to key) whose key the service on `port` does not accept. */
-    fun refused(port: Int, tokens: Map<String, String>, accepts: (Int, String) -> Boolean = { p, t -> accepts(p, t) }): List<String> =
-        tokens.filter { (_, token) -> !accepts(port, token) }.keys.sorted()
+    fun refused(port: Int, tokens: Map<String, String>, check: (Int, String) -> Boolean = { p, t -> MindProbe.accepts(p, t) }): List<String> =
+        tokens.filter { (_, token) -> !check(port, token) }.keys.sorted()
 
     /** What the owner reads when the Mind that answers is not this app's own. */
     fun notOurs(port: Int, agents: List<String>): String =
