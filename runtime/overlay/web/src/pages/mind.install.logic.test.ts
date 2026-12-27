@@ -63,7 +63,8 @@ test('inside the app the shell answers for the install, in the gateway\'s shape'
   assert.deepEqual(parseAppMind<Report>('{"can_install":true}'), { can_install: true, running: false, log: [] });
 
   // Asking starts the job a moment later on the app's side: the page polls from a report that already runs.
-  const starting = appMindStarting({ ...report!, error: 'last time failed' });
+  // (assert.deepEqual above narrowed `report` to the literal it was compared with)
+  const starting = appMindStarting<Report>({ ...report!, error: 'last time failed' });
   assert.equal(starting.running, true);
   assert.equal(starting.stage, 'release');
   assert.equal(starting.error, null);
