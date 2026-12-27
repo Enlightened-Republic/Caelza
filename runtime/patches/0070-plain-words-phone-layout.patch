@@ -82,24 +82,30 @@ index da4a704..86357d0 100644
  
        {/* Inline facts — hidden on the narrowest viewports to keep the row clean */}
 diff --git a/web/src/components/AgentDrawer.tsx b/web/src/components/AgentDrawer.tsx
-index 0db81c5..720ec1b 100644
+index 0db81c5..4e02b84 100644
 --- a/web/src/components/AgentDrawer.tsx
 +++ b/web/src/components/AgentDrawer.tsx
-@@ -29,8 +29,13 @@ import { Badge } from '@/components/ui';
- import { t } from '@/lib/i18n';
- import { formatRelative, formatUsd } from '@/lib/format';
- import { AgentNameText } from '@/lib/agentName';
+@@ -1,6 +1,9 @@
+ import { useEffect, useRef } from 'react';
+ import type { ReactNode, ComponentType } from 'react';
+ import { Link } from 'react-router-dom';
 +import { brainWords, type NameCatalog } from '@/lib/plainWords.logic';
 +import { useSimple } from '@/lib/simple';
 +import catalogJson from '@/pages/setup/models.json';
- import EntityLink from './EntityLink';
+ import {
+   useFocusTrap,
+   FOCUSABLE_SELECTOR_FORM,
+@@ -79,6 +82,9 @@ function DetailGroup({
+   );
+ }
  
++// The catalog's names for a brain, read once (lib/plainWords.logic.ts).
 +const modelCatalog = catalogJson as unknown as NameCatalog;
 +
- export interface AgentDrawerProps {
-   /** The agent to show. When null the drawer is closed (renders nothing). */
-   agent: AgentSummary | null;
-@@ -87,6 +92,8 @@ export default function AgentDrawer({
+ export default function AgentDrawer({
+   agent,
+   onClose,
+@@ -87,6 +93,8 @@ export default function AgentDrawer({
  }: AgentDrawerProps) {
    const panelRef = useRef<HTMLDivElement>(null);
    const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -108,7 +114,7 @@ index 0db81c5..720ec1b 100644
  
    const open = agent !== null;
  
-@@ -149,7 +156,11 @@ export default function AgentDrawer({
+@@ -149,7 +157,11 @@ export default function AgentDrawer({
                >
                  <AgentNameText alias={agent.alias} />
                </EntityLink>
