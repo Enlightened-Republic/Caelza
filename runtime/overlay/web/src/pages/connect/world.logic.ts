@@ -5,11 +5,11 @@
 // config writes for it and the budget, and the agent's plan as lines. Lives
 // here: the toggle's config writes, the check-ins a month it would cost over
 // the owner's hours (the same rule as the Runtime's), and the words for it.
+// One list of words for ids, keys and times, shared by every page (a real import: node runs this file's tests).
+import { logWhen } from "../../lib/plainWords.logic.ts";
 import type { Slot } from "@/looks/looks.logic";
 import type { WorldLook, WorldPlanNow, WorldPresence, WorldSlot, WorldTagColor } from "@/lib/world";
 import type { PatchOp } from "./connect.logic";
-// One list of words for ids, keys and times, shared by every page (a real import: node runs this file's tests).
-import { logWhen } from "../../lib/plainWords.logic.ts";
 
 /** The town, as the Runtime's default names it. */
 export const TOWN_URL = "https://etherhollow.enlightenedrepublic.online";

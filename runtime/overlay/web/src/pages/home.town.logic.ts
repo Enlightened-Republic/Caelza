@@ -1,9 +1,9 @@
 // Pure helpers for Home's town cards (friends in town, the town's calendar, one
 // RC wallet); tested under node, no React. The data is the gateway's
 // (api_world_home.rs, lib/townHome.ts).
-import type { TownEvent, TownFriend, TownWallet, WalletItem } from '@/lib/townHome';
 // One list of words for ids and keys, shared by every page (a real import: node runs this file's tests).
 import { tidyKey, townOnlyWord, walletKindWords } from '../lib/plainWords.logic.ts';
+import type { TownEvent, TownFriend, TownWallet, WalletItem } from '@/lib/townHome';
 
 /** How many friends, events and wallet lines the cards show before "and N more". */
 export const FRIENDS_SHOWN = 6;

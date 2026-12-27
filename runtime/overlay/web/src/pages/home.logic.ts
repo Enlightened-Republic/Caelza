@@ -1,9 +1,9 @@
 // Pure helpers for the Home and Procedures pages; tested under node, no React.
+// One list of words for ids and keys, shared by every page (a real import: node runs this file's tests).
+import { chatWithWords } from '../lib/plainWords.logic.ts';
 import type { BodiesStatus, BodyDevice } from '@/lib/bodies';
 import type { MindDigestCommitment, MindStatus } from '@/lib/mind';
 import type { SopRunSummary } from '@/lib/sops';
-// One list of words for ids and keys, shared by every page (a real import: node runs this file's tests).
-import { chatWithWords } from '../lib/plainWords.logic.ts';
 
 export type Tone = 'ok' | 'warn' | 'error' | 'neutral';
 

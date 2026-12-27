@@ -4,10 +4,10 @@
 // tab grid, short pages). Tested under node, no React. Every line here comes
 // from the gateway's answers (`/api/world/home`, `/api/world/hub`); when a
 // part is missing the page says so instead of making anything up.
-import type { HubMap, HubNewsItem, HubPlace, TownHub } from '@/lib/townHub';
-import type { WorldHomeResident } from '@/lib/world';
 // One list of words for ids and names, shared by every page (a real import: node runs this file's tests).
 import { personName } from '../lib/plainWords.logic.ts';
+import type { HubMap, HubNewsItem, HubPlace, TownHub } from '@/lib/townHub';
+import type { WorldHomeResident } from '@/lib/world';
 
 /** How many lines each page shows before "More". */
 export const HUB_SHOWN = 4;
