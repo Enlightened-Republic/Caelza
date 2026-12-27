@@ -58,20 +58,13 @@ writes web/src/contexts/themes.json from it), so that file needs no patch
 hunk of its own.
 
 diff --git a/web/src/components/AgentCard.tsx b/web/src/components/AgentCard.tsx
-index da4a704..86357d0 100644
+index da4a704..e73df67 100644
 --- a/web/src/components/AgentCard.tsx
 +++ b/web/src/components/AgentCard.tsx
-@@ -13,6 +13,7 @@ import { formatUsd } from '@/lib/format';
- import { t } from '@/lib/i18n';
- import { AgentLook } from '@/looks/Look';
- import { useAgentName } from '@/lib/agentName';
+@@ -1 +1,2 @@
 +import { BrainLine } from '@/components/PlainWords';
- 
- export interface AgentCardProps {
-   agent: AgentSummary;
-@@ -97,9 +98,8 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
-             {agent.enabled ? t('agent.enabled') : t('agent.disabled')}
-           </Badge>
+ import {
+@@ -99,5 +100,4 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
          </div>
 -        <span className="block text-xs truncate font-mono text-pc-text-muted">
 -          {agent.modelProvider || t('agent.no_model_provider')}
@@ -79,8 +72,6 @@ index da4a704..86357d0 100644
 +        {/* Simple: "Anthropic" or "On this device"; Advanced: the provider's id, as before. */}
 +        <BrainLine provider={agent.modelProvider} empty={t('agent.no_model_provider')} />
        </div>
- 
-       {/* Inline facts — hidden on the narrowest viewports to keep the row clean */}
 diff --git a/web/src/components/AgentDrawer.tsx b/web/src/components/AgentDrawer.tsx
 index 0db81c5..4e02b84 100644
 --- a/web/src/components/AgentDrawer.tsx
