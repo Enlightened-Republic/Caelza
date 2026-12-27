@@ -35,8 +35,8 @@ def pixels(im) -> list:
 
 PACKS = {p["id"]: p for p in CATALOG["packs"]}
 STORE = CATALOG["stores"]["cat-crew"]
-PRICE = 400
-BUNDLE = 1400
+PRICE = 500
+BUNDLE = 1750
 
 
 def parts_of(pack: str) -> list[dict]:
@@ -44,6 +44,7 @@ def parts_of(pack: str) -> list[dict]:
 
 
 def test_the_shelf_is_four_cats_and_a_bundle_by_gion_in_rc():
+    assert STORE["rarity"] == "rare" and "Rare Collection" in STORE["name"]
     assert STORE["maker"] == "gion" and STORE["bay"] == "bay_gion_cats", "its own bay: the clothing shelf's sync never touches it"
     shelf = [p["id"] for p in CATALOG["packs"] if p.get("store") == "cat-crew"]
     assert shelf == [f"eh_cat_{c}" for c in CATS] + ["eh_cat_crew"]
@@ -52,6 +53,7 @@ def test_the_shelf_is_four_cats_and_a_bundle_by_gion_in_rc():
         assert p["maker"] == "gion" and p["unlock"] == "rc" and p["status"] == "available"
         assert p["town"] == {"bay": STORE["bay"], "item": pid[3:]}, "the town item is the pack without eh_"
         assert set(p["price"]) == {"rc"}, "RC only, as the clothing shelf"
+        assert p["rarity"] == "rare" and p["blurb"].startswith("Rare."), "a rare collection, said in the data and in the words"
     assert [PACKS[f"eh_cat_{c}"]["price"] for c in CATS] == [{"rc": PRICE}] * 4
     assert PACKS["eh_cat_crew"]["price"] == {"rc": BUNDLE} and BUNDLE < PRICE * 4
     assert not re.search(r'"usd"|\$\d', json.dumps([PACKS[p] for p in shelf]))
@@ -177,6 +179,6 @@ def test_the_runtime_and_the_dashboard_open_a_bundles_packs_by_the_same_rule():
 
 def test_the_design_doc_says_what_the_town_must_do_and_what_hailey_decides():
     for needed in ("cat_gamer", "cat_knight", "cat_cowboy", "cat_chef", "cat_crew", "bay_gion_cats", "cat_crew_items.json",
-                   "sync_town.mjs", "400 RC", "1,400 RC", "Open decisions", "eh_cat_crew", "unlock", "contact sheet"):
+                   "sync_town.mjs", "500 RC", "1,750 RC", "Open decisions", "eh_cat_crew", "unlock", "contact sheet"):
         assert needed in DESIGN, needed
     assert (REPO_ROOT / "docs" / "design" / "screens" / "cat-crew-contact-sheet.png").is_file()

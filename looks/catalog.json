@@ -379,13 +379,14 @@
     {
       "id": "eh_cat_gamer",
       "name": "Gamer Cat",
-      "blurb": "A black cat with a glowing headset: a cat head in any fur, a cat-ear headband, a headset with a mic, a hoodie with a d-pad on the chest and a console pendant.",
+      "blurb": "Rare. A black cat with a glowing headset: a cat head in any fur, a cat-ear headband, a headset with a mic, a hoodie with a d-pad on the chest and a console pendant.",
       "price": {
-        "rc": 400
+        "rc": 500
       },
       "status": "available",
       "unlock": "rc",
       "maker": "gion",
+      "rarity": "rare",
       "store": "cat-crew",
       "town": {
         "bay": "bay_gion_cats",
@@ -403,13 +404,14 @@
     {
       "id": "eh_cat_knight",
       "name": "Knight Cat",
-      "blurb": "A tabby in plate: a striped cat head, a cat-eared helm with a crest, armour with the cat badge in gold and a steel gorget.",
+      "blurb": "Rare. A tabby in plate: a striped cat head, a cat-eared helm with a crest, armour with the cat badge in gold and a steel gorget.",
       "price": {
-        "rc": 400
+        "rc": 500
       },
       "status": "available",
       "unlock": "rc",
       "maker": "gion",
+      "rarity": "rare",
       "store": "cat-crew",
       "town": {
         "bay": "bay_gion_cats",
@@ -427,13 +429,14 @@
     {
       "id": "eh_cat_cowboy",
       "name": "Cowboy Cat",
-      "blurb": "A pointed cat out west: a dark-masked cat head, a cowboy hat with the ears poking through, a vest with the sheriff's star and a polka-dot bandana.",
+      "blurb": "Rare. A pointed cat out west: a dark-masked cat head, a cowboy hat with the ears poking through, a vest with the sheriff's star and a polka-dot bandana.",
       "price": {
-        "rc": 400
+        "rc": 500
       },
       "status": "available",
       "unlock": "rc",
       "maker": "gion",
+      "rarity": "rare",
       "store": "cat-crew",
       "town": {
         "bay": "bay_gion_cats",
@@ -451,13 +454,14 @@
     {
       "id": "eh_cat_chef",
       "name": "Chef Cat",
-      "blurb": "A bicolour cat in the kitchen: a blazed cat head, a toque with cat ears, a double-breasted jacket with a red apron and a neckerchief.",
+      "blurb": "Rare. A bicolour cat in the kitchen: a blazed cat head, a toque with cat ears, a double-breasted jacket with a red apron and a neckerchief.",
       "price": {
-        "rc": 400
+        "rc": 500
       },
       "status": "available",
       "unlock": "rc",
       "maker": "gion",
+      "rarity": "rare",
       "store": "cat-crew",
       "town": {
         "bay": "bay_gion_cats",
@@ -475,13 +479,14 @@
     {
       "id": "eh_cat_crew",
       "name": "Cat Crew",
-      "blurb": "All four cats and every piece they wear (17 in all): Gamer, Knight, Cowboy and Chef, for 1400 RC instead of 1600. Own it and every cat's pieces are in your wardrobe.",
+      "blurb": "Rare. All four cats and every piece they wear (17 in all): Gamer, Knight, Cowboy and Chef, for 1750 RC instead of 2000. Own it and every cat's pieces are in your wardrobe.",
       "price": {
-        "rc": 1400
+        "rc": 1750
       },
       "status": "available",
       "unlock": "rc",
       "maker": "gion",
+      "rarity": "rare",
       "store": "cat-crew",
       "town": {
         "bay": "bay_gion_cats",
@@ -1163,9 +1168,10 @@
       "bay": "bay_gion_clothing"
     },
     "cat-crew": {
-      "name": "Gion's Cat Crew",
+      "name": "Gion's Cat Crew (Rare Collection)",
       "maker": "gion",
-      "blurb": "Gion's four PNGtuber cats, built to be dressed: each one is a cat head in whatever fur colour you pick plus that cat's costume, one piece per layer. Wear them whole, mix them with each other and with any clothes you own, recolour all of it.",
+      "rarity": "rare",
+      "blurb": "A rare collection. Gion's four PNGtuber cats, built to be dressed: each one is a cat head in whatever fur colour you pick plus that cat's costume, one piece per layer. Wear them whole, mix them with each other and with any clothes you own, recolour all of it.",
       "bay": "bay_gion_cats"
     }
   }

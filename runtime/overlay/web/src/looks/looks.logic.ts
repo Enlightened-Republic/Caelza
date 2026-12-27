@@ -74,6 +74,8 @@ export interface CatalogPack {
   town_only?: boolean;
   /** A bundle (the Cat Crew): the packs it holds. Owning it is owning each of them; it has no parts of its own. */
   includes?: string[];
+  /** "rare" for a limited-run collection (the Cat Crew): priced above the everyday shelf and labelled Rare in the Shop. */
+  rarity?: "rare";
   /** Sold as a whole costume (a Cat Crew cat): the sheet shows it worn together first. */
   together?: boolean;
   /** The colours the pack's sheet is dressed in (the cat's own fur and costume colours). */
@@ -82,6 +84,7 @@ export interface CatalogPack {
 export interface CatalogStore {
   name: string;
   maker: string;
+  rarity?: "rare";
   blurb: string;
   bay: string;
 }

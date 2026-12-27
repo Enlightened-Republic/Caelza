@@ -1,6 +1,6 @@
 # The Cat Crew in the Shop: Gion's cats, built to be dressed
 
-Status: **built on the Caelza side; waiting on Hailey's prices and one town-side shelf** (2026-12-26).
+Status: **built on the Caelza side; prices settled as a rare collection (2026-12-26); the town shelf `bay_gion_cats` is added in the world repo** (2026-12-26).
 
 Hailey, 2026-12-26: *"put some for sale on the caelza shop with the option to
 customize them."* This updates her 2026-11-29 call that the Shop's shelf is not
@@ -23,13 +23,13 @@ toque with ears. The Shop sells them as a **cat head plus that cat's costume**, 
 and a bundle. All redrawn natively on Caelza's 40 x 44 bust (not scaled down from the 640 x 704
 art), in the house style: limited palette, outlined silhouette.
 
-| Pack | Pieces (layer) | Slots it recolours | RC (suggested) |
+| Pack | Pieces (layer) | Slots it recolours | RC |
 |---|---|---|---|
-| `eh_cat_gamer` Gamer Cat | Gamer Cat head (body), Cat-ear headband (hat), Gamer headset (accessory), Gamer hoodie (outfit), Console pendant (neck) | skin; accent is the glow; outfit the hoodie | 400 |
-| `eh_cat_knight` Knight Cat | Knight Cat head, Cat-ear helm (hat), Knight armour (outfit), Steel gorget (neck) | skin; outfit is the steel, accent the crest and the red panel | 400 |
-| `eh_cat_cowboy` Cowboy Cat | Cowboy Cat head, Cowboy hat (hat), Cowboy vest (outfit), Bandana (neck) | skin; outfit the leather, accent the hat band and the bandana | 400 |
-| `eh_cat_chef` Chef Cat | Chef Cat head, Chef toque (hat), Chef jacket (outfit), Neckerchief (neck) | skin; outfit the whites, accent the apron and the neckerchief | 400 |
-| `eh_cat_crew` Cat Crew | all four packs, 17 pieces; no parts of its own | everything above | 1,400 (instead of 1,600) |
+| `eh_cat_gamer` Gamer Cat | Gamer Cat head (body), Cat-ear headband (hat), Gamer headset (accessory), Gamer hoodie (outfit), Console pendant (neck) | skin; accent is the glow; outfit the hoodie | 500 |
+| `eh_cat_knight` Knight Cat | Knight Cat head, Cat-ear helm (hat), Knight armour (outfit), Steel gorget (neck) | skin; outfit is the steel, accent the crest and the red panel | 500 |
+| `eh_cat_cowboy` Cowboy Cat | Cowboy Cat head, Cowboy hat (hat), Cowboy vest (outfit), Bandana (neck) | skin; outfit the leather, accent the hat band and the bandana | 500 |
+| `eh_cat_chef` Chef Cat | Chef Cat head, Chef toque (hat), Chef jacket (outfit), Neckerchief (neck) | skin; outfit the whites, accent the apron and the neckerchief | 500 |
+| `eh_cat_crew` Cat Crew | all four packs, 17 pieces; no parts of its own | everything above | 1,750 (instead of 2,000) |
 
 Maker `gion` on every one; the Shop says "by Gion". RC only, like the clothing shelf: no dollar
 price anywhere.
@@ -87,7 +87,7 @@ flows"), through the same gateway routes; a second store section, "Gion's Cat Cr
 rendered by the Shop from the catalog's `stores` block with the same buy -> confirm -> pay cards
 (the cat cards span two columns for their sheet: the whole costume first, then each piece).
 
-1. The owner taps **Buy for 400 RC**, then **Pay 400 RC**; the gateway, with the resident's key,
+1. The owner taps **Buy for 500 RC**, then **Pay 500 RC**; the gateway, with the resident's key,
    walks the agent to the bay, `buy`s `cat_gamer`, and the wardrobe records `rc:<ledger line>`.
 2. The pack's pieces are on every agent's customizer under Looks, in the owner's colours.
 3. `eh_cat_crew` is bought the same way as `cat_crew`; the passport bag then holds
@@ -110,11 +110,11 @@ tests untouched.
 ```json
 { "maker": "gion",
   "items": [
-    { "id": "cat-gamer",  "name": "Gamer Cat",   "blurb": "...", "price_rc": 400 },
-    { "id": "cat-knight", "name": "Knight Cat",  "blurb": "...", "price_rc": 400 },
-    { "id": "cat-cowboy", "name": "Cowboy Cat",  "blurb": "...", "price_rc": 400 },
-    { "id": "cat-chef",   "name": "Chef Cat",    "blurb": "...", "price_rc": 400 },
-    { "id": "cat-crew",   "name": "Cat Crew",    "blurb": "...", "price_rc": 1400 } ] }
+    { "id": "cat-gamer",  "name": "Gamer Cat",   "blurb": "...", "price_rc": 500 },
+    { "id": "cat-knight", "name": "Knight Cat",  "blurb": "...", "price_rc": 500 },
+    { "id": "cat-cowboy", "name": "Cowboy Cat",  "blurb": "...", "price_rc": 500 },
+    { "id": "cat-chef",   "name": "Chef Cat",    "blurb": "...", "price_rc": 500 },
+    { "id": "cat-crew",   "name": "Cat Crew",    "blurb": "...", "price_rc": 1750 } ] }
 ```
 
 **`world/_tools/agent_api/sync_town.mjs`**: after the clothing bay, one more bay, built the same way:
@@ -140,24 +140,28 @@ match, with a 409 showing the town's). Until the town publishes the bay, an RC p
 town's "no such item"; unlock codes are unaffected. This PR does not touch the town server, the
 ledger, passports or any storefront.
 
-## Prices, and the choice Hailey has
+## Prices: a rare collection
 
-Suggested, for Hailey to approve or change (it is one number per pack in
-`looks/catalog.json`, and the same number in the town's file):
+Hailey, 2026-12-26: pricing is up to us, comparable to the existing Shop items, and a "rare
+collection" priced a bit higher is fine. So:
 
-- **400 RC per cat.** A cat is a head plus three or four costume pieces. Compared with the clothing
-  shelf (a hat 120 to 140, a jacket 200 to 320, a choker 90), a whole costume plus the head for 400 is
-  about 80 to 100 RC a piece: generous for a pack that is also a character.
-- **1,400 RC for the bundle,** 200 under buying the four (12.5 % off).
+- **500 RC per cat.** The clothing shelf runs 90 to 320 RC a piece (a hat 120 to 140, a jacket 200
+  to 320, a choker 90). A cat is a head plus three or four costume pieces, 80 to 100 RC a piece even
+  at 500, so it is a "rare" step up from the shelf without being out of line.
+- **1,750 RC for the bundle,** 250 under buying the four (12.5 % off).
+- **Rare** is said three ways: `"rarity": "rare"` on the store and on each pack in
+  `looks/catalog.json`, the store's name ("Gion's Cat Crew (Rare Collection)") and "Rare." opening each
+  pack's blurb. The Shop shows the name and the blurb; the Looks system has no other rarity field.
+- One number per pack in `looks/catalog.json`, and the same number in the town's
+  `cat_crew_items.json` (the gateway refuses a price the town does not match).
 
 ## Open decisions
 
-1. **The prices.** 400 each and 1,400 for the bundle as above; the range Hailey gave was about
-   350 to 500, so 350 / 1,200 and 500 / 1,750 are the same shape at either end.
-2. **The town bay.** A separate `bay_gion_cats` (spec above) or the cats added to the clothing
+1. **The prices.** Settled: 500 each, 1,750 for the bundle (see Prices).
+2. **The town bay.** Settled: a separate `bay_gion_cats` (spec above) or the cats added to the clothing
    store's bay. A separate bay keeps the clothing sync alone; the catalog's `town.bay` is one line
    to change either way.
-3. **Buying the bundle after some cats.** The town sells it at full price (1,400) whatever the
+3. **Buying the bundle after some cats.** The town sells it at full price (1,750) whatever the
    passport holds. Credit the cats already owned (the town would price the bundle per resident) or
    leave it? Not built: it needs a town-side rule.
 4. **Hair.** The source PNGtubers also have their own hair (a blue fringe, a braid, a bob). The
