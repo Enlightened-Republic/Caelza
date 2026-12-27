@@ -225,6 +225,10 @@ def test_a_phone_test_build_is_release_signed_carries_what_it_needs_and_is_never
     for f in ('"caelza-$ver-aarch64-linux-android.tar.gz"', '"caelza-mind-android-arm64-$ver.tar.gz"', 'sha256sum -c "$f.sha256"'):
         assert f in text, f
     assert "path: ${{ runner.temp }}/bundle/bundled" in text
+    # The Android build unpacks a bare .gz among the assets (the first test build arrived as .tar and the
+    # app would not have known it): the archives go in under .bin, and the job proves what the APK holds.
+    assert 'mv "$f" "$f.bin"' in text and 'const val STORED = ".bin"' in (SRC / "runtime" / "Bundled.kt").read_text(encoding="utf-8")
+    assert 'grep -F "assets/bundled/$f.bin"' in text and "inside the APK does not match its checksum" in text
     # The app's side: the assets dir is added only when the build names one, and the service and the
     # Memory page's install read from it.
     assert 'sourceSets.getByName("main").assets.srcDir(caelzaBundleDir)' in GRADLE and "if (caelzaBundleDir != null) {" in GRADLE

@@ -12,26 +12,34 @@ import java.io.InputStream
  * every function answers "none".
  *
  * ```
- * assets/bundled/caelza-<version>-aarch64-linux-android.tar.gz       (+ .sha256)
- * assets/bundled/caelza-mind-android-arm64-<version>.tar.gz          (+ .sha256)
+ * assets/bundled/caelza-<version>-aarch64-linux-android.tar.gz.bin   (+ …tar.gz.sha256)
+ * assets/bundled/caelza-mind-android-arm64-<version>.tar.gz.bin      (+ …tar.gz.sha256)
  * ```
+ *
+ * The `.bin` is there because the Android build unpacks a `.gz` it finds among
+ * the assets and drops the extension: the archive would arrive as a bare `.tar`
+ * that matches neither its name nor its checksum. With another last extension
+ * it is stored as it is. Everything here speaks of the archive's own name; the
+ * `.bin` is added only where the asset is opened.
  *
  * The build puts them there with `-PcaelzaBundleDir=<dir>` (app/build.gradle.kts);
  * release.yml's `app_mind_test` job is the one caller.
  */
 object Bundled {
     const val DIR = "bundled"
+    /** What the build appends to an archive's name so the Android build stores it untouched. */
+    const val STORED = ".bin"
     private const val RUNTIME_PREFIX = "caelza-"
     private const val RUNTIME_SUFFIX = "-${ReleaseInstaller.TARGET}.tar.gz"
     private const val MIND_SUFFIX = ".tar.gz"
 
-    /** The Runtime archive among the bundled asset names, or null. */
+    /** The Runtime archive among the bundled assets, by its own name (no `.bin`), or null. */
     fun runtimeAsset(names: List<String>): String? =
-        names.firstOrNull { ReleaseInstaller.versionFromName(it, ReleaseInstaller.TARGET) != null && !it.startsWith(MindRuntime.ASSET_PREFIX) }
+        names.map { it.removeSuffix(STORED) }.firstOrNull { runtimeVersion(it) != null }
 
-    /** The Mind archive among the bundled asset names, or null. */
+    /** The Mind archive among the bundled assets, by its own name (no `.bin`), or null. */
     fun mindAsset(names: List<String>): String? =
-        names.firstOrNull { mindVersion(it) != null }
+        names.map { it.removeSuffix(STORED) }.firstOrNull { mindVersion(it) != null }
 
     /** `caelza-0.8.15-mind.3-aarch64-linux-android.tar.gz` gives `0.8.15-mind.3`. */
     fun runtimeVersion(name: String): String? =
@@ -68,7 +76,8 @@ object Bundled {
     fun extract(name: String, names: List<String>, open: (String) -> InputStream, dir: File): File {
         dir.mkdirs()
         val out = File(dir, name)
-        open("$DIR/$name").use { input -> out.outputStream().use { input.copyTo(it) } }
+        val asset = if ("$name$STORED" in names) "$name$STORED" else name
+        open("$DIR/$asset").use { input -> out.outputStream().use { input.copyTo(it) } }
         val sum = "$name.sha256"
         if (sum in names) open("$DIR/$sum").use { input -> File(dir, sum).outputStream().use { input.copyTo(it) } }
         return out

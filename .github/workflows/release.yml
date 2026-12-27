@@ -551,7 +551,11 @@ jobs:
           for f in "caelza-$ver-aarch64-linux-android.tar.gz" "caelza-mind-android-arm64-$ver.tar.gz"; do
             [ -f "$f" ] || { echo "this run built no $f" >&2; exit 1; }
             sha256sum -c "$f.sha256"
+            # The Android build unpacks a .gz it finds among the assets and drops the extension; under
+            # another last extension the archive is stored as it is (runtime/Bundled.kt opens it by this name).
+            mv "$f" "$f.bin"
           done
+          ls -l
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "version $ver, versionCode $code"
@@ -592,6 +596,16 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/$name" | head -5
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$RUNNER_TEMP/out/$name" | head -1
           unzip -l "$RUNNER_TEMP/out/$name" | grep 'assets/bundled/'
+          # The two archives are inside under the names the app opens, whole (not unpacked by the build).
+          ver="${{ steps.version.outputs.ver }}"
+          for f in "caelza-$ver-aarch64-linux-android.tar.gz" "caelza-mind-android-arm64-$ver.tar.gz"; do
+            unzip -l "$RUNNER_TEMP/out/$name" | grep -F "assets/bundled/$f.bin" >/dev/null || { echo "the APK does not hold $f.bin" >&2; exit 1; }
+            unzip -l "$RUNNER_TEMP/out/$name" | grep -F "assets/bundled/$f.sha256" >/dev/null || { echo "the APK does not hold $f.sha256" >&2; exit 1; }
+            unzip -p "$RUNNER_TEMP/out/$name" "assets/bundled/$f.bin" > "$RUNNER_TEMP/check.bin"
+            want="$(unzip -p "$RUNNER_TEMP/out/$name" "assets/bundled/$f.sha256" | cut -d' ' -f1)"
+            [ "$(sha256sum "$RUNNER_TEMP/check.bin" | cut -d' ' -f1)" = "$want" ] || { echo "$f inside the APK does not match its checksum" >&2; exit 1; }
+            echo "$f: inside the APK, checksum ok"
+          done
           ls -l "$RUNNER_TEMP/out"
           rm -f "$RUNNER_TEMP/release.keystore"
       - uses: actions/upload-artifact@v4

@@ -22,7 +22,8 @@ class BundledTest {
 
     private val runtime = "caelza-0.8.15-mind.3-aarch64-linux-android.tar.gz"
     private val mind = "caelza-mind-android-arm64-0.8.15-mind.3.tar.gz"
-    private val names = listOf(mind, "$mind.sha256", runtime, "$runtime.sha256")
+    /** As the APK holds them: each archive under `.bin` (the Android build unpacks a bare `.gz`), its checksum beside it. */
+    private val names = listOf("$mind.bin", "$mind.sha256", "$runtime.bin", "$runtime.sha256")
 
     @Test
     fun each_archive_is_found_by_its_release_name_and_a_released_app_carries_none() {
@@ -35,6 +36,9 @@ class BundledTest {
         assertNull(Bundled.mindVersion(runtime))
         assertNull(Bundled.mindVersion("$mind.sha256"))
         assertNull(Bundled.runtimeVersion("$runtime.sha256"))
+        // What the Android build makes of a `.gz` left bare among the assets: a `.tar`, which is not the archive.
+        assertNull(Bundled.runtimeAsset(listOf(runtime.removeSuffix(".gz"), "$runtime.sha256")))
+        assertNull(Bundled.mindAsset(listOf(mind.removeSuffix(".gz"), "$mind.sha256")))
         // A released app: no assets/bundled at all.
         assertNull(Bundled.runtimeAsset(emptyList()))
         assertNull(Bundled.mindAsset(emptyList()))
@@ -59,7 +63,7 @@ class BundledTest {
 
     @Test
     fun extract_copies_the_archive_and_its_checksum_under_their_own_names() {
-        val content = mapOf("bundled/$runtime" to "the runtime", "bundled/$runtime.sha256" to "abc  $runtime\n", "bundled/$mind" to "the mind")
+        val content = mapOf("bundled/$runtime.bin" to "the runtime", "bundled/$runtime.sha256" to "abc  $runtime\n", "bundled/$mind" to "the mind")
         val opened = mutableListOf<String>()
         val open = { path: String -> opened += path; ByteArrayInputStream(content.getValue(path).toByteArray()) }
         val dir = File(tmp.root, "cache/bundled-runtime")
@@ -69,7 +73,7 @@ class BundledTest {
         assertEquals("abc  $runtime\n", File(dir, "$runtime.sha256").readText())
         // The name is what ReleaseInstaller.update(archive = ...) reads the version from.
         assertEquals("0.8.15-mind.3", ReleaseInstaller.versionFromName(out.name, ReleaseInstaller.TARGET))
-        // No checksum bundled beside it: only the archive is opened.
+        // No checksum bundled beside it, and stored under its own name: only the archive is opened.
         opened.clear()
         Bundled.extract(mind, listOf(mind), open, File(tmp.root, "cache/bundled-mind"))
         assertEquals(listOf("bundled/$mind"), opened)
