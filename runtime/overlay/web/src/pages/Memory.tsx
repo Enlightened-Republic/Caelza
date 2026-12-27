@@ -7,8 +7,11 @@ import { Brain, Check, Copy, Download, Link2, RefreshCw, Search, Smartphone, Tra
 
 import { Badge, Button, Card, ConfirmDialog, PageHeader, Select, StatCard } from '@/components/ui';
 import { createMapKey, deleteMapKey, patchConfig } from '@/lib/api';
+import { loadAgentName, useAgentNames } from '@/lib/agentName';
+import { errorText } from '@/lib/gatewayError';
 import {
   decideMindReview,
+  getMindInner,
   getMindInstall,
   getMindMove,
   getMindReview,
@@ -21,6 +24,7 @@ import {
   startMindInstall,
   startMindShare,
   stopMindShare,
+  type MindInner,
   type MindInstall,
   type MindRecallHit,
   type MindReviewItem,
@@ -28,14 +32,17 @@ import {
   type MindShareState,
   type MindStatus,
 } from '@/lib/mind';
-import { brainTone, brainTotals, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic';
+import { brainTone, brainTotals, plainMindErrors, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic';
 import {
   POLL_MS,
   installBackendOps,
   installSizeNote,
+  agentLabel,
   megabytes,
   moveNote,
+  moveOutcome,
   moveRemaining,
+  moveRows,
   percent,
   stageLabel,
   type MindMove,
@@ -54,10 +61,6 @@ import {
 } from './mind.share.logic';
 import { useSimple } from '@/lib/simple';
 import Diary from './Diary';
-
-function errorText(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
 
 /** Simple: the Diary (lived memories only, no "not active" notice); Advanced: the Mind's page. */
 export default function Memory() {
@@ -86,6 +89,12 @@ function MindMemory() {
   }, [agent, reload]);
 
   const refresh = useCallback(() => setReload((n) => n + 1), []);
+  // The agents under the names the owner gave them (the picker, the errors, the cards).
+  const names = useAgentNames(status?.agents ?? []);
+  // The service's own words (operator hints) go to the console; the page says them plainly.
+  useEffect(() => {
+    if (status?.errors?.length) console.warn('the Mind:', status.errors);
+  }, [status?.errors]);
   // What the last devices action said (joined, left); kept here because the
   // card that said it is replaced the moment the status re-reads.
   const [devicesNote, setDevicesNote] = useState<string | null>(null);
@@ -119,9 +128,11 @@ function MindMemory() {
     );
   }
 
-  const line = serviceLine(status);
-  const agentOptions = (status.agents ?? []).map((a) => ({ value: a, label: a }));
+  const agentOptions = (status.agents ?? []).map((a) => ({ value: a, label: agentLabel(names[a], a) }));
   const currentAgent = status.agent ?? agent ?? '';
+  const currentLabel = agentLabel(names[currentAgent], currentAgent);
+  const plainErrors = plainMindErrors(status.errors, currentLabel);
+  const line = serviceLine(status, currentLabel);
 
   return (
     <div className="space-y-6 p-6">
@@ -156,7 +167,7 @@ function MindMemory() {
                 className="min-w-40"
               />
             ) : (
-              <span className="text-sm text-pc-text-secondary">{currentAgent}</span>
+              <span className="text-sm text-pc-text-secondary">{currentLabel}</span>
             )}
             {!status.has_token && (
               <span className="text-xs text-status-warning">
@@ -166,15 +177,17 @@ function MindMemory() {
             )}
           </div>
 
-          {status.errors && status.errors.length > 0 && (
-            <div role="alert" className="rounded-[var(--radius-md)] border border-status-warning/25 bg-status-warning/10 p-3 text-xs text-status-warning">
-              {status.errors.map((e) => (
+          {plainErrors.length > 0 && (
+            <div role="alert" className="rounded-[var(--radius-md)] border border-status-warning/25 bg-status-warning/10 p-3 text-xs text-status-warning" data-mind-errors>
+              {plainErrors.map((e) => (
                 <div key={e}>{e}</div>
               ))}
             </div>
           )}
 
           <BrainOverview status={status} />
+
+          {status.healthy && status.has_token && <InnerCard agent={currentAgent} label={currentLabel} key={`inner:${currentAgent}:${reload}`} />}
 
           {status.healthy && <MoveCard onChanged={refresh} />}
 
@@ -233,7 +246,10 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
       // The Mind not answering throws, and the backend then stays where it was.
       const moved = await moveMemories(setMoving);
       await patchConfig(installBackendOps());
-      onNote(`Memory is on: the Mind runs on this device. ${[moveNote(moved), restartNote('joined')].filter(Boolean).join(' ')}`);
+      // The agents under the names the owner gave them.
+      const named: Record<string, string> = {};
+      for (const a of moved.agents) named[a.agent] = await loadAgentName(a.agent).catch(() => a.agent);
+      onNote(`Memory is on: the Mind runs on this device. ${[moveNote(moved, named), restartNote('joined')].filter(Boolean).join(' ')}`);
       onChanged();
     } catch (reason) {
       setError(errorText(reason));
@@ -353,15 +369,18 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
 }
 
 /**
- * The Mind is on, and some of what the agent remembered in this device's own memory has not come
- * along (a move that stopped part-way, or a Mind turned on before the mover existed): move the rest.
- * Nothing to move, nothing shown.
+ * The Mind is on, and some of what an agent remembered in this device's own memory has not come
+ * along (a move that stopped part-way, memories written between the move and the restart, or a
+ * Mind turned on before the mover existed): say it agent by agent, under the names the owner
+ * knows, and move the rest. Every tap answers: progress while it runs, then what it did or why
+ * it could not. Nothing to move, nothing shown.
  */
 function MoveCard({ onChanged }: { onChanged: () => void }) {
   const [report, setReport] = useState<MindMove | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<{ text: string; tone: 'ok' | 'warn'; n: number } | null>(null);
+  const names = useAgentNames(report ? report.agents.map((a) => a.agent) : []);
 
   useEffect(() => {
     let cancelled = false;
@@ -369,7 +388,9 @@ function MoveCard({ onChanged }: { onChanged: () => void }) {
       .then((r) => {
         if (!cancelled) setReport(r);
       })
-      .catch(() => undefined);
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(errorText(reason));
+      });
     return () => {
       cancelled = true;
     };
@@ -378,11 +399,14 @@ function MoveCard({ onChanged }: { onChanged: () => void }) {
   const run = useCallback(async () => {
     setBusy(true);
     setError(null);
+    setOutcome(null);
     try {
       const done = await moveMemories(setReport);
-      setSaid(moveNote(done));
+      setReport(done);
+      setOutcome((prev) => ({ ...moveOutcome(done), n: (prev?.n ?? 0) + 1 }));
       onChanged();
     } catch (reason) {
+      // The Mind did not accept the agents' keys, or is not answering: said here, in the gateway's plain words.
       setError(errorText(reason));
     } finally {
       setBusy(false);
@@ -390,28 +414,98 @@ function MoveCard({ onChanged }: { onChanged: () => void }) {
   }, [onChanged]);
 
   const left = moveRemaining(report);
-  if (!report || (left === 0 && !said)) return null;
+  const rows = moveRows(report, names);
+  if (!report && !error) return null;
+  if (left === 0 && !outcome && !error && !busy) return null;
 
   return (
-    <Card data-mind-move={left > 0 ? 'offer' : 'done'}>
+    <Card data-mind-move={busy ? 'running' : left > 0 ? 'offer' : 'done'}>
       <div className="mb-1 cz-eyebrow">This device's own memory</div>
-      {left > 0 ? (
-        <p className="text-sm text-pc-text">
-          {left} {left === 1 ? 'memory' : 'memories'} from before the Mind {left === 1 ? 'has' : 'have'} not come along yet.
-          Moving them copies them into the Mind; the old memory stays as it is.
+      {rows.length > 0 && (
+        <ul className="space-y-1 text-sm text-pc-text" data-mind-move="rows">
+          {rows.map((row) => (
+            <li key={row.agent} data-mind-move-agent={row.agent}>
+              <span className="font-semibold">{row.label}:</span>{' '}
+              <span className={row.tone === 'warn' ? 'text-status-warning' : row.tone === 'ok' ? 'text-status-success' : 'text-pc-text-secondary'}>
+                {row.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {left > 0 && (
+        <p className="mt-2 text-xs text-pc-text-muted">
+          Moving copies them into the Mind. The old memory stays as it is, so nothing can be lost by trying.
         </p>
-      ) : (
-        <p className="text-sm text-pc-text">{said}</p>
       )}
       {left > 0 && (
         <div className="mt-3">
           <Button size="sm" disabled={busy} onClick={() => void run()} data-mind-move="start">
-            {busy ? `Moving… ${report.moved} of ${report.found}` : 'Move them'}
+            {busy ? 'Moving…' : outcome || error ? 'Try again' : 'Move them'}
           </Button>
         </div>
       )}
-      {left > 0 && said && <Notice tone="warn">{said}</Notice>}
-      {error && <Notice tone="error">{error}</Notice>}
+      {busy && (
+        <p className="mt-3 text-sm text-pc-text" role="status" aria-live="polite" data-mind-move="progress">
+          Moving: {report?.moved ?? 0} of {report?.found ?? 0} so far.
+        </p>
+      )}
+      {!busy && outcome && (
+        <Notice tone={outcome.tone} key={outcome.n}>
+          {outcome.text}
+        </Notice>
+      )}
+      {!busy && error && <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
+/**
+ * What the agent's turn opens with, as the Runtime reads it for a turn (`/api/mind/inner`): the
+ * `[inner]` lines (mood, top need, top want) and the traits the Mind has for it. Home's face
+ * shows the same mood. When the Mind has the lines and the turn does not get them, this says so.
+ */
+function InnerCard({ agent, label }: { agent: string; label: string }) {
+  const [inner, setInner] = useState<MindInner | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setInner(null);
+    getMindInner(agent)
+      .then((r) => {
+        if (!cancelled) setInner(r);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [agent]);
+
+  if (!inner) return null;
+  return (
+    <Card data-mind-inner={inner.enabled ? (inner.in_turn ? 'in-turn' : 'not-in-turn') : 'off'}>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="cz-eyebrow">What {label}'s turn opens with</div>
+        {inner.mood && <Badge tone="neutral">{inner.mood}</Badge>}
+      </div>
+      {!inner.enabled ? (
+        <p className="text-sm text-pc-text-secondary">
+          {label} has no inner life in the Mind (no moods, needs or wants).{agent === 'cael' ? ' Cael is the guide: that is on purpose.' : ''}
+        </p>
+      ) : (
+        <>
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs text-pc-text">{inner.inner.join('\n')}</pre>
+          <p className="mt-2 text-xs text-pc-text-muted">
+            {inner.in_turn
+              ? `These lines open every turn of ${label}; Home shows the same mood.`
+              : `The Mind has these for ${label}, but they did not reach a turn just now.`}
+            {inner.traits.length > 0 ? ` Traits: ${inner.traits.join(', ')}.` : ' No traits yet: they come from the personality picked on the first run.'}
+          </p>
+        </>
+      )}
+      {inner.enabled && !inner.in_turn && inner.errors.length > 0 && (
+        <Notice tone="warn">{plainMindErrors(inner.errors, label).join(' ')}</Notice>
+      )}
     </Card>
   );
 }

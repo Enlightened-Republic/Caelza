@@ -24,8 +24,14 @@
 //!   service refuses is counted and the run goes on; three failures in a row
 //!   (the Mind stopped answering) end the run, and the next one carries on
 //!   from the ledger. Both stores stay usable throughout.
-//! - **A read-only brain** (Cael's token carries `read` alone) is said and
-//!   left alone.
+//! - **A read-only brain** (a token that carries `read` alone) is said and
+//!   left alone, and asked again on the next run in case its token changed.
+//! - **Only this device's own Mind.** Something answering `/health` on the
+//!   Mind's port is not proof it is ours: another app on the same device can
+//!   run a Mind there. Before anything moves, every agent's own key is tried
+//!   (`brain_stats`). A key that is refused means the listener is not ours:
+//!   `POST` answers 409 in plain words, nothing is moved, and the page leaves
+//!   the backend where it was.
 //!
 //! Routes (behind the dashboard's pairing auth):
 //! - `GET  /api/mind/move`  each agent's counts: found, moved, skipped,
@@ -46,7 +52,7 @@ use axum::{
 };
 use caelza_config::schema::{Config, XanimaStorageConfig};
 use caelza_memory::xanima::Imported;
-use caelza_memory::{Memory, MemoryEntry, XanimaMemory, XanimaSettings, backend_kind_from_dotted};
+use caelza_memory::{MemoryEntry, XanimaMemory, XanimaSettings, backend_kind_from_dotted};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -221,6 +227,62 @@ pub fn summarize(ledger: &Ledger, entries: &[MemoryEntry], alias: &str, source_b
     report
 }
 
+/// The service refused the key itself (HTTP 401), which our own Mind never does
+/// to a key it minted: whatever answers there is not this device's own Mind.
+fn is_not_ours(error: &str) -> bool {
+    error.contains("(401)") || error.to_ascii_lowercase().contains("was rejected")
+}
+
+/// What the owner reads when `alias`'s key was not accepted at `url`. The
+/// service's own words (a CLI hint) go to the log, not to the page.
+pub fn plain_refusal(alias: &str, url: &str, raw: &str) -> String {
+    if is_not_ours(raw) {
+        format!(
+            "The memory service answering at {url} did not accept {alias}'s key, so it is not this device's own Mind. \
+             Another app on this device may be running one on the same port. Nothing was moved and nothing was switched."
+        )
+    } else {
+        format!("{alias}'s brain could not be reached at {url}, so nothing was moved and nothing was switched: {raw}")
+    }
+}
+
+/// Whether the Mind at the other end is ours for every agent that will use it:
+/// each agent's own key is tried with a read (`brain_stats`). The refusals, in
+/// plain words, by agent, with the service's own words beside them (for the
+/// page's console, not its text); empty when all were accepted.
+pub async fn preflight(mind: &XanimaMemory, agents: &[String]) -> Vec<(String, String, String)> {
+    let url = mind.url();
+    let mut refused = Vec::new();
+    for alias in agents {
+        if let Err(e) = mind.call_tool_json(alias, "brain_stats", json!({"format": "json"})).await {
+            let raw = format!("{e:#}");
+            refused.push((alias.clone(), plain_refusal(alias, &url, &raw), raw));
+        }
+    }
+    refused
+}
+
+/// Whether `alias`'s key may write to its brain, asked without writing anything:
+/// an episode with no content. The service checks the scope first (a key that
+/// only reads is refused as forbidden) and the arguments second (a key that may
+/// write is told the content is empty). `None` when the answer is neither.
+pub async fn can_write(mind: &XanimaMemory, alias: &str) -> Option<bool> {
+    let probe = json!({"session_id": "caelza:probe", "role": "user", "content": ""});
+    match mind.call_tool_json(alias, "brain_episode_append", probe).await {
+        Ok(_) => None,
+        Err(e) => {
+            let text = format!("{e:#}");
+            if is_read_only(&text) {
+                Some(false)
+            } else if text.contains("Invalid arguments") || text.contains("non-empty") {
+                Some(true)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 fn is_read_only(error: &str) -> bool {
     let lower = error.to_ascii_lowercase();
     lower.contains("forbidden") || lower.contains("no write scope") || lower.contains("needs the write scope")
@@ -245,6 +307,8 @@ pub async fn move_entries(
         ledger.marker = MARKER.to_string();
         ledger.started_at = now();
     }
+    // A brain that was read-only last time may have a write key now: ask again.
+    ledger.read_only = false;
     let mut tried = 0usize;
     let mut moved_now = 0usize;
     let mut streak = 0usize;
@@ -279,6 +343,9 @@ pub async fn move_entries(
                 let text = format!("{e:#}");
                 if is_read_only(&text) {
                     ledger.read_only = true;
+                } else if is_not_ours(&text) {
+                    // Not an entry's fault and not worth a second try: this is not our Mind.
+                    stopped = Some(plain_refusal(alias, &mind.url(), &text));
                 } else {
                     if errors.len() < ERRORS_KEPT {
                         errors.push(format!("{key}: {text}"));
@@ -406,15 +473,24 @@ pub async fn handle_move_get(State(state): State<AppState>, headers: HeaderMap) 
         return e.into_response();
     }
     let config = state.config.read().clone();
+    let mind = mind_settings(&config).ok().map(|settings| XanimaMemory::new("xanima", settings));
     let mut reports = Vec::new();
     for alias in agents_of(&config) {
-        let ledger = match load_ledger(&ledger_path(&config.data_dir, &alias)) {
+        let mut ledger = match load_ledger(&ledger_path(&config.data_dir, &alias)) {
             Ok(l) => l,
             Err(e) => {
                 reports.push(unreadable(&alias, "", e));
                 continue;
             }
         };
+        // "Read-only" is what the last run met. The key may have changed since (the phone app
+        // gives Cael one that can write): ask, so the page offers the move again.
+        if ledger.read_only
+            && let Some(mind) = &mind
+            && can_write(mind, &alias).await == Some(true)
+        {
+            ledger.read_only = false;
+        }
         let backend = source_backend(&config, &ledger);
         match source_entries(&config, &alias, &backend).await {
             Ok(entries) => reports.push(summarize(&ledger, &entries, &alias, &backend)),
@@ -468,6 +544,18 @@ pub async fn handle_move_post(State(state): State<AppState>, headers: HeaderMap,
             StatusCode::SERVICE_UNAVAILABLE,
             format!("The Mind is not answering, so nothing was moved: {e:#}"),
         );
+    }
+    let refused = preflight(&mind, &agents).await;
+    if !refused.is_empty() {
+        let message = refused.first().map(|(_, m, _)| m.clone()).unwrap_or_default();
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": message,
+                "refused": refused.iter().map(|(a, m, raw)| json!({"agent": a, "reason": m, "detail": raw})).collect::<Vec<_>>(),
+            })),
+        )
+            .into_response();
     }
     let mut budget = request.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, LIMIT_MAX);
     let mut reports = Vec::new();
@@ -720,10 +808,97 @@ mod tests {
         assert_eq!((report.moved, report.failed, report.remaining), (0, 0, 2));
         assert!(report.stopped.as_deref().unwrap().contains("read-only"));
 
-        let (endpoint, handle) = serve(Vec::new());
+        // The next run asks once more (its key may have changed) and is refused again.
+        let (endpoint, handle) = serve(vec![refused("Error: forbidden: brain_write needs the write scope")]);
         let again = move_entries(&mind(&endpoint), "cael", &entries, &path, "sqlite", 50).await.unwrap();
-        assert!(handle.join().unwrap().is_empty());
-        assert!(again.read_only && again.done && again.tried_now == 0);
+        assert_eq!(handle.join().unwrap().len(), 1);
+        assert!(again.read_only && again.done && again.tried_now == 1);
+
+        // Given a key that may write, the same entries move, and nothing is left.
+        let (endpoint, handle) = serve(vec![ok("Written: node n1"), ok("Written: node n2")]);
+        let now_writable = move_entries(&mind(&endpoint), "cael", &entries, &path, "sqlite", 50).await.unwrap();
+        assert_eq!(handle.join().unwrap().len(), 2);
+        assert!(!now_writable.read_only && now_writable.done);
+        assert_eq!((now_writable.moved, now_writable.remaining), (2, 0));
+    }
+
+    #[tokio::test]
+    async fn whether_a_key_may_write_is_asked_without_writing() {
+        // A key that only reads: the scope is checked first.
+        let (endpoint, handle) = serve(vec![refused("Error: forbidden \u{2014} brain_episode_append needs the write scope")]);
+        assert_eq!(can_write(&mind(&endpoint), "cael").await, Some(false));
+        let asked = handle.join().unwrap();
+        assert_eq!(asked[0]["name"], "brain_episode_append");
+        assert_eq!(asked[0]["arguments"]["content"], "", "nothing that could be stored");
+        // A key that may write: only the empty content is complained about.
+        let (endpoint, handle) = serve(vec![refused("Error: Invalid arguments:\n- content must be a non-empty string")]);
+        assert_eq!(can_write(&mind(&endpoint), "cael").await, Some(true));
+        handle.join().unwrap();
+        // Anything else (the Mind is down, the key is refused outright): not known.
+        let (endpoint, handle) = serve(vec![down()]);
+        assert_eq!(can_write(&mind(&endpoint), "cael").await, None);
+        handle.join().unwrap();
+    }
+
+    /// Another app's Mind on the same port: it answers, and it refuses our keys.
+    fn not_ours() -> (u16, String) {
+        (401, "{\"error\":\"unauthorized\"}".to_string())
+    }
+
+    #[tokio::test]
+    async fn a_foreign_listener_on_the_minds_port_is_told_from_our_own_before_anything_moves() {
+        let agents = vec!["cael".to_string(), "lio".to_string()];
+        // Ours: every agent's key is accepted, one read each.
+        let (endpoint, handle) = serve(vec![ok("{\"brains\":[]}"), ok("{\"brains\":[]}")]);
+        assert!(preflight(&mind(&endpoint), &agents).await.is_empty());
+        let asked = handle.join().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert!(asked.iter().all(|p| p["name"] == "brain_stats"), "a read, never a write");
+
+        // Not ours: the keys are refused. Said in plain words, with no CLI line.
+        let (endpoint, handle) = serve(vec![not_ours(), not_ours()]);
+        let refused = preflight(&mind(&endpoint), &agents).await;
+        handle.join().unwrap();
+        assert_eq!(refused.len(), 2);
+        assert_eq!(refused[0].0, "cael");
+        assert!(refused[1].1.contains("did not accept lio's key"));
+        assert!(refused[1].1.contains("not this device's own Mind"));
+        assert!(refused[1].1.contains(&endpoint));
+        assert!(!refused[1].1.contains("token mint") && !refused[1].1.contains("xanima-server"));
+
+        // And if a move is tried against it all the same, the first refusal ends it: nothing is
+        // recorded as moved, and the entry is not blamed three times over.
+        let dir = tempfile::tempdir().unwrap();
+        let path = ledger_path(dir.path(), "lio");
+        let entries = vec![
+            entry("a", "one", "core", "2026-11-03T14:22:05Z"),
+            entry("b", "two", "core", "2026-11-03T14:22:05Z"),
+        ];
+        let (endpoint, handle) = serve(vec![not_ours()]);
+        let report = move_entries(&mind(&endpoint), "lio", &entries, &path, "sqlite", 50).await.unwrap();
+        assert_eq!(handle.join().unwrap().len(), 1);
+        assert_eq!((report.moved, report.remaining, report.tried_now), (0, 2, 1));
+        assert!(report.stopped.as_deref().unwrap().contains("not this device's own Mind"));
+        assert!(!report.done);
+        assert!(load_ledger(&path).unwrap().moved.is_empty());
+    }
+
+    #[test]
+    fn a_mind_that_had_to_move_is_found_through_its_url_file_and_nothing_else_is() {
+        use caelza_memory::xanima::{DEFAULT_URL, live_url};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("caelza-mind-url");
+        // No file (a PC, a hub, a phone whose Mind sits on the default port): the configured URL.
+        assert_eq!(live_url(DEFAULT_URL, &file), DEFAULT_URL);
+        std::fs::write(&file, "http://127.0.0.1:41237\n").unwrap();
+        assert_eq!(live_url(DEFAULT_URL, &file), "http://127.0.0.1:41237");
+        // A URL the owner configured (another device's Mind) is never overridden.
+        assert_eq!(live_url("http://192.168.1.20:18790", &file), "http://192.168.1.20:18790");
+        // The file can only move the port on this device.
+        for bad in ["http://evil.example:18790", "https://127.0.0.1:1", "http://127.0.0.1:", "http://127.0.0.1:99x", "http://127.0.0.1:1234/x", ""] {
+            std::fs::write(&file, bad).unwrap();
+            assert_eq!(live_url(DEFAULT_URL, &file), DEFAULT_URL, "{bad}");
+        }
     }
 
     #[test]

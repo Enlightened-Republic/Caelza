@@ -21,7 +21,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useSimple } from '@/lib/simple';
-import { lastTalk, moodFor, upToLine } from '@/lib/simple.logic';
+import { lastTalk, mindMood, moodFor, upToLine } from '@/lib/simple.logic';
+import { getMindInner } from '@/lib/mind';
 
 import ApprovalQueue from '@/components/ApprovalQueue';
 import { Badge, Button, Card, PageHeader, StatCard } from '@/components/ui';
@@ -350,7 +351,22 @@ export default function Home() {
 function Face({ alias, name, sessions }: { alias: string; name: string; sessions: Session[] }) {
   const now = Date.now();
   const last = lastTalk(alias, sessions);
-  const mood = moodFor(last, now);
+  // The mood the agent itself reads at the top of its turn (the Mind's `[inner]` line), when the
+  // Mind is this device's memory; without it, a small guess from when you last talked.
+  const [felt, setFelt] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setFelt(null);
+    getMindInner(alias)
+      .then((inner) => {
+        if (!cancelled) setFelt(inner.enabled ? inner.mood : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [alias]);
+  const mood = mindMood(felt) ?? moodFor(last, now);
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-4" data-home-face>

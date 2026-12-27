@@ -6,10 +6,13 @@ import {
   appMindStarting,
   installBackendOps,
   installSizeNote,
+  agentLabel,
   megabytes,
   moveGoesOn,
   moveNote,
+  moveOutcome,
   moveRemaining,
+  moveRows,
   parseAppMind,
   type MindMove,
   type MindMoveAgent,
@@ -144,11 +147,79 @@ test('the page says what came along, what did not, and whose brain takes none', 
   ]);
   assert.equal(moveRemaining(two), 0);
   assert.equal(moveRemaining(null), 0);
-  assert.match(moveNote(two), /^135 memories came along from this device's own memory\. cael's brain is read-only, so its 490 memories stayed where they are\.$/);
+  assert.match(moveNote(two), /^135 memories came along from this device's own memory\. Cael's brain is read-only, so its 490 memories stayed where they are\.$/);
 
   // An agent whose own memory could not be read is said by name.
   const unreadable = move([agentMove({ agent: 'lio', stopped: "opening lio's own memory (sqlite): locked", done: false })]);
-  assert.match(moveNote(unreadable), /^lio: opening lio's own memory/);
+  assert.match(moveNote(unreadable), /^Lio: opening lio's own memory/);
+  assert.match(moveNote(unreadable, { lio: 'Lio Starlight' }), /^Lio Starlight: opening/);
+});
+
+test('an agent is called by its name, never by a bare alias', () => {
+  assert.equal(agentLabel('Lio', 'main'), 'Lio');
+  // Not named yet (the name lookup answers the alias): the alias with a capital.
+  assert.equal(agentLabel('main', 'main'), 'Main');
+  assert.equal(agentLabel(undefined, 'cael'), 'Cael');
+  assert.equal(agentLabel('  ', 'cael'), 'Cael');
+  assert.equal(agentLabel(null, ''), 'Your agent');
+});
+
+test('the move card says each agent on its own line, with its count and its reason', () => {
+  // The first phone test showed one number for everybody ("635 memories"): Lio's 143 and Cael's 492.
+  const before = move([
+    agentMove({ agent: 'cael', found: 492, remaining: 492, read_only: true, done: true, stopped: 'read-only' }),
+    agentMove({ agent: 'main', found: 143, remaining: 143, done: false }),
+  ]);
+  const rows = moveRows(before, { main: 'Lio', cael: 'Cael' });
+  assert.deepEqual(rows.map((r) => [r.label, r.tone, r.left]), [['Cael', 'neutral', 0], ['Lio', 'warn', 143]]);
+  assert.equal(rows[0]!.text, "492 memories not moved. Cael's brain in the Mind is read-only, so they stay in this device's own memory.");
+  assert.equal(rows[1]!.text, '143 memories from before the Mind have not come along yet.');
+  assert.ok(!rows.some((r) => r.text.includes('635')), 'no lump sum over agents');
+
+  // Cael given a key that can write: his manual is offered like anything else, and then it is all there.
+  const writable = move([agentMove({ agent: 'cael', found: 492, remaining: 492, done: false }), agentMove({ agent: 'main', found: 143, moved: 143 })]);
+  assert.deepEqual(moveRows(writable, { main: 'Lio' }).map((r) => r.text), [
+    '492 memories from before the Mind have not come along yet.',
+    'all 143 memories came along.',
+  ]);
+  assert.equal(moveRemaining(writable), 492);
+
+  // Part-way, with the reason; skipped ones said; an agent with nothing has no row; an unreadable store is said.
+  const mixed = move([
+    agentMove({ agent: 'a', found: 10, moved: 6, remaining: 4, failed: 4, done: false }),
+    agentMove({ agent: 'b', found: 3, moved: 2, skipped: 1 }),
+    agentMove({ agent: 'c' }),
+    agentMove({ agent: 'd', stopped: "opening d's own memory (sqlite): locked", done: false }),
+    agentMove({ agent: 'e', found: 5, remaining: 5, done: false, stopped: 'The memory service did not accept the key.' }),
+    agentMove({ agent: 'f', found: 1, remaining: 1, read_only: true }),
+  ]);
+  assert.deepEqual(moveRows(mixed).map((r) => `${r.label}: ${r.text}`), [
+    'A: 6 of 10 memories came along; 4 still to move. 4 were refused by the Mind and will be tried again.',
+    'B: all 2 memories came along. 1 had nothing in it to move.',
+    "D: opening d's own memory (sqlite): locked",
+    'E: 5 memories from before the Mind have not come along yet. The memory service did not accept the key.',
+    "F: 1 memory not moved. F's brain in the Mind is read-only, so it stays in this device's own memory.",
+  ]);
+  assert.deepEqual(moveRows(null), []);
+});
+
+test('every tap on Move them answers: what moved, or why nothing did', () => {
+  // The first phone test: the Mind refused the key and the tap showed nothing at all.
+  const refusedAll = move([agentMove({ agent: 'main', found: 143, remaining: 143, done: false, stopped: 'The memory service did not accept the key.' })]);
+  assert.deepEqual(moveOutcome(refusedAll), {
+    text: 'Nothing could be moved just now, and nothing was lost. The memory service did not accept the key.',
+    tone: 'warn',
+  });
+  const refusedSome = move([agentMove({ agent: 'main', found: 5, remaining: 5, failed: 5, done: false })]);
+  assert.match(moveOutcome(refusedSome).text, /^Nothing could be moved just now, and nothing was lost\. The Mind refused what is left/);
+  const all = move([agentMove({ agent: 'main', found: 143, moved: 143, moved_now: 143 })]);
+  assert.deepEqual(moveOutcome(all), { text: 'Done: 143 memories moved just now. Nothing is left to move.', tone: 'ok' });
+  assert.deepEqual(moveOutcome(move([agentMove({ agent: 'main', found: 143, moved: 143 })])), { text: 'Nothing is left to move.', tone: 'ok' });
+  const some = move([agentMove({ agent: 'main', found: 300, moved: 200, remaining: 100, moved_now: 200, done: false })]);
+  assert.deepEqual(moveOutcome(some), { text: '200 memories moved just now; 100 still to move.', tone: 'warn' });
+  // A read-only brain's memories are not "left": the tap is done when the others are.
+  const withReader = move([agentMove({ agent: 'cael', found: 492, remaining: 492, read_only: true }), agentMove({ agent: 'main', found: 1, moved: 1, moved_now: 1 })]);
+  assert.equal(moveOutcome(withReader).text, 'Done: 1 memory moved just now. Nothing is left to move.');
 });
 
 test('the backend flips to the Mind in one write', () => {

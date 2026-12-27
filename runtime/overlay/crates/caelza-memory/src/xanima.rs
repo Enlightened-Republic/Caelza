@@ -49,6 +49,10 @@ pub const DEFAULT_TOKEN_FILE: &str = "~/.xanima/tokens/{agent}.token";
 /// --scopes provision`): with it the backend mints a brain and a token for an
 /// agent that has none.
 pub const DEFAULT_PROVISION_TOKEN_FILE: &str = "~/.xanima/tokens/provision.token";
+/// Where a Mind run by the Caelza app writes the URL it listens on when the
+/// default port was taken by something else on the device (another app's
+/// Mind): one line, `http://127.0.0.1:<port>`. Absent everywhere else.
+pub const LIVE_URL_FILE: &str = "~/.xanima/caelza-mind-url";
 /// Cap on the standing context, in characters.
 pub const DEFAULT_TURN_CONTEXT_MAX_CHARS: usize = 1_500;
 
@@ -161,6 +165,23 @@ pub enum Imported {
     Episode,
     /// Not stored, and why: nothing in it, or the service's own noise filter.
     Skipped(String),
+}
+
+/// The URL to use for `configured`: itself, unless it is the loopback default
+/// and `file` names another loopback port (see [`LIVE_URL_FILE`]). Anything
+/// else in the file is ignored: it can only ever move the port on this device.
+pub fn live_url(configured: &str, file: &Path) -> String {
+    if configured != DEFAULT_URL {
+        return configured.to_string();
+    }
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return configured.to_string();
+    };
+    let url = text.trim().trim_end_matches('/');
+    let port_only = url
+        .strip_prefix("http://127.0.0.1:")
+        .is_some_and(|p| !p.is_empty() && p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()));
+    if port_only { url.to_string() } else { configured.to_string() }
 }
 
 /// A tag the service accepts (`brain_write`'s `tags`: up to 48 of letters,
@@ -385,6 +406,13 @@ impl XanimaMemory {
         );
     }
 
+    /// Where the service is reached right now: the configured URL, or, when that is
+    /// the loopback default, the one a Mind that had to move wrote down
+    /// ([`LIVE_URL_FILE`]). Read on every call, so a move needs no restart.
+    pub fn url(&self) -> String {
+        live_url(&self.settings.url, &expand_home(LIVE_URL_FILE))
+    }
+
     /// The agent whose brain answers operations that name no agent.
     pub fn agent(&self) -> &str {
         &self.settings.agent
@@ -400,7 +428,7 @@ impl XanimaMemory {
     /// `addresses` (every `host:port` it is bound to). Unauthenticated, so it
     /// says whether a service is there before any token is tried.
     pub async fn health_info(&self) -> Result<Value> {
-        let url = format!("{}/health", self.settings.url);
+        let url = format!("{}/health", self.url());
         let response = self
             .client
             .get(&url)
@@ -527,7 +555,7 @@ impl XanimaMemory {
             "method": "tools/call",
             "params": {"name": tool, "arguments": arguments},
         });
-        let url = format!("{}/mcp", self.settings.url);
+        let url = format!("{}/mcp", self.url());
         let response = self
             .client
             .post(&url)
@@ -1042,7 +1070,7 @@ impl Memory for XanimaMemory {
     }
 
     async fn health_check(&self) -> bool {
-        let url = format!("{}/health", self.settings.url);
+        let url = format!("{}/health", self.url());
         match self.client.get(&url).timeout(self.settings.timeout).send().await {
             Ok(response) if response.status().is_success() => true,
             Ok(response) => {

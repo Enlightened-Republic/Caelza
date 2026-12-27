@@ -32,7 +32,11 @@ import tech.enlightenedrepublic.caelza.body.ShizukuShell
 import tech.enlightenedrepublic.caelza.checkin.CheckInNote
 import tech.enlightenedrepublic.caelza.checkin.CheckInWatcher
 import tech.enlightenedrepublic.caelza.guide.CaelCorpus
+import tech.enlightenedrepublic.caelza.mind.MindPort
+import tech.enlightenedrepublic.caelza.mind.MindProbe
 import tech.enlightenedrepublic.caelza.mind.MindRuntime
+import tech.enlightenedrepublic.caelza.mind.MindSetup
+import tech.enlightenedrepublic.caelza.mind.MindTraits
 import tech.enlightenedrepublic.caelza.runtime.CaelzaCli
 import tech.enlightenedrepublic.caelza.model.LlamaRuntime
 import tech.enlightenedrepublic.caelza.model.ModelServe
@@ -40,6 +44,7 @@ import tech.enlightenedrepublic.caelza.model.ModelStore
 import tech.enlightenedrepublic.caelza.runtime.Bundled
 import tech.enlightenedrepublic.caelza.runtime.CrashLoop
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
+import tech.enlightenedrepublic.caelza.runtime.HttpFetch
 import tech.enlightenedrepublic.caelza.runtime.ProcessProber
 import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
 import tech.enlightenedrepublic.caelza.runtime.Gateway
@@ -93,6 +98,7 @@ class RuntimeService : Service() {
         val enabled: Boolean = false,
         val serving: Boolean = false,
         val version: String? = null,
+        val port: Int = MindRuntime.PORT,
         val detail: String = "",
     )
 
@@ -270,9 +276,9 @@ class RuntimeService : Service() {
     /**
      * The Mind inside the app: xanima-server, the brain service, run from the app's own files
      * beside the Runtime ([MindRuntime]). Off unless this build allows it (BuildConfig.MIND_ON_PHONE)
-     * and the owner turned memory on on this phone; then it starts before the daemon, is restarted
-     * when it exits and is given up on after three exits in ten minutes. The daemon runs either
-     * way: without the Mind the Runtime's `xanima` backend says the service is not answering.
+     * and the owner turned memory on on this phone; then it starts before the daemon and is kept
+     * running ([superviseMind]). The daemon runs either way: without the Mind the Runtime's
+     * `xanima` backend says the service is not answering.
      */
     private fun startMind() {
         if (!BuildConfig.MIND_ON_PHONE) return
@@ -288,51 +294,119 @@ class RuntimeService : Service() {
         mindJob = scope.launch { superviseMind(mind, version) }
     }
 
+    /**
+     * Keep the Mind running for as long as the service does.
+     *
+     * - **Whose port.** The Mind's usual port can be held by something else on the phone (a Mind
+     *   in Termux, another app's): that one answers `/health` and refuses this app's keys. The
+     *   port is ours only when our own key is accepted there ([MindProbe]). Taken by a stranger,
+     *   the Mind moves to a free port and writes where it is for the Runtime ([MindRuntime.publishUrl]);
+     *   taken by a Mind of ours that outlived a restart of the app, that one is used until it goes.
+     * - **Its keys.** Before every start the agents' keys are made sure of ([MindSetup.mintTokens]):
+     *   a new agent gets one, and an agent whose key could only read gets one that can write.
+     * - **When it exits.** It is started again. Three exits in ten minutes is a pause of a few
+     *   minutes, not the end: whatever was in the way may be gone by then.
+     */
     private suspend fun superviseMind(mind: MindRuntime, version: String) {
         retiringMind?.let { old ->
             if (old.isAlive) old.waitFor(5, TimeUnit.SECONDS)
             retiringMind = null
         }
-        if (Gateway.healthy(MindRuntime.PORT, 1_000)) {
-            // A Mind in Termux on the same phone: the Runtime talks to that one; a second would only fail to bind.
-            _mind.value = MindState(enabled = true, serving = true, version = null, detail = "another Mind already answers on :${MindRuntime.PORT}")
-            return
-        }
         while (!mindStopping) {
-            _mind.value = MindState(enabled = true, version = version, detail = "starting")
-            val proc = try {
-                launchMind(mind, version)
+            try {
+                MindSetup(mind, HttpFetch(), cacheDir).mintTokens(version, MindSetup.agentsIn(store.configDir))
             } catch (e: Exception) {
-                _mind.value = MindState(enabled = true, version = version, detail = "could not start the Mind: ${e.message}")
-                return
+                Log.w(TAG, "the Mind's keys were not checked: ${e.message}")
+            }
+            val key = mind.tokens()["main"] ?: mind.tokens().values.firstOrNull()
+            val choice = MindPort.choose(
+                saved = mind.port,
+                taken = { MindPort.taken(it) },
+                ours = { key != null && MindProbe.accepts(it, key) },
+                free = { MindPort.free() },
+            )
+            if (choice.moved) {
+                Log.w(TAG, "port ${mind.port} is held by something that is not this app's Mind; the Mind moves to ${choice.port}")
+                BugReport.append(File(store.logsDir, BugReport.INSTALL_LOG), "the Mind's port ${mind.port} is taken by another app; using ${choice.port}")
+            }
+            mind.port = choice.port
+            mind.publishUrl(choice.port)
+            if (choice.adopt) {
+                _mind.value = MindState(enabled = true, serving = true, version = version, port = choice.port, detail = "serving on :${choice.port} (already running)")
+                while (!mindStopping && key != null && MindProbe.accepts(choice.port, key)) delay(MIND_ADOPTED_POLL_MS)
+                continue
+            }
+            _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "starting")
+            val proc = try {
+                launchMind(mind, version, choice.port)
+            } catch (e: Exception) {
+                _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "could not start the Mind: ${e.message}")
+                delay(MIND_COOLDOWN_MS)
+                continue
             }
             mindProcess = proc
-            while (proc.isAlive && !Gateway.healthy(MindRuntime.PORT, 1_000)) delay(1_000)
-            if (proc.isAlive) _mind.value = MindState(enabled = true, serving = true, version = version, detail = "serving on :${MindRuntime.PORT}")
+            // Up means ours: our own key is accepted, not merely that something answers.
+            while (proc.isAlive && !(if (key != null) MindProbe.accepts(choice.port, key, 1_500) else Gateway.healthy(choice.port, 1_000))) delay(1_000)
+            if (proc.isAlive) _mind.value = MindState(enabled = true, serving = true, version = version, port = choice.port, detail = "serving on :${choice.port}")
             val code = proc.waitFor()
             mindProcess = null
             if (mindStopping) return
             val now = System.currentTimeMillis()
             mindCrashes.recordExit(now)
             if (mindCrashes.tripped(now)) {
-                _mind.value = MindState(enabled = true, version = version, detail = "the Mind exited $code three times; see logs/$MIND_LOG")
-                return
+                _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "the Mind exited $code three times; trying again in ${MIND_COOLDOWN_MS / 60_000} minutes (logs/$MIND_LOG)")
+                delay(MIND_COOLDOWN_MS)
+                mindCrashes.reset()
+                continue
             }
-            _mind.value = MindState(enabled = true, version = version, detail = "exited $code; restarting")
+            _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "exited $code; restarting")
             delay(RESTART_DELAY_MS)
         }
     }
 
-    private fun launchMind(mind: MindRuntime, version: String): Process {
+    private fun launchMind(mind: MindRuntime, version: String, port: Int): Process {
         store.logsDir.mkdirs()
         val log = File(store.logsDir, MIND_LOG)
         if (log.length() > LOG_ROTATE_BYTES) log.renameTo(File(store.logsDir, "$MIND_LOG.prev"))
-        val pb = ProcessBuilder(mind.command(version, "serve"))
+        val pb = ProcessBuilder(mind.serveCommand(version, port))
             .directory(mind.dir(version))
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
         pb.environment().putAll(mind.environment(version, cacheDir))
         return pb.start()
+    }
+
+    /**
+     * The agents' personalities as their traits in the Mind ([MindTraits]), once the gateway
+     * answers: the inner life follows who the agent is. The Mind reads its config when it starts,
+     * so when something new was written the Mind is started again, once.
+     */
+    private suspend fun syncMindTraits() {
+        if (!BuildConfig.MIND_ON_PHONE || !MindRuntime(filesDir).enabled) return
+        val port = Gateway.port(store.configDir)
+        repeat(CORPUS_HEALTH_TRIES) {
+            if (stopping) return
+            if (Gateway.healthy(port)) {
+                val token = when (val paired = GatewayPairing.forStore(store).ensureToken(port)) {
+                    is GatewayPairing.Outcome.Paired -> paired.token
+                    is GatewayPairing.Outcome.Off -> null
+                    is GatewayPairing.Outcome.Failed -> return
+                }
+                val result = MindTraits().sync(port, token)
+                Log.i(TAG, "the Mind's traits: ${result.detail}")
+                if (result.written) {
+                    BugReport.append(File(store.logsDir, BugReport.INSTALL_LOG), "${result.detail}; restarting the Mind so it reads them")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (!stopping) {
+                            stopMind()
+                            startMind()
+                        }
+                    }
+                }
+                return
+            }
+            delay(1_000)
+        }
     }
 
     private fun stopMind() {
@@ -573,6 +647,7 @@ class RuntimeService : Service() {
             refreshCaelPersona()
             corpusJob?.cancel()
             corpusJob = scope.launch { loadCaelCorpus() }
+            scope.launch { syncMindTraits() }
             scope.launch { promoteWhenStable(proc, version, myGeneration) }
             val code = withContextWait(proc)
             // A stop that happened while this waited has moved on: only this run's handle is ours to clear.
@@ -820,6 +895,10 @@ class RuntimeService : Service() {
         const val MIND_LOG = "mind.log"
         /** How long the daemon's start waits for a starting Mind to answer, in half seconds. */
         private const val MIND_WAIT_TRIES = 40
+        /** After three exits in ten minutes the Mind is tried again after this long. */
+        const val MIND_COOLDOWN_MS = 3 * 60_000L
+        /** How often a Mind of ours that was already running is looked at. */
+        private const val MIND_ADOPTED_POLL_MS = 5_000L
 
         private val _state = MutableStateFlow(RuntimeState())
         val state: StateFlow<RuntimeState> = _state

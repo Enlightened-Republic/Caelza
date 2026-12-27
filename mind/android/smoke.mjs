@@ -223,6 +223,45 @@ try {
   }
   if (!/forbidden/i.test(refusal)) throw new Error(`a read-only token was not refused as the mover expects: ${refusal || "it was accepted"}`);
   step("a read-only brain refuses the mover's write");
+  // Whether a key may write, asked without writing (the gateway's can_write): an episode with no
+  // content. A reader is refused as forbidden; a writer is told the content is empty.
+  const emptyTurn = { session_id: "caelza:probe", role: "user", content: "" };
+  const asked = async (key) => {
+    try {
+      return await call(key, "brain_episode_append", emptyTurn);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const readerSaid = await asked(reader);
+  const writerSaid = await asked(token);
+  if (!/forbidden/i.test(readerSaid)) throw new Error(`the write probe was not refused for a reader: ${readerSaid}`);
+  if (/forbidden/i.test(writerSaid) || !/Invalid arguments|non-empty/i.test(writerSaid)) throw new Error(`the write probe did not tell a writer apart: ${writerSaid}`);
+  step("a key that may write is told from one that only reads, without writing");
+
+  // Whose Mind this is. Another Mind on the same device (one in Termux, another app's) has its own
+  // keys: a key minted in another home is refused here with 401, which is how the app and the
+  // gateway tell a foreign listener on the port from their own before switching anything to it.
+  const elsewhere = mkdtempSync(join(tmpdir(), "caelza-mind-other-"));
+  const minted = spawnSync(process.execPath, [cli, "token", "mint", "--agent", "main", "--scopes", "read,write", "--json"], {
+    env: { ...env, XANIMA_HOME_OVERRIDE: elsewhere, HOME: elsewhere, USERPROFILE: elsewhere },
+    encoding: "utf8",
+  });
+  const foreignKey = JSON.parse(minted.stdout.slice(minted.stdout.indexOf("{"))).token;
+  rmSync(elsewhere, { recursive: true, force: true });
+  const statsBody = JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "brain_stats", arguments: { format: "json" } } });
+  const knock = (key) =>
+    fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream", "content-type": "application/json" },
+      body: statsBody,
+      signal: AbortSignal.timeout(15_000),
+    });
+  const stranger = await knock(foreignKey);
+  const own = await knock(token);
+  if (stranger.status !== 401) throw new Error(`a key from another Mind was answered ${stranger.status}, not 401`);
+  if (own.status !== 200) throw new Error(`this Mind's own key was answered ${own.status}`);
+  step("a key from another Mind is refused (401) and this Mind's own is accepted");
 
   // Whether the vector index loaded: the service logs when vec0 is missing; ask SQLite itself through a second handle.
   const probe = spawnSync(

@@ -28,6 +28,8 @@ import tech.enlightenedrepublic.caelza.firstrun.FirstRunActivity
 import tech.enlightenedrepublic.caelza.logs.BugReport
 import tech.enlightenedrepublic.caelza.logs.LogsActivity
 import tech.enlightenedrepublic.caelza.mind.MindJob
+import tech.enlightenedrepublic.caelza.mind.MindProbe
+import tech.enlightenedrepublic.caelza.mind.MindTraits
 import tech.enlightenedrepublic.caelza.mind.MindRuntime
 import tech.enlightenedrepublic.caelza.mind.MindSetup
 import tech.enlightenedrepublic.caelza.runtime.Bundled
@@ -314,25 +316,47 @@ class MainActivity : AppCompatActivity() {
                     } finally {
                         bundledDir.deleteRecursively()
                     }
+                    // The agent's personality as its traits, before the Mind starts and reads its config:
+                    // the inner life (moods, needs, wants) follows who the agent is.
+                    val gatewayPort = Gateway.port(store.configDir)
+                    val gatewayToken = when (val paired = GatewayPairing.forStore(store).ensureToken(gatewayPort)) {
+                        is GatewayPairing.Outcome.Paired -> paired.token
+                        else -> null
+                    }
+                    val traits = MindTraits().sync(gatewayPort, gatewayToken)
+                    MindJob.log(traits.detail)
+                    BugReport.append(installLog, traits.detail)
                     MindJob.stage("start", "starting the Mind")
                 }
                 RuntimeService.start(this@MainActivity)
+                // Up means this app's own Mind: it serves, and it accepts the key of every agent that will use it.
+                // Something else answering on the port (another app's Mind) is not that, and nothing is switched.
+                val mind = MindRuntime(filesDir)
+                var refused: List<String> = emptyList()
                 val up = withContext(Dispatchers.IO) {
                     var ok = false
                     for (i in 0 until MIND_HEALTH_TRIES) {
-                        if (Gateway.healthy(MindRuntime.PORT, 1_000)) {
-                            ok = true
-                            break
+                        val state = RuntimeService.mind.value
+                        if (state.serving) {
+                            refused = MindProbe.refused(state.port, mind.tokens())
+                            if (refused.isEmpty()) {
+                                ok = true
+                                break
+                            }
                         }
                         delay(1_000)
                     }
                     ok
                 }
+                val port = RuntimeService.mind.value.port
                 if (up) {
-                    BugReport.append(installLog, "the Mind answers on /health")
+                    BugReport.append(installLog, "the Mind serves on port $port and accepts every agent's key")
                     MindJob.done("the Mind is installed and running on this phone")
+                } else if (refused.isNotEmpty()) {
+                    BugReport.append(installLog, "port $port: the keys of ${refused.joinToString(", ")} were refused")
+                    MindJob.fail(MindProbe.notOurs(port, refused))
                 } else {
-                    MindJob.fail("The Mind did not answer within $MIND_HEALTH_TRIES s; see logs/${RuntimeService.MIND_LOG} in the app's files. ${RuntimeService.mind.value.detail}".trim())
+                    MindJob.fail("The Mind did not start within $MIND_HEALTH_TRIES seconds, so memory was not turned on and nothing was changed. ${RuntimeService.mind.value.detail}".trim())
                 }
             } catch (e: Exception) {
                 Log.w("CaelzaMind", "the Mind was not turned on: ${e.message}")
@@ -345,7 +369,8 @@ class MainActivity : AppCompatActivity() {
     /** What `window.caelzaShell.mindStatus` answers: empty in a build without the Mind, so the page keeps the gateway's word. */
     private fun mindReport(): String {
         if (!BuildConfig.MIND_ON_PHONE) return ""
-        return MindJob.json(MindRuntime(filesDir), BuildConfig.VERSION_NAME, RuntimeService.mind.value.serving)
+        val state = RuntimeService.mind.value
+        return MindJob.json(MindRuntime(filesDir), BuildConfig.VERSION_NAME, state.serving, port = state.port)
     }
 
     /** The dashboard comes from the Runtime: after a new one, drop the old screens and load them again once it answers. */

@@ -66,7 +66,7 @@ def test_the_digest_route_is_mounted_called_and_guarded():
     assert "pub async fn handle_mind_digest" in API_MIND
     assert "/api/mind/digest" in MIND_CLIENT and "getMindDigest" in HOME
     # Status, review, recall, forget, review-decide and digest: six handlers, six auth checks.
-    assert API_MIND.count("require_auth(&state, &headers)") == 6
+    assert API_MIND.count("require_auth(&state, &headers)") == 7
     # The digest reads only; the three brain tools it calls are read-scope.
     digest = API_MIND.split("pub async fn handle_mind_digest")[1].split("pub(crate) fn private_brain")[0]
     assert set(re.findall(r'"(brain_[a-z_]+)"', digest)) == {"brain_status", "brain_commitments", "brain_list_open"}

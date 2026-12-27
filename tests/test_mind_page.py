@@ -38,7 +38,7 @@ def test_the_page_calls_only_routes_the_gateway_mounts():
     mounted = {route for patch in (PATCH, PATCH_HOME, PATCH_SHARE, PATCH_INSTALL, PATCH_TRAITS, PATCH_MOVE) for route in re.findall(r'"(/api/mind/[a-z]+)"', patch)}
     called = set(re.findall(r"(/api/mind/[a-z]+)", CLIENT))
     assert mounted == called == {"/api/mind/status", "/api/mind/recall", "/api/mind/forget", "/api/mind/review", "/api/mind/digest",
-                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install", "/api/mind/traits", "/api/mind/move"}
+                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install", "/api/mind/traits", "/api/mind/move", "/api/mind/inner"}
     for handler in ("handle_mind_status", "handle_mind_recall", "handle_mind_forget",
                     "handle_mind_review_list", "handle_mind_review_decide"):
         assert f"pub async fn {handler}" in API_MIND, handler
@@ -60,7 +60,7 @@ def test_tokens_stay_on_the_host():
     assert "token" not in scrubbed.lower()
     assert "Authorization" not in CLIENT and "Bearer" not in CLIENT
     assert "require_auth(&state, &headers)" in API_MIND
-    assert API_MIND.count("require_auth(&state, &headers)") == 6, "every route (digest included) is behind the dashboard's auth"
+    assert API_MIND.count("require_auth(&state, &headers)") == 7, "every route (digest and inner included) is behind the dashboard's auth"
     assert "XanimaMemory::new" in API_MIND and "has_token" in API_MIND
 
 

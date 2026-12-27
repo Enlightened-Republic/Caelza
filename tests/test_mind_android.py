@@ -113,9 +113,8 @@ def test_the_service_runs_the_mind_beside_the_runtime_with_the_environment_that_
     for call in ("startMind()", "stopMind()"):
         assert SERVICE_KT.count(call) >= 3, f"{call} on start, restart and stop"
     assert "awaitMind()" in SERVICE_KT[SERVICE_KT.index("private suspend fun supervise()"):], "the daemon reads its memory backend at start: the Mind gets a moment first"
-    assert 'ProcessBuilder(mind.command(version, "serve"))' in SERVICE_KT
+    assert "ProcessBuilder(mind.serveCommand(version, port))" in SERVICE_KT
     assert "pb.environment().putAll(mind.environment(version, cacheDir))" in SERVICE_KT
-    assert "another Mind already answers" in SERVICE_KT, "a Mind in Termux on the same phone is used, not fought"
     env = MIND_KT[MIND_KT.index("fun environment("):]
     for key in ('"HOME" to home.path', '"LD_LIBRARY_PATH" to File(dir(version), "lib").path', '"XANIMA_HOME_OVERRIDE" to home.path', '"TMPDIR" to tmp.path', 'env["SSL_CERT_FILE"]'):
         assert key in env
@@ -156,10 +155,14 @@ def test_every_launcher_names_the_bundles_own_paths_so_an_unreadable_termux_cann
 def test_the_app_does_what_the_pcs_install_does_for_tokens_and_the_inner_life():
     rust = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-gateway" / "src" / "api_mind_install.rs").read_text(encoding="utf-8")
     assert 'if agent == "cael" { "read" } else { "read,write" }' in rust
-    assert 'fun scopesFor(agent: String): String = if (agent == "cael") "read" else "read,write"' in SETUP_KT
+    # On a PC Cael's key only reads, as before. On a phone that runs its own Mind it can write, so
+    # his manual has somewhere to live once the Mind is the memory (the owner has not decided this
+    # for a release yet: it is behind the same switch as the rest).
+    assert 'fun scopesFor(agent: String): String = "read,write"' in SETUP_KT
+    assert "val readers = readOnlyAgents(tokenList(version))" in SETUP_KT, "a key that could only read is replaced by one that can write"
     assert 'wanted["provision"] = "provisioner" to "provision"' in SETUP_KT and 'wanted.push(("provision".into(), "provisioner".into(), "provision".into()));' in rust
     assert '"token", "mint", "--agent", agent, "--scopes", scopes, "--json"' in SETUP_KT
-    assert 'if (brain.has("innerLife")) return false' in SETUP_KT, "an innerLife the owner set, on or off, stays"
+    assert 'val inner = brain.optJSONObject("innerLife") ?: return false' in SETUP_KT, "an innerLife the owner set, on or off, stays"
     assert 'JSONObject().put("excludeAgents", JSONArray(listOf("cael")))' in SETUP_KT
     # The page's card is the PC's: the app answers in /api/mind/install's shape.
     lib = (WEB / "lib" / "mind.ts").read_text(encoding="utf-8")
@@ -170,6 +173,64 @@ def test_the_app_does_what_the_pcs_install_does_for_tokens_and_the_inner_life():
     assert "info.via === 'app'" in page and "No PC, no Termux, no account" in page
     for field in ("can_install", "installed", "healthy", "running", "finished", "ok", "stage", "detail", "done", "total", "log", "error"):
         assert f'.put("{field}"' in SETUP_KT, field
+
+
+def test_the_minds_port_is_ours_only_when_our_own_key_is_accepted_there():
+    """The first phone test: another Mind (one in Termux) already held 18790. It answered /health,
+    the app took it for its own, the page switched the agent's memory to it, and every call was
+    refused. Something answering proves nothing; a key this app minted being accepted does."""
+    port = (SRC / "mind" / "MindPort.kt").read_text(encoding="utf-8")
+    assert "!taken(saved) -> Choice(saved, adopt = false, moved = false)" in port
+    assert "ours(saved) -> Choice(saved, adopt = true, moved = false)" in port
+    assert "else -> Choice(free(), adopt = false, moved = true)" in port, "a stranger on the port: the Mind moves, it is never adopted"
+    assert 'conn.setRequestProperty("Authorization", "Bearer $token")' in port and "if (conn.responseCode != 200) return false" in port
+    supervise = SERVICE_KT[SERVICE_KT.index("private suspend fun superviseMind("):SERVICE_KT.index("private fun launchMind(")]
+    assert "ours = { key != null && MindProbe.accepts(it, key) }" in supervise
+    assert "mind.publishUrl(choice.port)" in supervise, "the Runtime is told where the Mind is, with no config change"
+    assert "MindProbe.accepts(choice.port, key, 1_500) else Gateway.healthy(choice.port, 1_000)" in supervise, "up means ours"
+    # It is kept running: an exit is a restart, three exits a pause, never the end.
+    assert "return" not in supervise.split("mindCrashes.tripped(now)")[1].split("delay(RESTART_DELAY_MS)")[0]
+    assert "delay(MIND_COOLDOWN_MS)\n                mindCrashes.reset()\n                continue" in supervise
+    assert "another Mind already answers" not in SERVICE_KT
+    # The Runtime's side: the URL file is read on every call, and can only move the port on this device.
+    xanima = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-memory" / "src" / "xanima.rs").read_text(encoding="utf-8")
+    assert 'pub const LIVE_URL_FILE: &str = "~/.xanima/caelza-mind-url";' in xanima and 'const val URL_FILE = "caelza-mind-url"' in MIND_KT
+    assert "if configured != DEFAULT_URL {\n        return configured.to_string();" in xanima
+    assert '.strip_prefix("http://127.0.0.1:")' in xanima
+    assert xanima.count("self.url()") == 3 and 'format!("{}/mcp", self.settings.url)' not in xanima
+    # Turn on memory: done only when the Mind serves and accepts every agent's key; else plain words.
+    install = MAIN_KT[MAIN_KT.index("private fun mindInstall()"):MAIN_KT.index("private fun mindReport()")]
+    assert "refused = MindProbe.refused(state.port, mind.tokens())" in install and "MindJob.fail(MindProbe.notOurs(port, refused))" in install
+    assert "Gateway.healthy(MindRuntime.PORT" not in install, "health alone is not the test any more"
+    # The gateway does not move or let the page switch either (api_mind_move.rs), and CI stands a
+    # foreign listener up: the Rust tests, the app's unit tests and the real service in the smoke test.
+    move = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-gateway" / "src" / "api_mind_move.rs").read_text(encoding="utf-8")
+    assert "let refused = preflight(&mind, &agents).await;" in move and "StatusCode::CONFLICT" in move
+    assert move.index("let refused = preflight(&mind, &agents).await;") < move.index("match move_entries(&mind, &alias, &entries, &path, &backend, budget).await")
+    assert "fn a_foreign_listener_on_the_minds_port_is_told_from_our_own_before_anything_moves()" in move
+    test = (APP / "src" / "test" / "java" / "tech" / "enlightenedrepublic" / "caelza" / "mind" / "MindPortTest.kt").read_text(encoding="utf-8")
+    assert "fun a_foreign_listener_on_the_minds_port_moves_the_mind_and_ours_is_used_as_it_is()" in test
+    assert "a key from another Mind is refused (401) and this Mind's own is accepted" in SMOKE.read_text(encoding="utf-8")
+
+
+def test_the_phone_agent_gets_its_traits_and_home_shows_the_mood_the_agent_reads():
+    traits = (SRC / "mind" / "MindTraits.kt").read_text(encoding="utf-8")
+    assert '"http://127.0.0.1:$gatewayPort/api/mind/traits"' in traits, "the gateway's own route, the one a PC install uses"
+    install = MAIN_KT[MAIN_KT.index("private fun mindInstall()"):MAIN_KT.index("private fun mindReport()")]
+    assert install.index("MindTraits().sync(gatewayPort, gatewayToken)") < install.index("RuntimeService.start(this@MainActivity)"), \
+        "before the Mind starts: it reads its config then"
+    assert "scope.launch { syncMindTraits() }" in SERVICE_KT and "if (result.written) {" in SERVICE_KT, "an install from before gets them, and one restart of the Mind"
+    assert 'if (inner.has("excludeAgents") || !inner.has("traitsByAgent")) return false' in SETUP_KT, "Cael stays out even when the traits came first"
+    # One source for the mood: the line the agent's turn opens with.
+    api = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-gateway" / "src" / "api_mind.rs").read_text(encoding="utf-8")
+    assert "pub async fn handle_mind_inner(" in api
+    assert 'handle.turn_context_for_agent(Some(&agent), None, "", false)' in api, "read the way a turn reads it"
+    assert "caelza_memory::create_memory_for_agent(&config, &agent, None)" in api
+    home = (WEB / "pages" / "Home.tsx").read_text(encoding="utf-8")
+    assert "const mood = mindMood(felt) ?? moodFor(last, now);" in home
+    assert "setFelt(inner.enabled ? inner.mood : null);" in home
+    page = (WEB / "pages" / "Memory.tsx").read_text(encoding="utf-8")
+    assert "<InnerCard agent={currentAgent} label={currentLabel}" in page and "did not reach a turn just now" in page
 
 
 def test_release_yml_packs_it_after_the_mind_and_attaches_it():

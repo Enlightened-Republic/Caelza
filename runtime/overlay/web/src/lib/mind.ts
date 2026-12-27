@@ -322,6 +322,28 @@ export function startMindInstall(): Promise<MindInstall> {
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
 }
 
+/** What a turn of the agent opens with, and its inner life as the Mind has it (`/api/mind/inner`). */
+export interface MindInner {
+  agent: string;
+  /** On for this agent in the Mind. */
+  enabled: boolean;
+  /** Whether the `[inner]` lines reach the agent's turn. */
+  in_turn: boolean;
+  /** The `[inner ...]` lines: mood, top need, top want. */
+  inner: string[];
+  /** Happy | Good | Okay | Low | Sad, or null. */
+  mood: string | null;
+  traits: string[];
+  /** The whole standing context a turn opens with. */
+  context: string;
+  status: string;
+  errors: string[];
+}
+
+export function getMindInner(agent?: string): Promise<MindInner> {
+  return apiFetch<MindInner>(`/api/mind/inner${qs({ agent })}`);
+}
+
 /** Where each agent's move from the device's own memory stands (nothing is written). */
 export function getMindMove(): Promise<MindMove> {
   return apiFetch<MindMove>('/api/mind/move');

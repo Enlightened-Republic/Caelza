@@ -121,6 +121,28 @@ export function moodFor(lastTalkMs: number | null, nowMs: number): Mood {
   return { emoji: "🥺", word: "Missing you" };
 }
 
+/**
+ * The mood the Mind keeps for the agent (`[inner · functional states] mood Happy ...`, the
+ * line that opens the agent's own turn), as Home's face. Null when the Mind says nothing (it is
+ * off, or the agent has no inner life): Home then falls back to [moodFor].
+ */
+export function mindMood(mood: string | null | undefined): Mood | null {
+  switch ((mood ?? "").trim().toLowerCase()) {
+    case "happy":
+      return { emoji: "😄", word: "Happy" };
+    case "good":
+      return { emoji: "😊", word: "Good" };
+    case "okay":
+      return { emoji: "🙂", word: "Okay" };
+    case "low":
+      return { emoji: "😕", word: "Low" };
+    case "sad":
+      return { emoji: "😢", word: "Sad" };
+    default:
+      return null;
+  }
+}
+
 /** "57 min ago", "3 h ago", "2 days ago". */
 export function agoWords(thenMs: number, nowMs: number): string {
   const min = Math.max(0, Math.round((nowMs - thenMs) / 60000));

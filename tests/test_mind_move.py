@@ -92,16 +92,37 @@ def test_it_is_idempotent_resumable_and_says_a_read_only_brain():
         assert f"pub {field}:" in MOVE and f"  {field}:" in LOGIC, field
 
 
+def test_the_card_answers_every_tap_and_speaks_of_each_agent_by_name():
+    card = PAGE[PAGE.index("function MoveCard("):PAGE.index("function InnerCard(")]
+    assert "setOutcome((prev) => ({ ...moveOutcome(done), n: (prev?.n ?? 0) + 1 }));" in card, "a result every time"
+    assert "setError(errorText(reason));" in card and '{!busy && error && <Notice tone="error">{error}</Notice>}' in card, "or an error"
+    assert 'data-mind-move="progress"' in card and "{busy ? 'Moving\u2026' : outcome || error ? 'Try again' : 'Move them'}" in card
+    assert "const rows = moveRows(report, names);" in card and "useAgentNames(report ? report.agents.map((a) => a.agent) : [])" in card
+    assert "import { errorText } from '@/lib/gatewayError';" in PAGE, "the gateway's plain words, not the JSON around them"
+    # The owner's names in the picker, the pill and the errors; the service's own words go to the console.
+    assert "label: agentLabel(names[a], a)" in PAGE and "serviceLine(status, currentLabel)" in PAGE
+    assert "plainMindErrors(status.errors, currentLabel)" in PAGE and "console.warn('the Mind:', status.errors)" in PAGE
+    assert "{status.errors.map(" not in PAGE
+    for name in (
+        "the move card says each agent on its own line, with its count and its reason",
+        "every tap on Move them answers: what moved, or why nothing did",
+        "an agent is called by its name, never by a bare alias",
+    ):
+        assert name in LOGIC_TEST, name
+    # A brain that was read-only is asked again: on the next run, and before the page offers the move.
+    assert "ledger.read_only = false;" in MOVE and "can_write(mind, &alias).await == Some(true)" in MOVE
+
+
 def test_the_page_moves_after_the_mind_answers_and_before_the_backend_is_switched():
     use_it = PAGE[PAGE.index("const useIt = useCallback("):PAGE.index("// The job this page started finished well")]
     assert use_it.index("await moveMemories(setMoving)") < use_it.index("await patchConfig(installBackendOps())"), \
         "a Mind that does not answer throws before the backend is touched"
-    assert "moveNote(moved)" in use_it
+    assert "moveNote(moved, named)" in use_it
     assert "apiFetch<MindMove>('/api/mind/move', { method: 'POST'" in LIB and "apiFetch<MindMove>('/api/mind/move')" in LIB
     assert "for (let rounds = 1; moveGoesOn(report, rounds); rounds++)" in LIB
     assert "return !report.done && report.moved_now > 0 && rounds < MOVE_ROUNDS_MAX;" in LOGIC
     # A move left part-way is offered again once the Mind is on.
     assert "{status.healthy && <MoveCard onChanged={refresh} />}" in PAGE and 'data-mind-move="start"' in PAGE
-    assert "if (!report || (left === 0 && !said)) return null;" in PAGE, "nothing to move, nothing shown"
+    assert "if (left === 0 && !outcome && !error && !busy) return null;" in PAGE, "nothing to move, nothing shown"
     for name in ("the mover is called until it is done or a call moves nothing", "the page says what came along, what did not, and whose brain takes none"):
         assert name in LOGIC_TEST

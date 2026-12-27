@@ -38,6 +38,7 @@ class MindRuntimeTest {
         val script = """
             #!/bin/sh
             echo "${d}LD_LIBRARY_PATH|${d}XANIMA_HOME_OVERRIDE|${d}OPENSSL_CONF|${d}*" >> "${d}HOME/node-calls.txt"
+            if [ "${d}2" = token ] && [ "${d}3" = list ]; then cat "${d}HOME/token-list.json" 2>/dev/null; exit 0; fi
             if [ "${d}2" = token ]; then echo "note: a line before the answer"; $answer; fi
         """.trimIndent() + "\n"
         val out = ByteArrayOutputStream()
@@ -200,11 +201,13 @@ class MindRuntimeTest {
         assertEquals("swt_provisioner", File(mind.tokensDir, "provision.token").readText().trim())
         assertFalse(File(mind.tokensDir, "not an alias.token").exists())
         val calls = File(tmp.root, "node-calls.txt").readLines()
-        assertEquals(3, calls.size)
+        assertEquals(4, calls.size)
         assertTrue(calls[0].startsWith("${mind.dir("0.9.0").path}/lib|${tmp.root.path}|${mind.dir("0.9.0").path}/etc/openssl.cnf|"))
-        assertTrue(calls[0].endsWith("token mint --agent main --scopes read,write --json"))
-        assertTrue(calls[1].endsWith("token mint --agent cael --scopes read --json"))
-        assertTrue(calls[2].endsWith("token mint --agent provisioner --scopes provision --json"))
+        assertTrue("the keys there are looked at first", calls[0].endsWith("token list --json"))
+        assertTrue(calls[1].endsWith("token mint --agent main --scopes read,write --json"))
+        // On the phone Cael's key can write: his manual lives in his own brain once the Mind is the memory.
+        assertTrue(calls[2].endsWith("token mint --agent cael --scopes read,write --json"))
+        assertTrue(calls[3].endsWith("token mint --agent provisioner --scopes provision --json"))
 
         val cfg = JSONObject(mind.serviceConfig.readText())
         assertEquals("100.64.0.7", cfg.getJSONArray("tailnetHosts").getString(0))
@@ -214,9 +217,83 @@ class MindRuntimeTest {
         // Again: the tokens that are there are kept (no new mint), and an innerLife the owner turned off stays off.
         mind.serviceConfig.writeText("""{"brain": {"innerLife": false}}""")
         setup.run("0.9.0", listOf("main", "cael"))
-        assertEquals(3, File(tmp.root, "node-calls.txt").readLines().size)
+        assertEquals("one look at the keys, no mint", 5, File(tmp.root, "node-calls.txt").readLines().size)
         assertFalse(JSONObject(mind.serviceConfig.readText()).getJSONObject("brain").getBoolean("innerLife"))
         assertFalse(MindSetup.ensureInnerLife(mind.serviceConfig))
+    }
+
+    @Test
+    fun an_agent_whose_key_could_only_read_gets_one_that_can_write() {
+        val bytes = archive()
+        val mind = MindRuntime(tmp.root)
+        val setup = MindSetup(mind, Canned("0.9.0", bytes, sha256Hex(bytes)), File(tmp.root, "cache").apply { mkdirs() })
+        mind.install("0.9.0", Canned("0.9.0", bytes, sha256Hex(bytes)))
+        // An earlier build minted Cael a key that only reads; main's can write.
+        mind.tokensDir.mkdirs()
+        File(mind.tokensDir, "main.token").writeText("swt_old_main\n")
+        File(mind.tokensDir, "cael.token").writeText("swt_old_cael\n")
+        File(mind.tokensDir, "provision.token").writeText("swt_old_provision\n")
+        File(tmp.root, "token-list.json").writeText(
+            """[{"id":"tok_1","agentId":"main","scopes":["read","write"]},
+               {"id":"tok_2","agentId":"cael","scopes":["read"]},
+               {"id":"tok_3","agentId":"provisioner","scopes":["provision"]}]""",
+        )
+        assertEquals(listOf("cael"), setup.mintTokens("0.9.0", listOf("main", "cael")))
+        assertEquals("swt_cael", File(mind.tokensDir, "cael.token").readText().trim())
+        assertEquals("swt_old_main", File(mind.tokensDir, "main.token").readText().trim())
+        assertEquals("swt_old_provision", File(mind.tokensDir, "provision.token").readText().trim())
+        assertTrue(File(tmp.root, "node-calls.txt").readLines().last().endsWith("token mint --agent cael --scopes read,write --json"))
+        assertEquals(mapOf("main" to "swt_old_main", "cael" to "swt_cael"), mind.tokens())
+
+        // What the list says: an agent is a reader only when none of its live keys can write.
+        assertEquals(setOf("cael"), MindSetup.readOnlyAgents(File(tmp.root, "token-list.json").readText()))
+        assertEquals(
+            emptySet<String>(),
+            MindSetup.readOnlyAgents("""note [{"agentId":"cael","scopes":["read"]},{"agentId":"cael","scopes":["read","write"]}]"""),
+        )
+        assertEquals(
+            setOf("cael"),
+            MindSetup.readOnlyAgents("""[{"agentId":"cael","scopes":["read"]},{"agentId":"cael","scopes":["read","write"],"revokedAt":"2026-12-26T00:00:00Z"}]"""),
+        )
+        assertEquals(emptySet<String>(), MindSetup.readOnlyAgents(""))
+        assertEquals(emptySet<String>(), MindSetup.readOnlyAgents("not json ["))
+    }
+
+    @Test
+    fun the_inner_life_keeps_cael_out_even_when_the_traits_were_written_first() {
+        val mind = MindRuntime(tmp.root)
+        mind.serviceConfig.parentFile!!.mkdirs()
+        // The gateway's traits route ran before the setup: an innerLife with traits and nobody left out.
+        mind.serviceConfig.writeText("""{"brain": {"innerLife": {"traitsByAgent": {"main": ["curious", "warm"]}}}}""")
+        assertTrue(MindSetup.ensureInnerLife(mind.serviceConfig))
+        val inner = JSONObject(mind.serviceConfig.readText()).getJSONObject("brain").getJSONObject("innerLife")
+        assertEquals("cael", inner.getJSONArray("excludeAgents").getString(0))
+        assertEquals("curious", inner.getJSONObject("traitsByAgent").getJSONArray("main").getString(0))
+        // An innerLife the owner shaped (no traits of ours, their own list) is theirs.
+        mind.serviceConfig.writeText("""{"brain": {"innerLife": {"excludeAgents": []}}}""")
+        assertFalse(MindSetup.ensureInnerLife(mind.serviceConfig))
+        mind.serviceConfig.writeText("""{"brain": {"innerLife": {"header": false}}}""")
+        assertFalse(MindSetup.ensureInnerLife(mind.serviceConfig))
+    }
+
+    @Test
+    fun the_mind_says_where_it_listens_and_remembers_a_port_it_moved_to() {
+        val mind = MindRuntime(tmp.root)
+        assertEquals(18790, mind.port)
+        mind.port = 41237
+        assertEquals(41237, MindRuntime(tmp.root).port)
+        File(tmp.root, "runtime/mind/port").writeText("80\n")
+        assertEquals("a port that is no user port is not believed", 18790, mind.port)
+        mind.publishUrl(41237)
+        // The file the Runtime's memory backend reads on every call (LIVE_URL_FILE in xanima.rs).
+        assertEquals(File(tmp.root, ".xanima/caelza-mind-url"), mind.urlFile)
+        assertEquals("http://127.0.0.1:41237\n", mind.urlFile.readText())
+        mind.install("0.9.0", archive().let { Canned("0.9.0", it, sha256Hex(it)) })
+        assertEquals(
+            listOf(mind.node("0.9.0").path, mind.cli("0.9.0").path, "serve", "--port", "41237"),
+            mind.serveCommand("0.9.0", 41237),
+        )
+        assertTrue(mind.tokens().isEmpty())
     }
 
     @Test

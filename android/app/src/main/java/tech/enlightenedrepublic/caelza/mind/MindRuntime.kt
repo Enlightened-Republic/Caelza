@@ -56,6 +56,33 @@ class MindRuntime(val home: File) {
             }
         }
 
+    private val portFile: File get() = File(root, "port")
+
+    /** The loopback port the Mind uses: the usual one until it had to move ([MindPort]). */
+    var port: Int
+        get() = portFile.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: PORT
+        set(value) {
+            root.mkdirs()
+            portFile.writeText("$value\n")
+        }
+
+    /** Where the Runtime's memory backend reads the Mind's address from on every call (`LIVE_URL_FILE` in xanima.rs). */
+    val urlFile: File get() = File(xanimaHome, URL_FILE)
+
+    /** Say where the Mind listens, so the Runtime finds it without a config change or a restart. */
+    fun publishUrl(port: Int) {
+        xanimaHome.mkdirs()
+        val tmp = File(xanimaHome, ".$URL_FILE.tmp")
+        tmp.writeText("http://127.0.0.1:$port\n")
+        Files.move(tmp.toPath(), urlFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    /** The agents' keys this app minted (alias to key); the provisioner's is not an agent's. */
+    fun tokens(): Map<String, String> =
+        tokensDir.listFiles()?.filter { it.isFile && it.name.endsWith(".token") && it.name != "provision.token" }
+            ?.mapNotNull { f -> f.readText().trim().takeIf { it.isNotEmpty() }?.let { f.name.removeSuffix(".token") to it } }
+            ?.toMap() ?: emptyMap()
+
     /** Where the service keeps everything it owns (`~/.xanima` with HOME the app's files dir). */
     val xanimaHome: File get() = File(home, ".xanima")
     val tokensDir: File get() = File(xanimaHome, "tokens")
@@ -140,6 +167,9 @@ class MindRuntime(val home: File) {
     /** `node cli.js <args>` for the installed version. */
     fun command(version: String, vararg args: String): List<String> = listOf(node(version).path, cli(version).path) + args
 
+    /** `node cli.js serve` on `port`. */
+    fun serveCommand(version: String, port: Int): List<String> = command(version, "serve", "--port", port.toString())
+
     /**
      * The environment the Mind runs in, for `serve` and for every CLI call
      * (token mint). Node is Termux's build: Termux's prefix is compiled into
@@ -182,6 +212,8 @@ class MindRuntime(val home: File) {
         /** The brain service's port (`MIND_PORT` in api_mind_install.rs, `service_url` in bundle/manifest.toml). */
         const val PORT = 18790
         const val ASSET_PREFIX = "caelza-mind-android-arm64-"
+        /** `~/.xanima/caelza-mind-url`: one line, `http://127.0.0.1:<port>`. */
+        const val URL_FILE = "caelza-mind-url"
 
         /** `caelza-mind-android-arm64-0.9.0.tar.gz`, the way release.yml names it (mind/android/pack.py). */
         fun assetName(version: String): String = "$ASSET_PREFIX$version.tar.gz"

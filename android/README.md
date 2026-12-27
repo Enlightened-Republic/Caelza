@@ -163,9 +163,32 @@ people install still joins a Mind on another device.
   beside the Runtime's versions and llama.cpp's (`mind/MindRuntime.kt`). The
   brains, the tokens and the service's config are in `files/.xanima`, outside
   the versioned directory.
-- **Who starts it.** `RuntimeService`, before the daemon, the way it starts
-  `llama-server`: restarted when it exits, given up on after three exits in ten
-  minutes, its output in `files/logs/mind.log`.
+- **Who starts it.** `RuntimeService`, before the daemon, and it keeps it
+  running: an exit is a restart, three exits in ten minutes is a pause of a
+  few minutes and then another try. Its output is in `files/logs/mind.log`.
+- **Whose port.** The service's usual port is 18790, and a phone can have
+  something else on it (a Mind in Termux, another app's). That one answers
+  `/health` like ours and refuses our agents' keys, so the app does not go by
+  "something answers": a port is ours when a key this app minted is accepted
+  there (`mind/MindPort.kt`). If a stranger holds the port, the Mind moves to
+  a free one and writes where it is to `files/.xanima/caelza-mind-url`, which
+  the Runtime's memory backend reads on every call, so nothing is
+  reconfigured or restarted. *Turn on memory* finishes only when the Mind
+  serves and accepts every agent's key; otherwise it says so in plain words
+  and the backend is left alone. The gateway checks the same before it moves
+  a memory (`POST /api/mind/move` answers 409).
+- **Cael.** On a PC Cael's key for the Mind only reads, so with the Mind on
+  his manual has nowhere to live. In this build, on the phone, his key can
+  write (an older read-only key is replaced at the next start), and his
+  manual is moved into his own private brain like any other memory. He still
+  has no inner life. PC installs are unchanged.
+- **The inner life.** The agent's personality (the first run's pick) becomes
+  its traits in the Mind: the app asks the gateway's `POST /api/mind/traits`
+  before the Mind first starts, and again after a start for an install from
+  before, restarting the Mind once if something new was written. The Memory
+  page shows what the agent's turn opens with (`GET /api/mind/inner`, read
+  the way a turn reads it), and Simple Home's mood is the word in that same
+  line. Without a Mind, Home's mood is a guess from when you last talked.
 - **How it is turned on.** The Memory page's *Turn on memory* asks the app
   through `window.caelzaShell.mindInstall()`; `mind/MindSetup.kt` unpacks the
   archive, mints one token per agent into `.xanima/tokens`, turns on the inner

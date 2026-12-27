@@ -58,7 +58,7 @@ object MindJob {
     }
 
     /** What `/api/mind/install` answers, for the page. */
-    fun json(mind: MindRuntime, version: String, healthy: Boolean, s: Status = status): String = JSONObject()
+    fun json(mind: MindRuntime, version: String, healthy: Boolean, s: Status = status, port: Int = mind.port): String = JSONObject()
         .put("can_install", true)
         .put("via", "app")
         .put("reason", "")
@@ -70,7 +70,7 @@ object MindJob {
         .put("tokens_dir", mind.tokensDir.path)
         .put("node_version", "")
         .put("caelza_version", version)
-        .put("port", MindRuntime.PORT)
+        .put("port", port)
         .put("running", s.running)
         .put("finished", s.finished)
         .put("ok", s.ok)
@@ -122,7 +122,11 @@ class MindSetup(
         return dir
     }
 
-    /** One token file per agent, minted once: a file with a token in it is kept. The files that were written. */
+    /**
+     * One token file per agent, minted once: a file with a token in it is kept, unless the
+     * agent's keys can only read (an earlier build gave Cael such a one), in which case it gets
+     * a new key that can write. The files that were written.
+     */
     fun mintTokens(version: String, agents: List<String>): List<String> {
         val wanted = LinkedHashMap<String, Pair<String, String>>()
         for (a in agents) if (ALIAS.matches(a)) wanted[a] = a to scopesFor(a)
@@ -130,9 +134,10 @@ class MindSetup(
         wanted["provision"] = "provisioner" to "provision"
         val minted = mutableListOf<String>()
         mind.tokensDir.mkdirs()
+        val readers = readOnlyAgents(tokenList(version)).filter { it in wanted && it != "provision" }.toSet()
         for ((file, who) in wanted) {
             val path = File(mind.tokensDir, "$file.token")
-            if (path.isFile && path.readText().trim().isNotEmpty()) continue
+            if (file !in readers && path.isFile && path.readText().trim().isNotEmpty()) continue
             val (agent, scopes) = who
             val pb = ProcessBuilder(mind.command(version, "token", "mint", "--agent", agent, "--scopes", scopes, "--json"))
                 .directory(mind.dir(version))
@@ -156,12 +161,53 @@ class MindSetup(
         return minted
     }
 
+    /** `token list --json` as the service answers it, or "" when it does not (no token was ever minted). */
+    private fun tokenList(version: String): String {
+        val pb = ProcessBuilder(mind.command(version, "token", "list", "--json")).directory(mind.dir(version))
+        pb.environment().putAll(mind.environment(version, tmp))
+        val out = Processes.run(pb, MINT_TIMEOUT_MS)
+        return if (out.exitCode == 0) out.output else ""
+    }
+
     companion object {
         const val MINT_TIMEOUT_MS = 60_000L
         private val ALIAS = Regex("""^[A-Za-z0-9_-]{1,64}$""")
 
-        /** The scopes each agent's token carries: Cael reads, the others read and write (`scopes_for` in api_mind_install.rs). */
-        fun scopesFor(agent: String): String = if (agent == "cael") "read" else "read,write"
+        /**
+         * The scopes each agent's token carries on a phone that runs its own Mind: read and write,
+         * Cael's too. On a PC Cael's key only reads (`scopes_for` in api_mind_install.rs, unchanged),
+         * and with the Mind on his manual then has nowhere to live: the Runtime's memory is the
+         * Mind, and his brain there cannot be written. Here his manual goes into his own private
+         * brain. He still has no inner life (the service's `excludeAgents`).
+         */
+        @Suppress("UNUSED_PARAMETER")
+        fun scopesFor(agent: String): String = "read,write"
+
+        /**
+         * The agents in `token list --json` (`[{"agentId", "scopes": [...], "revokedAt"?}]`) that
+         * have keys and none of them live with the write scope.
+         */
+        fun readOnlyAgents(listJson: String): Set<String> {
+            val start = listJson.indexOf('[')
+            val end = listJson.lastIndexOf(']')
+            if (start < 0 || end < start) return emptySet()
+            val list = try {
+                JSONArray(listJson.substring(start, end + 1))
+            } catch (_: Exception) {
+                return emptySet()
+            }
+            val seen = mutableSetOf<String>()
+            val writers = mutableSetOf<String>()
+            for (i in 0 until list.length()) {
+                val t = list.optJSONObject(i) ?: continue
+                val agent = t.optString("agentId", "")
+                if (agent.isEmpty() || !t.isNull("revokedAt")) continue
+                seen += agent
+                val scopes = t.optJSONArray("scopes") ?: continue
+                for (j in 0 until scopes.length()) if (scopes.optString(j) in setOf("write", "admin")) writers += agent
+            }
+            return seen - writers
+        }
 
         /**
          * `brain.innerLife = {excludeAgents: ["cael"]}` in the service's config.json
@@ -172,8 +218,15 @@ class MindSetup(
         fun ensureInnerLife(config: File): Boolean {
             val cfg = if (config.isFile) JSONObject(config.readText().removePrefix("﻿")) else JSONObject()
             val brain = cfg.optJSONObject("brain") ?: JSONObject().also { cfg.put("brain", it) }
-            if (brain.has("innerLife")) return false
-            brain.put("innerLife", JSONObject().put("excludeAgents", JSONArray(listOf("cael"))))
+            if (brain.has("innerLife")) {
+                // The owner's word stays. One case is not the owner's: the traits were written before this
+                // (an object with traitsByAgent and no excludeAgents), which would give Cael an inner life.
+                val inner = brain.optJSONObject("innerLife") ?: return false
+                if (inner.has("excludeAgents") || !inner.has("traitsByAgent")) return false
+                inner.put("excludeAgents", JSONArray(listOf("cael")))
+            } else {
+                brain.put("innerLife", JSONObject().put("excludeAgents", JSONArray(listOf("cael"))))
+            }
             config.parentFile?.mkdirs()
             val tmp = File(config.parentFile, config.name + ".tmp")
             tmp.writeText(cfg.toString(2) + "\n")
