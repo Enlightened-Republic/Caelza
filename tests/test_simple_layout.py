@@ -68,7 +68,7 @@ def test_simple_is_the_default_and_the_storage_key_is_shared():
 def test_the_simple_menu_is_the_nine_places_and_advanced_keeps_every_page():
     labels = re.findall(r'\{ to: "([^"]+)", label: "([^"]+)"', LOGIC)
     assert labels == [
-        ("/", "Home"), ("/agents", "Chat"), ("/town", "Ether Hollow"), ("/memory", "Diary"), ("/skills", "Skills"),
+        ("/", "Home"), ("/agent", "Chat"), ("/town", "Ether Hollow"), ("/memory", "Diary"), ("/skills", "Skills"),
         ("/where", "Where I live"), ("/style", "Style"), ("/connections", "Connections"), ("/dashboard", "Dashboard"),
     ], labels
     side = _added("web/src/components/layout/Sidebar.tsx")

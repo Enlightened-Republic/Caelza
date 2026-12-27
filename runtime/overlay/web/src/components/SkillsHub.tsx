@@ -13,6 +13,7 @@ import { ExternalLink, Search, ShieldAlert, ShieldCheck, ShieldX, Store, Trash2,
 import { Badge, Button, Card } from '@/components/ui';
 import { AgentLook } from '@/looks/Look';
 import { askConfirm } from '@/lib/ask';
+import { useBackCloses } from '@/lib/backClose';
 import { useLayoutMode } from '@/lib/simple';
 import {
   browseClawHub,
@@ -320,6 +321,9 @@ function ReviewPanel({
     };
   }, [item.owner, item.slug, layout]);
 
+  // Android's Back closes this sheet first; it used to leave the Skills page with the sheet open.
+  useBackCloses(true, onClose);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -448,6 +452,7 @@ function ReviewPanel({
 }
 
 function CaelTalk({ onClose }: { onClose: () => void }) {
+  useBackCloses(true, onClose);
   const [page, setPage] = useState(0);
   const last = page >= CAEL_SKILLS_TALK.length - 1;
   const part = CAEL_SKILLS_TALK[Math.min(page, CAEL_SKILLS_TALK.length - 1)]!;

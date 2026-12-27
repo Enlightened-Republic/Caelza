@@ -1,0 +1,195 @@
+Phone navigation and small breakage: Back, Chat, the bug report form, the agent's name, "disabled".
+
+What the owner saw (QA on the phone, 0.8.15), and what changed. Most of it is
+overlay (lib/backClose*.ts, lib/chatDoor.logic.ts, pages/ChatDoor.tsx,
+lib/agentName*.ts, lib/agentStatus.logic.ts, components/ReportProblem.tsx) and
+the app (android web/BackPress.kt, web/UpdateNote.kt); this patch is the wiring
+in upstream's files.
+
+- Android's Back left the page with a sheet still open (the Skills "Before you
+  install" sheet), and with the search box open it changed the page behind it.
+  Everything that opens on top of a page now says so while it is open
+  (useBackCloses), and the app asks the page to close the newest one before it
+  goes back a page. Wired here: the shared focus trap every drawer and dialog
+  uses (hooks/useFocusTrap.ts), the confirm dialog, the search box
+  (CommandPalette) and the settings. The Skills sheets, Cael's panel and the
+  bug report form are overlay.
+- "Chat" in the Simple menu opened the Agents list. `/agent` now opens the
+  chat with the owner's agent (pages/ChatDoor.tsx); the list is still
+  `/agents`, in the Advanced menu.
+- Cael, the guide, was listed as "disabled" and answered anyway. The switch
+  never was about the chat: it decides whether an agent acts on its own. The
+  badge now reads "guide" for Cael, "on", or "chat only", with one plain line
+  under the name saying what that means (lib/agentStatus.logic.ts).
+
+diff --git a/web/src/components/AgentCard.tsx b/web/src/components/AgentCard.tsx
+index da4a704..6e2e81f 100644
+--- a/web/src/components/AgentCard.tsx
++++ b/web/src/components/AgentCard.tsx
+@@ -13,6 +13,7 @@ import { formatUsd } from '@/lib/format';
+ import { t } from '@/lib/i18n';
+ import { AgentLook } from '@/looks/Look';
+ import { useAgentName } from '@/lib/agentName';
++import { agentStatusWords } from '@/lib/agentStatus.logic';
+ 
+ export interface AgentCardProps {
+   agent: AgentSummary;
+@@ -57,6 +58,7 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+   const navigate = useNavigate();
+   // The name the owner gave it (IDENTITY.md), never the config alias.
+   const name = useAgentName(agent.alias);
++  const status = agentStatusWords(agent.alias, agent.enabled);
+   const channelCount = agent.channels.length;
+   const chatHref = `/agent/${encodeURIComponent(agent.alias)}`;
+   const openChat = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+@@ -92,11 +94,13 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+           <span className="text-sm font-semibold truncate text-pc-text">
+             {name}
+           </span>
+-          <Badge tone={agent.enabled ? 'ok' : 'neutral'} className="flex-shrink-0">
++          <Badge tone={status.tone} className="flex-shrink-0">
+             <Power className="h-3 w-3" />
+-            {agent.enabled ? t('agent.enabled') : t('agent.disabled')}
++            {status.badge}
+           </Badge>
+         </div>
++        {/* What "off" means in plain words: the chat still answers (lib/agentStatus.logic.ts). */}
++        {status.note && <span className="block text-xs text-pc-text-muted" data-agent-status-note>{status.note}</span>}
+         <span className="block text-xs truncate font-mono text-pc-text-muted">
+           {agent.modelProvider || t('agent.no_model_provider')}
+         </span>
+diff --git a/web/src/components/AgentDrawer.tsx b/web/src/components/AgentDrawer.tsx
+index 0db81c5..8d68fa9 100644
+--- a/web/src/components/AgentDrawer.tsx
++++ b/web/src/components/AgentDrawer.tsx
+@@ -29,6 +29,7 @@ import { Badge } from '@/components/ui';
+ import { t } from '@/lib/i18n';
+ import { formatRelative, formatUsd } from '@/lib/format';
+ import { AgentNameText } from '@/lib/agentName';
++import { agentStatusWords } from '@/lib/agentStatus.logic';
+ import EntityLink from './EntityLink';
+ 
+ export interface AgentDrawerProps {
+@@ -193,12 +194,16 @@ export default function AgentDrawer({
+               aria-label={agent.enabled ? t('agent.disable') : t('agent.enable')}
+               title={agent.enabled ? t('agent.disable') : t('agent.enable')}
+             >
+-              <Badge tone={agent.enabled ? 'ok' : 'neutral'}>
++              <Badge tone={agentStatusWords(agent.alias, agent.enabled).tone}>
+                 <Power className="h-3 w-3" />
+-                {agent.enabled ? t('agent.enabled') : t('agent.disabled')}
++                {agentStatusWords(agent.alias, agent.enabled).badge}
+               </Badge>
+             </button>
+           </div>
++          {/* What "off" means in plain words: the chat still answers (lib/agentStatus.logic.ts). */}
++          {agentStatusWords(agent.alias, agent.enabled).note && (
++            <p className="-mt-3 text-xs text-pc-text-muted" data-agent-status-note>{agentStatusWords(agent.alias, agent.enabled).note}</p>
++          )}
+ 
+           {/* Configuration facts */}
+           <DetailGroup icon={Wifi} label={t('agent.section.channels')}>
+diff --git a/web/src/components/CommandPalette.tsx b/web/src/components/CommandPalette.tsx
+index feda652..973c361 100644
+--- a/web/src/components/CommandPalette.tsx
++++ b/web/src/components/CommandPalette.tsx
+@@ -24,6 +24,7 @@ import {
+ } from 'lucide-react';
+ import { t } from '@/lib/i18n';
+ import { loadConfigSearchItems, type ConfigSearchItem } from '@/lib/configSearch';
++import { useBackCloses } from '@/lib/backClose';
+ 
+ // Navigation destinations mirror the Sidebar's grouped nav. They're
+ // re-declared locally (rather than imported from Sidebar) to keep the palette
+@@ -145,6 +146,8 @@ interface CommandPaletteProps {
+  */
+ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
+   const navigate = useNavigate();
++  // Android's Back closes the search box first; it used to change the page behind it.
++  useBackCloses(open, onClose);
+   const [query, setQuery] = useState('');
+   const [selected, setSelected] = useState(0);
+   // Config search items, loaded lazily on open (cached for the session by
+diff --git a/web/src/components/SettingsModal.tsx b/web/src/components/SettingsModal.tsx
+index 2192219..4818cf5 100644
+--- a/web/src/components/SettingsModal.tsx
++++ b/web/src/components/SettingsModal.tsx
+@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { X, Settings, Sun, Moon, Monitor, Laptop, Check, Type, CaseSensitive, Palette, LifeBuoy } from 'lucide-react';
+ import { openReportProblem } from '@/lib/support';
+ import { LayoutSwitch } from '@/components/LayoutSwitch';
++import { useBackCloses } from '@/lib/backClose';
+ import { useTheme } from '@/hooks/useTheme';
+ import { t } from '@/lib/i18n';
+ import type { AccentColor, UiFont, MonoFont, ThemeMode } from '@/contexts/ThemeContext';
+@@ -146,6 +147,8 @@ interface Props {
+ }
+ 
+ export function SettingsModal({ open, onClose }: Props) {
++  // Android's Back closes the settings first, then goes back a page.
++  useBackCloses(open, onClose);
+   const {
+     theme, accent, colorTheme, uiFont, monoFont, uiFontSize, monoFontSize,
+     setTheme, setAccent, setColorTheme, setUiFont, setMonoFont, setUiFontSize, setMonoFontSize,
+diff --git a/web/src/components/ui/ConfirmDialog.tsx b/web/src/components/ui/ConfirmDialog.tsx
+index de73b09..45ea7be 100644
+--- a/web/src/components/ui/ConfirmDialog.tsx
++++ b/web/src/components/ui/ConfirmDialog.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useId, useRef, type ReactNode } from 'react';
+ import { Button } from '@/components/ui/Button';
+ import { t } from '@/lib/i18n';
++import { useBackCloses } from '@/lib/backClose';
+ 
+ export interface ConfirmDialogProps {
+   /** Whether the dialog is mounted/visible. */
+@@ -44,6 +45,8 @@ export function ConfirmDialog({
+   const panelRef = useRef<HTMLDivElement>(null);
+   const titleId = useId();
+   const descId = useId();
++  // Android's Back closes the dialog first, as Escape does (lib/backClose.ts).
++  useBackCloses(open, onClose);
+ 
+   // Focus the confirm button on open; restore focus to the previously-focused
+   // element (the trigger) on close. The confirm button is the last focusable
+diff --git a/web/src/hooks/useFocusTrap.ts b/web/src/hooks/useFocusTrap.ts
+index d4f14d5..0ada727 100644
+--- a/web/src/hooks/useFocusTrap.ts
++++ b/web/src/hooks/useFocusTrap.ts
+@@ -1,4 +1,5 @@
+ import { useEffect, useRef, type RefObject } from 'react';
++import { useBackCloses } from '@/lib/backClose';
+ 
+ /**
+  * The focusable-element selector most of the console's modals share. Components
+@@ -70,6 +71,8 @@ export function useFocusTrap(
+   // Keep the latest onClose without re-arming the listener effect on each render.
+   const onCloseRef = useRef(onClose);
+   onCloseRef.current = onClose;
++  // Android's Back closes the dialog first, as Escape does (lib/backClose.ts).
++  useBackCloses(enabled, onClose);
+ 
+   // Remember the element focused when the trap turned on; restore it on cleanup.
+   useEffect(() => {
+diff --git a/web/src/router/router.tsx b/web/src/router/router.tsx
+index 8690875..1d4f28a 100644
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -1,6 +1,7 @@
+ import { Suspense } from 'react';
+ import { Navigate, Route, Routes } from 'react-router-dom';
+ import Layout from '../components/layout/Layout';
++import ChatDoor from '../pages/ChatDoor';
+ import {
+   AcpConsole,
+   AgentChat,
+@@ -63,7 +64,8 @@ export const Router = () => (
+         <Route path="/" element={<Home />} />
+         <Route path="/dashboard" element={<Dashboard />} />
+         <Route path="/procedures" element={<Procedures />} />
+-        <Route path="/agent" element={<Navigate to="/agents" replace />} />
++        {/* "Chat" in the menu: straight to the owner's agent (pages/ChatDoor.tsx); the list is /agents. */}
++        <Route path="/agent" element={<ChatDoor />} />
+         <Route path="/agents" element={<AgentsList />} />
+         <Route path="/agent/:alias" element={<AgentChat />} />
+         <Route path="/agent/:alias/workspace" element={<AgentWorkspaceExplorer />} />

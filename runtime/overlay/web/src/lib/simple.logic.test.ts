@@ -38,7 +38,7 @@ test("the Simple menu is nine places in plain words, Ether Hollow and Connection
   );
   assert.deepEqual(
     SIMPLE_PLACES.map((p) => p.to),
-    ["/", "/agents", "/town", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
+    ["/", "/agent", "/town", "/memory", "/skills", "/where", "/style", "/connections", "/dashboard"],
   );
   for (const p of SIMPLE_PLACES) {
     assert.doesNotMatch(p.label + " " + p.hint, /\b(SOP|runtime|config|gateway|backend|model|provider|MCP)\b/i, p.label);

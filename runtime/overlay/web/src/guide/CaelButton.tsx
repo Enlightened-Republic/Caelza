@@ -17,6 +17,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { getQuickstartState } from "@/lib/api";
+import { useBackCloses } from "@/lib/backClose";
 import { t } from "@/lib/i18n";
 import { stripThink } from "@/lib/think.logic";
 import { WebSocketClient } from "@/lib/ws";
@@ -141,6 +142,8 @@ function GuidePanel({ onClose }: { onClose: () => void }) {
   // bound once, so a re-rendered parent never re-binds or tears anything down.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // Android's Back closes Cael's panel first, then goes back a page.
+  useBackCloses(true, onClose);
 
   useEffect(() => {
     let cancelled = false;

@@ -134,8 +134,9 @@ def test_the_dashboard_makes_cael_on_a_pc_and_ends_with_meet_cael():
     assert "await createCael(res.agent.model_provider);" in SETUP
     assert "data-setup-meet-cael" in SETUP and "Meet Cael" in SETUP
     assert "cael: (state?.agents ?? []).includes(GUIDE)" in SETUP, "the adopt path says whether Cael is there"
-    # The name cache forgets when Cael speaks, so the name he gave shows at once.
-    assert 'if (detail?.alias !== "cael") return;' in NAMES and "names.clear();" in NAMES
+    # When Cael speaks the names are asked for again, so the name he gave shows at once; the
+    # names on screen stay until the files answer (lib/agentName.logic.ts).
+    assert 'if (detail?.alias !== "cael") return;' in NAMES and "void cache.refreshAll();" in NAMES
 
 
 def test_the_soul_the_faq_the_readme_the_note_and_the_corpus_agree():

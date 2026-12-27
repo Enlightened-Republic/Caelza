@@ -326,7 +326,7 @@ export default function Home() {
         <div className="mb-3 cz-eyebrow">Go to</div>
         {simple ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            <GoLink to="/agents" icon={<MessageSquare size={16} />} label="Chat" hint="talk together" />
+            <GoLink to="/agent" icon={<MessageSquare size={16} />} label="Chat" hint="talk together" />
             <GoLink to="/memory" icon={<BookHeart size={16} />} label="Diary" hint="what they remember" />
             <GoLink to="/skills" icon={<Sparkles size={16} />} label="Skills" hint="things they can do" />
             <GoLink to="/where" icon={<TabletSmartphone size={16} />} label="Where I live" hint="phone, devices, apps" />
