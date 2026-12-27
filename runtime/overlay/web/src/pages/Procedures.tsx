@@ -47,6 +47,10 @@ export default function Procedures() {
     runs ? `${buckets.running.length} running` : null,
     runs && buckets.waiting.length > 0 ? `${buckets.waiting.length} waiting` : null,
   ].filter((p): p is string => p !== null);
+  // Procedures switched off: nothing will ever be read, so the cards say so instead of "Reading…" for ever,
+  // and there is no "New procedure" to write one that cannot run.
+  const off = !!error && sopEngineOff(error);
+  const runsRead = runs !== null || error !== null;
 
   return (
     <div className="space-y-6 p-6">
@@ -59,14 +63,16 @@ export default function Procedures() {
             <Button variant="ghost" size="sm" onClick={refresh} aria-label="Refresh">
               <RefreshCw size={14} aria-hidden="true" />
             </Button>
-            <Link to="/sops/new" className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-pc-accent px-3 py-1.5 text-sm font-medium text-pc-bg hover:opacity-90">
-              <Plus size={14} aria-hidden="true" /> New procedure
-            </Link>
+            {!off && (
+              <Link to="/sops/new" className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-pc-accent px-3 py-1.5 text-sm font-medium text-pc-bg hover:opacity-90" data-new-procedure>
+                <Plus size={14} aria-hidden="true" /> New procedure
+              </Link>
+            )}
           </div>
         }
       />
 
-      {error && sopEngineOff(error) ? (
+      {off ? (
         <Card>
           <div className="flex items-start gap-3 text-sm">
             <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-pc-accent" aria-hidden="true" />
@@ -96,9 +102,9 @@ export default function Procedures() {
         <ApprovalQueue runs={buckets.waiting} onDecided={refresh} />
       </Card>
 
-      <RunningNow runs={buckets.running} onChanged={refresh} loaded={runs !== null} />
+      <RunningNow runs={buckets.running} onChanged={refresh} loaded={runsRead} off={off} />
 
-      <Library sops={sops} onRun={setStarting} />
+      <Library sops={sops} onRun={setStarting} off={off} />
 
       <Card>
         <div className="mb-1 flex items-center justify-between">
@@ -107,7 +113,9 @@ export default function Procedures() {
             {t('runs.title')} <ExternalLink size={12} aria-hidden="true" />
           </Link>
         </div>
-        {runs === null ? (
+        {off ? (
+          <p className="text-sm text-pc-text-muted" data-procedures-off>Procedures are off, so nothing has run.</p>
+        ) : !runsRead ? (
           <p className="text-sm text-pc-text-muted">Reading…</p>
         ) : buckets.finished.length === 0 ? (
           <p className="text-sm text-pc-text-muted">Nothing finished in the last seven days.</p>
@@ -133,7 +141,7 @@ export default function Procedures() {
   );
 }
 
-function RunningNow({ runs, onChanged, loaded }: { runs: SopRunSummary[]; onChanged: () => void; loaded: boolean }) {
+function RunningNow({ runs, onChanged, loaded, off = false }: { runs: SopRunSummary[]; onChanged: () => void; loaded: boolean; off?: boolean }) {
   const [stopping, setStopping] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -157,7 +165,9 @@ function RunningNow({ runs, onChanged, loaded }: { runs: SopRunSummary[]; onChan
         <Badge tone="neutral">{runs.length}</Badge>
       </div>
       {error && <p className="mb-2 text-xs text-status-error">{error}</p>}
-      {!loaded ? (
+      {off ? (
+        <p className="text-sm text-pc-text-muted" data-procedures-off>Procedures are off, so nothing is running.</p>
+      ) : !loaded ? (
         <p className="text-sm text-pc-text-muted">Reading…</p>
       ) : runs.length === 0 ? (
         <p className="text-sm text-pc-text-muted">Nothing is running.</p>
@@ -200,7 +210,7 @@ function RunningNow({ runs, onChanged, loaded }: { runs: SopRunSummary[]; onChan
   );
 }
 
-function Library({ sops, onRun }: { sops: SopSummary[] | null; onRun: (sop: SopSummary) => void }) {
+function Library({ sops, onRun, off = false }: { sops: SopSummary[] | null; onRun: (sop: SopSummary) => void; off?: boolean }) {
   const playbooks = (sops ?? []).filter((s) => isPlaybook(s.name)).length;
   return (
     <Card>
@@ -218,7 +228,9 @@ function Library({ sops, onRun }: { sops: SopSummary[] | null; onRun: (sop: SopS
           </>
         )}
       </p>
-      {sops === null ? (
+      {off && (sops?.length ?? 0) === 0 ? (
+        <p className="text-sm text-pc-text-muted" data-procedures-off>Procedures are off, so there are none to show.</p>
+      ) : sops === null ? (
         <p className="text-sm text-pc-text-muted">Reading…</p>
       ) : sops.length === 0 ? (
         <div className="flex items-start gap-3 text-sm">

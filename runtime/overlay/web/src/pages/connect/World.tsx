@@ -20,6 +20,8 @@ import { announceTownChanged } from "@/lib/town";
 import WorldLook from "./WorldLook";
 import { getLook, getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { SIMPLE_WORDS } from "@/lib/plainWords.logic";
+import { useSimple } from "@/lib/simple";
 import {
   enterWorld,
   getWorld,
@@ -126,6 +128,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [visit, setVisit] = useState<Visit>(60);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const agentLabel = useAgentName(picked);
+  // Simple says the two developer notes in plain words (lib/plainWords.logic.ts); Advanced keeps the exact ones.
+  const simple = useSimple();
   const candidates = residentCandidates(agents.length ? agents : [agent]);
 
   useEffect(() => {
@@ -479,7 +483,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       <p className="text-sm" style={MUTED}>
         {t("world.body")}
       </p>
-      <p className="cz-note">{t("world.unverified")}</p>
+      <p className="cz-note" data-world-new>{simple ? SIMPLE_WORDS.town_new : t("world.unverified")}</p>
       <a className="cz-link" href={site} target="_blank" rel="noreferrer">
         {t("world.open_town")} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       </a>
@@ -726,7 +730,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </button>
             ))}
           </div>
-          <p className="cz-note">{t("world.wake_note")}</p>
+          <p className="cz-note" data-world-wake-note>{simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
           <p className="text-sm" data-world-wake-line>
             {wakeLine(state.wake, { never: t("world.wake_never"), quiet: t("world.wake_quiet"), failed: t("world.wake_failed_short") })}
             {state.wake.last_error ? ` ${fill(t("world.wake_read_error"), { reason: state.wake.last_error })}` : ""}

@@ -22,6 +22,8 @@ import {
   type BodyPackage,
   type BodySensorKind,
 } from '@/lib/bodies';
+import { appName, otherPhonesWords } from '@/lib/plainWords.logic';
+import { useSimple } from '@/lib/simple';
 import {
   batterySummary,
   deviceGroups,
@@ -49,6 +51,11 @@ function ErrorBox({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The header's badge in Simple: how the phone is doing, not the Body's name and transport (`body · http`). */
+function simpleServiceWords(tone: string): string {
+  return tone === 'ok' ? 'Connected' : tone === 'error' ? 'Not answering' : 'Not set up';
+}
+
 export default function Bodies() {
   const [server, setServer] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<BodiesStatus | null>(null);
@@ -56,6 +63,8 @@ export default function Bodies() {
   const [reload, setReload] = useState(0);
   const [devices, setDevices] = useState<BodyDevice[] | null>(null);
   const [devicesError, setDevicesError] = useState<string | null>(null);
+  // Simple says how the phone is doing in words; the Body's name, transport and command stay in Advanced.
+  const simple = useSimple();
 
   useEffect(() => {
     let cancelled = false;
@@ -128,7 +137,7 @@ export default function Bodies() {
         description="The phone the agent lives in, the phones paired to it, and what their senses say."
         actions={
           <div className="flex items-center gap-2">
-            <Badge tone={line.tone}>{line.text}</Badge>
+            <Badge tone={line.tone}>{simple ? simpleServiceWords(line.tone) : line.text}</Badge>
             <Button variant="ghost" size="sm" onClick={refresh} aria-label="Refresh">
               <RefreshCw size={14} aria-hidden="true" />
             </Button>
@@ -248,17 +257,24 @@ function DevicesCard({
   }, [onChanged, server, unpairing]);
 
   const paired = devices?.filter((d) => !d.self) ?? [];
+  const simple = useSimple();
 
   return (
     <Card>
       <div className="mb-1 flex items-center justify-between">
         <div className="cz-eyebrow">Devices</div>
-        {devices && <Badge tone="neutral">{paired.length} paired</Badge>}
+        {devices && <Badge tone="neutral">{otherPhonesWords(paired.length)}</Badge>}
       </div>
-      <p className="text-xs text-pc-text-faint">
-        This phone is the Body. Paired phones are reached over ADB wireless debugging; a phone running its own Body joins over HTTP
-        (<code className="font-mono">caelza-body fleet join</code>). Groups let a procedure run on several at once.
-      </p>
+      {simple ? (
+        <p className="text-xs text-pc-text-secondary" data-devices-note="simple">
+          Your agent lives in this phone. Link another phone and it can look after that one too.
+        </p>
+      ) : (
+        <p className="text-xs text-pc-text-faint" data-devices-note="advanced">
+          This phone is the Body. Linked phones are reached over ADB wireless debugging; a phone running its own Body joins over HTTP
+          (<code className="font-mono">caelza-body fleet join</code>). Groups let a procedure run on several at once.
+        </p>
+      )}
 
       {error && <ErrorBox>{error}</ErrorBox>}
       {actionError && <ErrorBox>{actionError}</ErrorBox>}
@@ -491,7 +507,9 @@ function SensesCard({ server, serves }: { server?: string; serves: (tool: string
             <li key={`${n.app}:${n.title}:${i}`} className="rounded-[var(--radius-md)] border border-pc-border bg-pc-elevated p-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-pc-text">{n.title || '(no title)'}</span>
-                <span className="font-mono text-xs text-pc-text-faint">{n.app}</span>
+                <span className="text-xs text-pc-text-secondary" title={n.app} data-notification-app>
+                  {appName(n.app)}
+                </span>
                 {n.when && <span className="ml-auto text-xs text-pc-text-faint">{n.when}</span>}
               </div>
               {n.content && <p className="mt-0.5 text-xs text-pc-text-secondary">{n.content}</p>}
@@ -528,7 +546,7 @@ function CaptureCard({ devices, server, serves }: { devices: BodyDevice[]; serve
     <Card>
       <div className="mb-1 cz-eyebrow">Screen & camera</div>
       <p className="text-xs text-pc-text-faint">
-        A screenshot of any paired phone; a photo from this phone's camera. The Body keeps the file under its tmp dir for a day.
+        A picture of the screen of any linked phone, or a photo from this phone's camera. The picture is kept for a day, then deleted.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {serves('device_screencap') && (
@@ -608,12 +626,11 @@ function PackagesCard({ devices, server }: { devices: BodyDevice[]; server?: str
   return (
     <Card>
       <div className="mb-1 flex items-center justify-between">
-        <div className="cz-eyebrow">Packages</div>
+        <div className="cz-eyebrow">Installed apps</div>
         {packages && <Badge tone="neutral">{packages.length}</Badge>}
       </div>
-      <p className="text-xs text-pc-text-faint">
-        What is installed, as <code className="font-mono">pm list packages</code> reports it. Before the agent removes or disables anything,
-        the Body snapshots this list first.
+      <p className="text-xs text-pc-text-secondary">
+        The apps on the phone, by their Android names. Before your agent removes or turns off an app, it saves a copy of this list first.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Select value={device} onChange={setDevice} options={devices.map((d) => ({ value: d.name, label: deviceLabel(d) }))} className="min-w-40" />
@@ -628,7 +645,7 @@ function PackagesCard({ devices, server }: { devices: BodyDevice[]; server?: str
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by name"
-            aria-label="Filter packages"
+            aria-label="Filter apps"
           />
         )}
       </div>
@@ -655,6 +672,23 @@ function PackagesCard({ devices, server }: { devices: BodyDevice[]; server?: str
 function ToolsCard({ status }: { status: BodiesStatus }) {
   const groups = Object.entries(status.groups ?? {});
   const classes = status.classes ?? {};
+  const simple = useSimple();
+  if (simple) {
+    // The same counts in words: what it can do without asking, and what waits for a yes.
+    const careful = classes.destructive ?? 0;
+    return (
+      <Card>
+        <div className="mb-1 cz-eyebrow">What your agent can do with this phone</div>
+        <p className="mt-2 text-xs text-pc-text-secondary" data-tools-note="simple">
+          {(status.tools ?? []).length} things in all: looking and reading mostly.{' '}
+          {careful > 0
+            ? `${careful} of them change or remove something (an app, a setting): for those your agent says why and asks you first, and each one is written down.`
+            : 'None of them change or remove anything.'}{' '}
+          What you tap on this page yourself is done straight away.
+        </p>
+      </Card>
+    );
+  }
   return (
     <Card>
       <div className="mb-1 flex items-center justify-between">

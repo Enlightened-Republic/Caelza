@@ -37,7 +37,8 @@ import { errorReportsOn, setErrorReports } from "@/lib/errorReports";
 import { REPORTS_LINE } from "@/lib/errorReports.logic";
 import { freeAccepted, freeRelay, setFreeAccepted, setRelayOverride, turnOffFree, turnOnFree } from "@/lib/freeTier";
 import { FREE_BLOCK_WORDS, FREE_DISCLAIMER, caelMayUseFree, freeBlock, isFree, relayUrl } from "@/lib/freeTier.logic";
-import { brainName } from "@/lib/simple.logic";
+import { friendlyModel, getKeyWords, type NameCatalog } from "@/lib/plainWords.logic";
+import { useSimple } from "@/lib/simple";
 import { defaultModel, modelRows, providerById, type Catalog } from "../setup/setup.logic";
 import catalogJson from "../setup/models.json";
 import ModelPicker from "./ModelPicker";
@@ -48,6 +49,8 @@ import { isPlus } from "@/lib/plus.logic";
 import { baseOf } from "@/lib/ownBrain.logic";
 
 const catalog = catalogJson as unknown as Catalog;
+/** A model by its name from the catalog (`Claude Sonnet 5.5`), never its id. */
+const brainName = (model: string) => friendlyModel(model, catalogJson as unknown as NameCatalog);
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 const ERROR = { color: "var(--color-status-error)" } as const;
 
@@ -197,9 +200,12 @@ function KeyCard({
         <Button variant="ghost" size="md" disabled={!canTest(isSet, test)} onClick={() => void runTest()} data-test>
           Test
         </Button>
-        <Button variant="ghost" size="md" disabled={!isSet || busy !== null} onClick={() => void remove()} data-remove>
-          {busy === "remove" ? "Removing…" : "Remove"}
-        </Button>
+        {/* Remove is only there when there is a key to remove. */}
+        {isSet ? (
+          <Button variant="ghost" size="md" disabled={busy !== null} onClick={() => void remove()} data-remove>
+            {busy === "remove" ? "Removing…" : "Remove"}
+          </Button>
+        ) : null}
       </div>
       {line ? (
         <p className="mt-1 text-sm" role={test.kind === "error" ? "alert" : "status"} style={test.kind === "error" ? ERROR : MUTED} data-test-line={test.kind}>
@@ -226,6 +232,8 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const on = isFree(st?.provider);
   const block = freeBlock({ relay, errorReports: reports, accepted });
+  // The relay's address is a tester's setting: Advanced only.
+  const simple = useSimple();
 
   const toggleReports = (v: boolean) => {
     setErrorReports(v);
@@ -272,7 +280,9 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
         <Badge tone={on ? "ok" : "neutral"}>{on ? "On" : "Off"}</Badge>
       </div>
       <p className="mt-1 text-sm" style={MUTED}>
-        A faster cloud brain we pay for, while we test it. Your agent thinks on your device unless you turn this on.
+        {on
+          ? "A cloud brain we pay for, while we test it. Your agent is thinking with it now."
+          : "A cloud brain we pay for, while we test it. It stays off until you turn it on, and your agent keeps the brain it has now."}
       </p>
       <CaelHelp text="Caelza Free lends your agent a free cloud brain, run by Enlightened Republic. No key and no account. It's a shared pool for everyone while we test, so some days it may run out; your agent then goes back to thinking on your device. To use it, you turn on crash and error reports, so we can see what breaks." />
       <label className="mt-2 flex items-start gap-2 text-sm">
@@ -320,8 +330,9 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
           {note.text}
         </p>
       ) : null}
-      <details className="mt-3 text-xs" style={MUTED}>
-        <summary>Relay address (for testing)</summary>
+      {simple ? null : (
+      <details className="mt-3 text-xs" style={MUTED} data-free-relay>
+        <summary>Where Caelza Free is reached (only change this if we asked you to)</summary>
         <div className="cz-input-row mt-1">
           <input className="cz-input" value={tryRelay} placeholder={relay ?? "https://…/v1"} onChange={(e) => setTryRelay(e.target.value)} autoCapitalize="none" spellCheck={false} />
           <Button
@@ -339,6 +350,7 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
           </Button>
         </div>
       </details>
+      )}
     </Card>
   );
 }
@@ -381,7 +393,7 @@ export default function Connections() {
   const provider = providerById(catalog, company);
   const brainCard = useMemo(() => {
     const c = CONNECTIONS.find((x) => x.id === "brain")!;
-    return provider ? { ...c, keyUrl: provider.key_page || c.keyUrl, keyLink: `Get a ${provider.label} key` } : c;
+    return provider ? { ...c, keyUrl: provider.key_page || c.keyUrl, keyLink: getKeyWords(provider.label) } : c;
   }, [provider]);
 
   // The brain the owner's agent is on: its own copy of a brain counts as that brain (ownBrain.logic).

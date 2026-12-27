@@ -161,7 +161,8 @@ export interface BrainChoice {
 
 /** The Simple Dashboard's three brains, in the order a newcomer reads them. */
 export const BRAIN_CHOICES: ReadonlyArray<BrainChoice> = [
-  { kind: "local", title: "Free", line: "Thinks right here on your device. Private, a little slower." },
+  // "On this device", not "Free": Caelza Free (Connections) is a cloud brain, and one word must not mean both.
+  { kind: "local", title: "On this device", line: "Thinks right here on your device. No cost, private, a little slower." },
   { kind: "plus", title: "Faster", line: "A quicker brain with a Caelza Plus subscription. No key of your own needed." },
   { kind: "key", title: "Bring your own key", line: "Use a cloud brain you already pay for." },
 ];

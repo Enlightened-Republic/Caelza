@@ -2,6 +2,8 @@
 import type { BodiesStatus, BodyDevice } from '@/lib/bodies';
 import type { MindDigestCommitment, MindStatus } from '@/lib/mind';
 import type { SopRunSummary } from '@/lib/sops';
+// One list of words for ids and keys, shared by every page (a real import: node runs this file's tests).
+import { chatWithWords } from '../lib/plainWords.logic.ts';
 
 export type Tone = 'ok' | 'warn' | 'error' | 'neutral';
 
@@ -285,8 +287,8 @@ export function recentSessions<T extends SessionSlice>(sessions: T[], now = Date
 export function sessionLabel(session: SessionSlice, agentName?: string): string {
   if (session.name) return session.name;
   const who = agentName || session.agent_alias || 'agent';
-  const where = session.channel_id ? ` on ${session.channel_id}` : '';
-  return `${who}${where}`;
+  // The channel by its name (`Lio on Telegram`), never its id (`telegram.default`).
+  return chatWithWords(who, session.channel_id);
 }
 
 /** A span in the largest unit that reads well: minutes under an hour, hours

@@ -29,6 +29,19 @@ def _hexa(hex_: str, a: float) -> str:
     return f"{hex_}{int(round(a * 255)):02x}"
 
 
+# Helper text the owner has to read. The brand's dim and faint greys (tokens.json
+# text_dim, text_faint) are for eyebrows and large type: as 11 to 14 px helper
+# text on the dashboard they measure 3.8:1 and 2.2:1 on a dark card and 2.0:1
+# (faint) on a light one, under the 4.5:1 that small text needs. The dashboard's
+# two helper greys are therefore its own, each at least 4.5:1 on every surface
+# of its theme (base, surface, elevated); tests/test_plain_words.py measures
+# them. The brand tokens stay as they are.
+READABLE = {
+    "dark": {"muted": "#8a8aa4", "faint": "#7f7f99"},
+    "light": {"muted": "#5c5c73", "faint": "#66667e"},
+}
+
+
 def theme_entries(tokens: dict) -> list[dict]:
     c = tokens["color"]
     light = c["light"]
@@ -49,8 +62,8 @@ def theme_entries(tokens: dict) -> list[dict]:
             "--pc-border-strong": "rgba(255,255,255,0.15)",
             "--pc-text-primary": c["text"],
             "--pc-text-secondary": c["text_muted"],
-            "--pc-text-muted": c["text_dim"],
-            "--pc-text-faint": c["text_faint"],
+            "--pc-text-muted": READABLE["dark"]["muted"],
+            "--pc-text-faint": READABLE["dark"]["faint"],
             "--pc-scrollbar-thumb": c["bg4"],
             "--pc-scrollbar-track": c["bg2"],
             "--pc-scrollbar-thumb-hover": c["text_faint"],
@@ -87,8 +100,8 @@ def theme_entries(tokens: dict) -> list[dict]:
             "--pc-border-strong": "rgba(10,10,18,0.15)",
             "--pc-text-primary": light["text"],
             "--pc-text-secondary": light["text_muted"],
-            "--pc-text-muted": light["text_dim"],
-            "--pc-text-faint": light["text_faint"],
+            "--pc-text-muted": READABLE["light"]["muted"],
+            "--pc-text-faint": READABLE["light"]["faint"],
             "--pc-scrollbar-thumb": "#c9c9d8",
             "--pc-scrollbar-track": light["elevated"],
             "--pc-scrollbar-thumb-hover": light["text_faint"],
