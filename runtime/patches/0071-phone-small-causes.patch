@@ -1,0 +1,215 @@
+Three small causes a phone test found: a search that always failed, commands the phone does not have, and a log line with no reason.
+
+1. `content_search` failed on every call on the phone ("grep here doesn't
+   support one of its options"). With no ripgrep it runs `grep`, and always
+   passes `--binary-files=without-match`. Android's own grep (toybox) does not
+   know that option and exits 2. The tool now tries those options once on an
+   empty input; a grep that refuses them is not used, and the tool's own
+   built-in search (already there for a machine with no grep) does the work.
+   Nothing changes where grep accepts the options.
+
+2. The agent told its owner it could run "git, ls, cat, python, node" while
+   Diagnostics said "git not found in PATH". The Runtime's default command
+   list names programs Android does not have, and the prompt's safety summary
+   printed the whole list. On Android the summary now names only the commands
+   that are on PATH. The policy itself (what is allowed) is unchanged, and so
+   is every other platform.
+
+3. Logs showed "ERROR provider.fail providers: API error" with no reason. The
+   Runtime does log it (the HTTP status and the provider's answer, secrets
+   scrubbed), but the page kept it folded behind "attributes (3)". The row now
+   prints the reason under the message (lib/logReason.logic.ts, overlay). On a
+   phone the message and its values get the full width of the row, under the
+   time and the two chips, so values are no longer cut at the right edge.
+diff --git a/crates/caelza-config/src/policy.rs b/crates/caelza-config/src/policy.rs
+index 9c94d1a..a687d54 100644
+--- a/crates/caelza-config/src/policy.rs
++++ b/crates/caelza-config/src/policy.rs
+@@ -383,6 +383,19 @@ pub struct SecurityPolicy {
+     pub tracker: PerSenderTracker,
+ }
+ 
++/// Whether `cmd` is a program in one of `path`'s directories. The wildcard,
++/// a command given as a path, and a process with no PATH at all are left
++/// alone (nothing can be said about them from here).
++fn command_on_path(cmd: &str, path: Option<&std::ffi::OsStr>) -> bool {
++    if cmd == "*" || cmd.contains('/') {
++        return true;
++    }
++    let Some(path) = path else {
++        return true;
++    };
++    std::env::split_paths(path).any(|dir| dir.join(cmd).is_file())
++}
++
+ impl SecurityPolicy {
+     /// True when `name` is admissible under the current policy.
+     /// `allowed_tools = None` is unrestricted; `Some(list)` is the
+@@ -4827,13 +4840,18 @@ impl SecurityPolicy {
+             let _ = writeln!(out, "**Additional allowed paths**: {}", roots.join(", "));
+         }
+ 
+-        // Allowed commands
+-        if !self.allowed_commands.is_empty() {
+-            let cmds: Vec<String> = self
+-                .allowed_commands
+-                .iter()
+-                .map(|c| format!("`{c}`"))
+-                .collect();
++        // Allowed commands. On a phone the default list names programs
++        // Android does not have (git, npm, cargo, python, node), and the
++        // agent told its owner it could run them. There the summary only
++        // names the commands that are on PATH; the policy itself is unchanged.
++        let path = std::env::var_os("PATH");
++        let cmds: Vec<String> = self
++            .allowed_commands
++            .iter()
++            .filter(|c| !cfg!(target_os = "android") || command_on_path(c, path.as_deref()))
++            .map(|c| format!("`{c}`"))
++            .collect();
++        if !cmds.is_empty() {
+             let _ = writeln!(
+                 out,
+                 "**Allowed shell commands**: {}. \
+@@ -4890,6 +4908,22 @@ mod tests {
+         SecurityPolicy::default()
+     }
+ 
++    #[test]
++    fn command_on_path_finds_only_programs_that_are_there() {
++        let dir = std::env::temp_dir().join(format!("caelza-on-path-{}", std::process::id()));
++        std::fs::create_dir_all(&dir).unwrap();
++        std::fs::write(dir.join("ls"), b"").unwrap();
++        let path = std::env::join_paths([dir.clone()]).unwrap();
++        assert!(command_on_path("ls", Some(path.as_os_str())));
++        assert!(!command_on_path("git", Some(path.as_os_str())));
++        assert!(!command_on_path("python", Some(path.as_os_str())));
++        // The wildcard, a path and a process without PATH are left alone.
++        assert!(command_on_path("*", Some(path.as_os_str())));
++        assert!(command_on_path("/system/bin/ls", Some(path.as_os_str())));
++        assert!(command_on_path("git", None));
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
+     // Platform-specific test paths: Unix uses `/…` paths, Windows uses
+     // `C:\…` paths so that `Path::is_absolute()` returns the correct
+     // value on each platform.
+diff --git a/crates/caelza-tools/src/content_search.rs b/crates/caelza-tools/src/content_search.rs
+index 0fc2ff4..9ecdd14 100644
+--- a/crates/caelza-tools/src/content_search.rs
++++ b/crates/caelza-tools/src/content_search.rs
+@@ -42,13 +42,48 @@ enum SearchBackend {
+ fn detect_search_backend() -> SearchBackend {
+     if which::which("rg").is_ok() {
+         SearchBackend::Ripgrep
+-    } else if which::which("grep").is_ok() {
++    } else if which::which("grep").is_ok() && grep_takes_our_options() {
+         SearchBackend::Grep
+     } else {
+         SearchBackend::Internal
+     }
+ }
+ 
++/// The options `build_grep_command` always passes, tried once on an empty
++/// input. Android's own grep (toybox) and some BusyBox builds refuse
++/// `--binary-files=without-match` and exit 2, so on a phone every search
++/// failed with "Search error". A grep that refuses them is not used: the
++/// internal backend needs no outside program.
++const GREP_PROBE_ARGS: [&str; 7] = [
++    "-n",
++    "-E",
++    "--binary-files=without-match",
++    "--include",
++    "*.probe",
++    "-e",
++    "probe",
++];
++
++/// grep exits 0 (a match) or 1 (no match) when it accepted its options;
++/// 2 and above, or no exit code at all, means it did not.
++fn grep_probe_passed(exit_code: Option<i32>) -> bool {
++    matches!(exit_code, Some(0 | 1))
++}
++
++fn grep_takes_our_options() -> bool {
++    static PROBE: OnceLock<bool> = OnceLock::new();
++    *PROBE.get_or_init(|| {
++        std::process::Command::new("grep")
++            .args(GREP_PROBE_ARGS)
++            .stdin(Stdio::null())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .status()
++            .map(|status| grep_probe_passed(status.code()))
++            .unwrap_or(false)
++    })
++}
++
+ #[async_trait]
+ impl Tool for ContentSearchTool {
+     fn name(&self) -> &str {
+@@ -1434,6 +1469,20 @@ mod tests {
+         assert!(result.error.as_ref().unwrap().contains("ripgrep"));
+     }
+ 
++    #[test]
++    fn grep_probe_passed_only_when_grep_took_the_options() {
++        // 0: a match; 1: no match. Both mean every option was accepted.
++        assert!(grep_probe_passed(Some(0)));
++        assert!(grep_probe_passed(Some(1)));
++        // 2: grep's own "usage" exit (toybox on Android for --binary-files).
++        assert!(!grep_probe_passed(Some(2)));
++        assert!(!grep_probe_passed(Some(127)));
++        assert!(!grep_probe_passed(None));
++        // The probe carries the option Android's grep lacks, and reads no files.
++        assert!(GREP_PROBE_ARGS.contains(&"--binary-files=without-match"));
++        assert!(!GREP_PROBE_ARGS.contains(&"-r"));
++    }
++
+     #[tokio::test]
+     async fn content_search_internal_backend_finds_matches_without_external_tools() {
+         let dir = TempDir::new().unwrap();
+diff --git a/web/src/pages/Logs.tsx b/web/src/pages/Logs.tsx
+index 974b3b0..66867fd 100644
+--- a/web/src/pages/Logs.tsx
++++ b/web/src/pages/Logs.tsx
+@@ -5,6 +5,7 @@ import type { LogEvent, LogsQueryParams, LogsResponse } from '@/lib/api';
+ import { usePolling } from '@/hooks/usePolling';
+ import { Badge, Button, PageHeader } from '@/components/ui';
+ import { t } from '@/lib/i18n';
++import { logReason } from '@/lib/logReason.logic';
+ 
+ const DEFAULT_SEVERITY_MIN = 9;
+ const PAGE_LIMIT = 200;
+@@ -678,9 +679,11 @@ function LogRow({
+     ([key, value]) => key !== 'duration_ms' && value !== '' && value !== null,
+   );
+   const hasMessage = typeof event.message === 'string' && event.message.length > 0;
++  // Why it failed (the status and the provider's words), from the attributes the row keeps folded.
++  const reason = logReason(event.attributes);
+   return (
+     <div className="rounded-[var(--radius-md)] px-3 py-2 border border-pc-border bg-pc-code text-xs font-mono">
+-      <div className="flex items-start gap-3">
++      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+         <span className="whitespace-nowrap mt-0.5 text-[10px] text-pc-text-faint">
+           {formatTimestamp(event['@timestamp'])}
+         </span>
+@@ -703,12 +706,17 @@ function LogRow({
+             {event.event.action}
+           </button>
+         </span>
+-        <div className="flex-1 min-w-0">
++        <div className="min-w-0 flex-[1_1_100%] sm:flex-1" data-log-body>
+           {hasMessage && (
+             <p className={`text-sm break-words font-sans ${level.text}`}>
+               {event.message}
+             </p>
+           )}
++          {reason && (
++            <p className="mt-0.5 text-[11px] break-words font-sans text-pc-text-muted" data-log-reason>
++              {reason}
++            </p>
++          )}
+           {attributionEntries.length > 0 && (
+             <div
+               className={`${hasMessage ? 'mt-1' : ''} flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-pc-text-muted`}
