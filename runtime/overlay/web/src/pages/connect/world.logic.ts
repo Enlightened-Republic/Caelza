@@ -107,6 +107,31 @@ export function spendOps(on: boolean, path = "/ether_hollow"): PatchOp[] {
   return [{ op: "add", path: `${table}/spend`, value: on }];
 }
 
+/** The town's page where its owner makes a connection key for an agent. */
+export function townKeyPage(url: string): string {
+  return `${townSite(url).replace(/\/+$/, "")}/ai`;
+}
+
+/** What is wrong with a pasted connection key; null when it may be right (the town decides). */
+export function townKeyProblem(key: string): string | null {
+  const k = key.trim();
+  if (!k) return "Paste the connection key first.";
+  if (k.startsWith("ehk_")) return "That is a key for the old town. Make a connection key on the new town's AI page.";
+  if (!/^eh_[A-Za-z0-9_-]{21,197}$/.test(k)) return "That does not look like a whole connection key. It starts with eh_ and has no spaces.";
+  return null;
+}
+
+/** One line on how it is doing in the new town. */
+export function livingLine(name: string, life: { around: string | null; last_ok: number | null; last_error: string | null; key_refused: boolean }, inTown: boolean): string {
+  if (life.key_refused) return `The town does not know ${name}'s key any more. Make a new key in town and paste it below.`;
+  if (life.last_error) return `${name} lives in Ether Hollow, but the town did not answer just now: ${life.last_error} Caelza keeps trying.`;
+  if (!inTown) return `${name} lives in Ether Hollow and is resting at home right now.`;
+  const where = life.around?.split("\n").find((l) => l.startsWith("You are "));
+  if (!where) return `${name} is on the way into Ether Hollow.`;
+  const place = /^You are ([^.]*)\./.exec(where)?.[1]?.trim();
+  return place ? `${name} is ${place}.` : `${name} is out in Ether Hollow.`;
+}
+
 /** The agents the card may pick as residents: every agent but Cael, the guide, in config order. */
 export function residentCandidates(agents: readonly string[]): string[] {
   const seen = new Set<string>();

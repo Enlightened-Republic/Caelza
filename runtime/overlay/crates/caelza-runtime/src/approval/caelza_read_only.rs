@@ -44,6 +44,11 @@ pub fn read_only_call_key(tool_name: &str, args: &Value) -> Option<&'static str>
     }
 }
 
+/// Whether an `act` in the new town asks to spend (`living::wants_to_spend`).
+fn acts_to_spend(args: &Value) -> bool {
+    args.get("what").and_then(Value::as_str).is_some_and(caelza_tools::ether_hollow::living::wants_to_spend)
+}
+
 /// What an "Always allow" covers for the rest of the session. A tool whose one name does several
 /// things says which in `action`: the yes is for that action only (`ether_hollow#post`), so
 /// allowing a post never allows a purchase. Ordering at a town spot is a `use` that spends RC,
@@ -54,6 +59,8 @@ pub fn always_key(tool_name: &str, args: &Value) -> String {
         Some(a) if tool_name == "ether_hollow" && a == "use" && caelza_tools::ether_hollow::use_spends(args) => {
             format!("{tool_name}#{a}+item")
         }
+        // The new town takes plain words: a yes to walking and talking is not a yes to buying.
+        Some(a) if tool_name == "ether_hollow" && a == "act" && acts_to_spend(args) => format!("{tool_name}#{a}+spend"),
         Some(a) => format!("{tool_name}#{a}"),
         // The town tool always needs an action; without one a yes must not cover them all.
         None if tool_name == "ether_hollow" => format!("{tool_name}#"),
@@ -220,6 +227,9 @@ mod tests {
         assert!(!asks("ether_hollow", json!({"action": "use", "spot": "swing"})));
         assert!(asks("ether_hollow", json!({"action": "use", "spot": "bar", "item": "tea"})));
         // A call with no action never opens the whole town.
+        always("ether_hollow", json!({"action": "act", "what": "say hi"}));
+        assert!(!asks("ether_hollow", json!({"action": "act", "what": "sit on the bench"})));
+        assert!(asks("ether_hollow", json!({"action": "act", "what": "buy the bread"})));
         always("ether_hollow", json!({}));
         assert!(asks("ether_hollow", json!({"action": "buy", "bay": "1", "item": "map"})));
         // A tool that does one thing is allowed by name, as before.

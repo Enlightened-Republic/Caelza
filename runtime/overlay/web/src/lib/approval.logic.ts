@@ -66,6 +66,7 @@ const TOWN: Record<string, string> = {
   builds: "see what is built on its lot",
   news: "read its news from town",
   jobs: "look at the town Job Board",
+  wait: "listen for a while in town",
   spots: "see what can be used where it stands in town",
 };
 
@@ -150,6 +151,12 @@ export function wants(toolName: string, summary: string): string {
     if (action === "use") {
       // Ordering at a food cart or the bar costs RC; everything else at a spot does not.
       return argValue(summary, "item") ? "order something in town (this spends RC)" : "use something in town";
+    }
+    // The new town takes plain words: the owner reads them as the agent wrote them.
+    if (action === "act") {
+      // All of it: these are the agent's own words, and what is cut off is what the owner should see.
+      const what = /(?:^|, )what: ([\s\S]+)$/.exec(summary)?.[1]?.trim();
+      return what ? `do this in Ether Hollow: ${what}` : "do something in Ether Hollow";
     }
     const known = action ? TOWN[action] : undefined;
     return known ?? "do something in Ether Hollow";

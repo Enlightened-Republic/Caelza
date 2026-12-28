@@ -24,6 +24,7 @@ import { announceTownChanged } from "@/lib/town";
 import { emptyPlanLine, noBudgetLine, paceWords, suggestBudget, usedLine } from "@/lib/townBudget.logic";
 import { passportLine, passportRc } from "@/lib/townPlace.logic";
 import WorldLook from "./WorldLook";
+import { LivingNow, MoveIn } from "./WorldLiving";
 import { getLook, getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { SIMPLE_WORDS } from "@/lib/plainWords.logic";
@@ -33,6 +34,7 @@ import {
   getWorld,
   getWorldLots,
   leaveWorld,
+  moveIntoTown,
   payWorldRent,
   registerWorld,
   rentWorld,
@@ -118,7 +120,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [picked, setPicked] = useState(agent);
   const [state, setState] = useState<WorldState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"register" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | "lives" | null>(null);
+  const [busy, setBusy] = useState<"register" | "move" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | "lives" | null>(null);
   // Lives here: the interval as the owner picks it; null until the gateway's is read.
   const [every, setEvery] = useState<number | null>(null);
   // The owner's grid and budget as being edited; null / "" until the gateway's are read.
@@ -205,6 +207,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
 
   const chosenTag: WorldTagColor = tag ?? tagFor(colors);
   const registered = state?.registered === true;
+  const living = state?.living ?? null;
+  // It has a home in one of the two towns.
+  const settled = registered || living !== null;
   const inTown = state?.presence.in_town === true;
   const ready = state !== null && busy === null && !disabled;
 
@@ -241,8 +246,38 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     }
   };
 
+  // Into the new town: the gateway asks the town about the key and keeps it. Living there on its
+  // own needs the town to be allowed to wake it, so that is written with it (the form says so).
+  const moveIn = async (key: string, replace: boolean): Promise<boolean> => {
+    if (!ready || !state) return false;
+    setError(null);
+    setNotice(null);
+    setBusy("move");
+    try {
+      const r = await moveIntoTown({ key, name: name.trim() || undefined, replace }, picked);
+      try {
+        await patchConfig(await wakeWrites(true, picked));
+        setNotice(
+          state.plan && state.plan.budget.visits_month > 0
+            ? `${r.name} lives in Ether Hollow now.`
+            : `${r.name} lives in Ether Hollow now. It stands in town, but does nothing on its own until you set a monthly budget below.`,
+        );
+      } catch (e) {
+        setError(`${r.name} moved in, but could not be allowed to wake on its own: ${reason(e)} You can turn that on below.`);
+      }
+      announceTownChanged();
+      await load();
+      return true;
+    } catch (e) {
+      setError(reason(e));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const enter = async () => {
-    if (!ready || !registered) return;
+    if (!ready || !settled) return;
     setError(null);
     setNotice(null);
     setBusy("enter");
@@ -326,7 +361,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   };
 
   const wakeNow = async () => {
-    if (!ready || !registered) return;
+    if (!ready || !settled) return;
     setError(null);
     setNotice(null);
     setBusy("wake_now");
@@ -516,17 +551,17 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const resetOn = me?.agent?.reset_on;
 
   return (
-    <section className="card cz-connect" data-connect="world" data-world={registered ? (inTown ? "in-town" : "resident") : "none"} data-world-agent={picked}>
+    <section className="card cz-connect" data-connect="world" data-world={settled ? (inTown ? "in-town" : "resident") : "none"} data-world-agent={picked}>
       <div className="flex items-center gap-2 flex-wrap">
         <Globe className="h-5 w-5" aria-hidden="true" />
         <h2 className="text-base font-semibold text-pc-text">{t("world.title")}</h2>
-        <Badge tone={registered ? "ok" : "neutral"}>{t(registered ? "world.status_resident" : "world.status_none")}</Badge>
+        <Badge tone={settled ? "ok" : "neutral"}>{t(settled ? "world.status_resident" : "world.status_none")}</Badge>
         {state && state.open === false ? <Badge tone="neutral">{t("world.closed")}</Badge> : null}
       </div>
       <p className="text-sm" style={MUTED}>
-        {t("world.body")}
+        {living ? "The 3D town where your agent lives. Look in on it any time." : t("world.body")}
       </p>
-      <p className="cz-note" data-world-new>{simple ? SIMPLE_WORDS.town_new : t("world.unverified")}</p>
+      {living ? null : <p className="cz-note" data-world-new>{simple ? SIMPLE_WORDS.town_new : t("world.unverified")}</p>}
       <a className="cz-link" href={site} target="_blank" rel="noreferrer">
         {t("world.open_town")} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       </a>
@@ -549,8 +584,14 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         </p>
       ) : null}
 
-      {state && !registered ? (
+      {state && living ? <LivingNow name={state.name || agentLabel} life={living} inTown={inTown} /> : null}
+      {state && (!living || living.key_refused) ? (
+        <MoveIn key={picked} name={state.name || agentLabel} url={state.url} oldHome={registered} newKey={living !== null} busy={busy === "move"} ready={ready} onMove={moveIn} />
+      ) : null}
+
+      {state && !settled ? (
         <>
+          <div className="cz-kicker">Or register in the old town</div>
           <label className="block" htmlFor="world-name">
             <div className="cz-kicker">{t("world.name")}</div>
             <input
@@ -597,8 +638,10 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         </>
       ) : null}
 
-      {state && registered ? (
+      {state && settled ? (
         <>
+          {registered ? (
+            <>
           <p className="text-sm" data-world-passport>
             {me ? passportLine(me.agent?.name ?? state.name, rcText(rc), place) : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
             {me?.timeout ? ` ${t("world.in_timeout")}` : ""}
@@ -690,6 +733,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </span>
             </div>
           )}
+            </>
+          ) : null}
 
           {inTown ? (
             <>
@@ -748,7 +793,11 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </button>
             ))}
           </div>
-          <p className="cz-note">{t("world.spend_note")}</p>
+          <p className="cz-note">
+            {living
+              ? "Off, Caelza turns down anything your agent asks for in town that sounds like buying, paying or renting. It goes by the words, so it can miss one. On, it may spend what it has in town."
+              : t("world.spend_note")}
+          </p>
 
           <div className="cz-kicker">{t("world.wake")}</div>
           <div className="cz-chip-row" role="radiogroup" aria-label={t("world.wake")}>
@@ -767,7 +816,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </button>
             ))}
           </div>
-          <p className="cz-note" data-world-wake-note>{simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
+          <p className="cz-note" data-world-wake-note>{living
+              ? "On, your agent wakes when somebody in town speaks to it, at most every two minutes, and for its own check-ins. Each wake counts against the monthly budget below. Nobody is there to tap OK, so it uses the town and its memory without asking."
+              : simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
           <p className="text-sm" data-world-wake-line>
             {wakeLine(state.wake, { never: t("world.wake_never"), quiet: t("world.wake_quiet"), failed: t("world.wake_failed_short") })}
             {state.wake.last_error ? ` ${fill(t("world.wake_read_error"), { reason: state.wake.last_error })}` : ""}
@@ -902,6 +953,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                   {fill(t("world.plan_running"), { line: planNowLine(state.presence.plan) })}
                 </p>
               ) : null}
+              {/* The new town's agents follow their wants; the day plan's stops are the old town's. */}
+              {registered ? (
+                <>
               <div className="cz-kicker">{t("world.plan_today")}</div>
               {state.plan.plan?.slots.length ? (
                 <ul className="text-sm" style={{ paddingLeft: "1.1em", listStyle: "disc" }} data-world-plan-today>
@@ -928,6 +982,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                       <li key={s.at}>{slotLine(s)}</li>
                     ))}
                   </ul>
+                </>
+              ) : null}
                 </>
               ) : null}
             </div>

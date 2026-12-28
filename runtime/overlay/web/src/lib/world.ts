@@ -135,10 +135,24 @@ export interface WorldResident {
   agent: string;
   name: string;
   registered: boolean;
+  /** It lives in the new town (`registered` is true as well). */
+  living?: boolean;
   in_town: boolean;
   spend: boolean;
   /** Where its settings live, as a JSON pointer: `/ether_hollow` for the first, `/ether_hollow/residents/<alias>` for the others. */
   path: string;
+}
+
+/** An agent's life in the new town, as the gateway last saw it. The key itself never comes here. */
+export interface WorldLiving {
+  /** The town's words for where it is and what is around it. */
+  around: string | null;
+  last_ok: number | null;
+  last_error: string | null;
+  /** The town does not know its key any more: it needs a new one. */
+  key_refused: boolean;
+  /** What people said to it lately, newest first. */
+  heard: { at: number; who: string | null; says: string }[];
 }
 
 export interface WorldState {
@@ -149,7 +163,10 @@ export interface WorldState {
   spend: boolean;
   /** The resident's own table, for the spending switch's write. */
   spend_path: string;
+  /** Holds a key of the old town. */
   registered: boolean;
+  /** Its life in the new town; null or absent when it does not live there. */
+  living?: WorldLiving | null;
   /** null when the town could not be asked. */
   open: boolean | null;
   presence: WorldPresence;
@@ -213,6 +230,15 @@ export function getWorld(agent?: string): Promise<WorldState> {
 
 export function registerWorld(body: WorldRegisterBody, agent?: string): Promise<WorldRegisterResult> {
   return apiFetch<WorldRegisterResult>('/api/world/register' + q(agent), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Move the agent into the new town with the connection key its owner made there. */
+export function moveIntoTown(body: { key: string; name?: string; replace?: boolean }, agent?: string): Promise<{ living: boolean; name: string; around: string }> {
+  return apiFetch('/api/world/living' + q(agent), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -319,6 +345,8 @@ export interface WorldHomeResident {
   agent: string;
   name: string;
   registered: boolean;
+  /** It lives in the new town. */
+  living?: boolean;
   spend: boolean;
   presence: WorldPresence;
   wake: WorldWake;

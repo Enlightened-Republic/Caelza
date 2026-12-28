@@ -1,0 +1,42 @@
+An agent can live in the new Ether Hollow (docs/superpowers/specs/2026-12-28-living-in-ether-hollow-design.md).
+
+The town tool, the daily life and the moving-in route are overlay files
+(ether_hollow_living.rs, api_world_living.rs). Here: the route
+`POST /api/world/living`, and the one line of the system prompt that says what
+the town tool does, which is different in the new town.
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+index 82d30c7..6dfdd2a 100644
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2408,6 +2408,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+         // the model only acts through the ether_hollow tool.
+         .route("/api/world", get(api_world::handle_world_get))
+         .route("/api/world/register", post(api_world::handle_world_register))
++        // The new town (api_world_living.rs): the owner's connection key moves the agent in.
++        .route("/api/world/living", post(api_world::living::handle_world_living))
+         .route("/api/world/enter", post(api_world::handle_world_enter))
+         .route("/api/world/leave", post(api_world::handle_world_leave))
+         .route("/api/world/wake", post(api_world::handle_world_wake))
+diff --git a/crates/caelza-runtime/src/agent/loop_.rs b/crates/caelza-runtime/src/agent/loop_.rs
+index 3c4dd56..b60f7cb 100644
+--- a/crates/caelza-runtime/src/agent/loop_.rs
++++ b/crates/caelza-runtime/src/agent/loop_.rs
+@@ -2019,7 +2019,17 @@ pub async fn run(
+             "Execute actions on 1000+ apps via Composio (Gmail, Notion, GitHub, Slack, etc.). Use action='list' to discover, 'execute' to run (optionally with connected_account_id), 'connect' to OAuth.",
+         ));
+         }
+-        if config.ether_hollow.enabled {
++        if config.ether_hollow.enabled && config
++            .ether_hollow
++            .resident(agent_alias)
++            .and_then(|r| r.key)
++            .is_some_and(|k| caelza_tools::ether_hollow::living::is_living_key(&k))
++        {
++            tool_descs.push((
++                "ether_hollow",
++                "Live in Ether Hollow, the 3D town that is your home: `look` around, `act` in plain words (walk, talk, use things), `wait` to listen. One action per call; spending needs the owner's leave.",
++            ));
++        } else if config.ether_hollow.enabled {
+             tool_descs.push((
+                 "ether_hollow",
+                 "Act in Ether Hollow, the small 3D town you live in as a resident: `town` to see it, `move`, `look`, `read`, `note`, `react`, `list` to sell, `rent`/`post`/`reply`/`build` as a renter. One action per call; spending RC needs the owner's leave.",

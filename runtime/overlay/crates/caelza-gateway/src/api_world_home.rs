@@ -402,7 +402,7 @@ pub async fn handle_world_events(State(state): State<AppState>, headers: HeaderM
     let mut list: Option<Vec<Value>> = None;
     let mut error = None;
     let mut going = serde_json::Map::new();
-    let mut order: Vec<String> = cfg.residents().iter().filter(|r| r.key.is_some()).map(|r| r.agent.clone()).collect();
+    let mut order: Vec<String> = cfg.residents().iter().filter(|r| resident_in(&cfg, &r.agent).key.is_some()).map(|r| r.agent.clone()).collect();
     if let Some(i) = order.iter().position(|a| a == &alias) {
         let a = order.remove(i);
         order.insert(0, a);
