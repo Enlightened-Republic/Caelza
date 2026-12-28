@@ -42,6 +42,8 @@ pub mod made;
 /// The new town: an agent whose key starts with `eh_` lives there and goes through its own door.
 #[path = "ether_hollow_living.rs"]
 pub mod living;
+#[path = "ether_hollow_link.rs"]
+pub mod link;
 
 /// The runtime proxy's service key for the town's HTTPS calls.
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
@@ -446,6 +448,7 @@ impl EtherHollowTool {
     /// The day plan for the resident `alias`: its plans under `root`
     /// (`<install root>/world/plan/<alias>.json`), inside the owner's grid.
     pub fn with_plan(mut self, root: PathBuf, alias: &str, hours: Vec<String>, visits_month: u64) -> Self {
+        link::use_root(&root);
         self.plan = Some(PlanSetup { root, alias: alias.trim().to_string(), hours, visits_month });
         self
     }

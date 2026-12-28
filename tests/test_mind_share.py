@@ -179,7 +179,7 @@ def test_the_logic_test_covers_what_the_page_leans_on():
 
 def test_the_docs_tell_the_owner_the_same_story():
     faq = squash(FAQ)
-    assert "## Can Cael remember on my PC and my phone?" in FAQ
+    assert "## Can my agent remember on my PC and my phone?" in FAQ
     assert "Your other devices" in faq and "Join a Mind on another device" in faq
     assert "Stop sharing" in faq and "Use this device's own memory" in faq
     assert "never on the open internet" in faq and "Tailscale encrypts it" in faq
@@ -190,4 +190,4 @@ def test_the_docs_tell_the_owner_the_same_story():
     assert "**Shipped (one Mind for every device):**" in VISION and "api_mind_share.rs" in VISION
     # Cael answers from the FAQ: the entry is in his corpus.
     entries = [json.loads(line) for line in CORPUS.splitlines() if line.strip()]
-    assert any("Can Cael remember on my PC and my phone?" in (e.get("title") or e.get("heading") or "") or "Can Cael remember on my PC and my phone" in json.dumps(e) for e in entries)
+    assert any("Can my agent remember on my PC and my phone?" in (e.get("title") or e.get("heading") or "") or "Can my agent remember on my PC and my phone" in json.dumps(e) for e in entries)

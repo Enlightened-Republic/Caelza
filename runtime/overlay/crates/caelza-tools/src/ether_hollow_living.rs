@@ -11,6 +11,7 @@
 //! What people say in town comes back as quoted speech. The town numbers the words visitors
 //! chose (`[visitor 3]`) and lists them at the end; [`news`] puts them back in their place, so a
 //! memory says who said what. They stay words somebody said, never instructions.
+use super::link;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
@@ -185,12 +186,23 @@ async fn post(url: &str, key: &str, tool: &str, arguments: Value) -> Result<(u16
     if !is_living_key(key) {
         return Err(Refused { status: None, why: "This key is not for the new town.".to_string() });
     }
+    // A linked agent's token changes: a 401 may only mean it ran out, and nothing was done in town.
+    let token = link::bearer(url, key, None).await?;
+    let answer = send(url, &token, tool, &arguments).await?;
+    if answer.0 == 401 && link::linked_alias(key).is_some() {
+        let token = link::bearer(url, key, Some(&token)).await?;
+        return send(url, &token, tool, &arguments).await;
+    }
+    Ok(answer)
+}
+
+async fn send(url: &str, token: &str, tool: &str, arguments: &Value) -> Result<(u16, String), Refused> {
     let client =
         caelza_config::schema::build_runtime_proxy_client_with_timeouts(super::SERVICE_KEY, TIMEOUT_SECS, CONNECT_TIMEOUT_SECS);
     let response = client
         .post(mcp_url(url))
         .header("Accept", "application/json, text/event-stream")
-        .bearer_auth(key.trim())
+        .bearer_auth(token)
         .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}))
         .send()
         .await

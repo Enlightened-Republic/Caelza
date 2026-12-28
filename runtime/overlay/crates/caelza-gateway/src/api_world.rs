@@ -162,6 +162,10 @@ pub mod hub;
 #[path = "api_world_living.rs"]
 pub mod living;
 
+/// Signing an agent in to the new town with one tap (OAuth).
+#[path = "api_world_link.rs"]
+pub mod link;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";
@@ -425,6 +429,9 @@ impl Resident {
     }
 }
 
+/// `EtherHollowConfig`'s default `name`, from when Cael was in every Caelza.
+const UNNAMED: &str = "Cael";
+
 /// The resident `alias` is, or the one it would be: an agent with no table
 /// yet is a resident-to-be whose registration goes under `residents/<alias>`.
 fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident {
@@ -433,8 +440,9 @@ fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident {
         Some(r) => Resident {
             url,
             living: r.key.clone().filter(|k| is_living_key(k)),
+            // The config's first name for a resident is an old stand-in, not what the owner's agent is called.
+            name: if r.key.is_none() && r.name == UNNAMED { String::new() } else { r.name },
             key: r.key.filter(|k| !is_living_key(k)),
-            name: r.name,
             enabled: cfg.enabled,
             spend: r.spend,
             agent: r.agent,
@@ -1827,6 +1835,7 @@ pub async fn handle_world_home(State(state): State<AppState>, headers: HeaderMap
 /// wake comes back from its file first, so a restart forgets nothing.
 pub fn start_waker(state: AppState) {
     let root = state.config.read().install_root_dir();
+    caelza_tools::ether_hollow::link::use_root(&root);
     if let Some(last) = load_last_wake(&root) {
         let alias = if last.agent.is_empty() { default_alias(&state.config.read().ether_hollow) } else { last.agent.clone() };
         with_wake(&alias, |w| w.restore(&last));

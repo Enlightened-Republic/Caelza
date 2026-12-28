@@ -51,7 +51,7 @@ def test_the_setup_adopts_the_devices_agent_instead_of_making_a_second():
     assert "const meetExisting = async () => {" in SETUP
     assert "await setAgentName(target, label);" in SETUP
     assert 'await putProp("onboard_state.quickstart_completed", true)' in SETUP
-    assert "name: [1, meeting ? 2 : 3]," in SETUP
+    assert "name: [1, meeting ? 3 : 5]," in SETUP
     assert "if (editing && !adding) void meetExisting();" in SETUP and 'else go("doors");' in SETUP
     # A create only on a fresh install or a confirmed "Add another agent", in the dashboard's own dialog.
     assert "if (!mayCreate(mode, addAnother)" in SETUP

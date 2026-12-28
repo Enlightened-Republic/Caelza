@@ -1,5 +1,9 @@
 # Cael
 
+> **Since the Ether Hollow rebuild, new installs have no Cael on the dashboard or a hub.** The
+> owner's agent is the only character; the **?** in the top bar explains screens. This page is
+> kept for devices that already have him, and for the Android app's first run until it changes too.
+
 **Cael** (short for Caelza; he/him) is the Guide: the in-app helper who
 explains what an API key is, what a provider is, why an approval prompt
 appeared, what Shizuku does, how to pair a phone, and walks a new owner through

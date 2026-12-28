@@ -3,8 +3,8 @@
 // way Set up does it), Maton, ElevenLabs. Each says what it does in plain
 // words, links to where a key comes from, takes a paste, and has Save, Test
 // ("✓ working" or a plain error) and Remove. A saved key is never shown again,
-// not even part of it: the card only says that one is saved. Cael explains
-// each card from words written here (no model call; Cael only explains).
+// not even part of it: the card only says that one is saved. Each card
+// explains itself from words written here.
 // Telegram (TelegramCard.tsx): paste the bot's token, say hello to the bot,
 // tap "that's me"; only that account can talk to the agent through it.
 // Below them: Caelza Free (one tap, off by default, needs crash and error
@@ -36,7 +36,7 @@ import { readConnections, removeKey, saveKey, testKey, type ConnectionsState } f
 import { errorReportsOn, setErrorReports } from "@/lib/errorReports";
 import { REPORTS_LINE } from "@/lib/errorReports.logic";
 import { freeAccepted, freeRelay, setFreeAccepted, setRelayOverride, turnOffFree, turnOnFree } from "@/lib/freeTier";
-import { FREE_BLOCK_WORDS, FREE_DISCLAIMER, caelMayUseFree, freeBlock, isFree, relayUrl } from "@/lib/freeTier.logic";
+import { FREE_BLOCK_WORDS, FREE_DISCLAIMER, freeBlock, isFree, relayUrl } from "@/lib/freeTier.logic";
 import { friendlyModel, getKeyWords, type NameCatalog } from "@/lib/plainWords.logic";
 import { useSimple } from "@/lib/simple";
 import { defaultModel, modelRows, providerById, type Catalog } from "../setup/setup.logic";
@@ -58,16 +58,15 @@ function words(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-function CaelHelp({ text }: { text: string }) {
+function CardHelp({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" className="cz-link inline-flex items-center gap-1 text-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-cael-help>
-        <MessageCircleQuestion className="h-4 w-4" aria-hidden="true" /> {open ? "Thanks, Cael" : "What's this? Ask Cael"}
+      <button type="button" className="cz-link inline-flex items-center gap-1 text-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-card-help>
+        <MessageCircleQuestion className="h-4 w-4" aria-hidden="true" /> {open ? "Close" : "What's this?"}
       </button>
       {open ? (
-        <section className="cz-bubble mt-2" aria-label="Cael says">
-          <div className="cz-kicker cz-kicker-violet">Cael says</div>
+        <section className="cz-bubble mt-2" aria-label="What this is">
           <div className="cz-bubble-text text-sm">{text.replace(/\*\*/g, "")}</div>
         </section>
       ) : null}
@@ -161,7 +160,7 @@ function KeyCard({
       <p className="mt-1 text-sm" style={MUTED}>
         {c.what}
       </p>
-      <CaelHelp text={c.cael} />
+      <CardHelp text={c.help} />
       {extra}
       <a className="cz-link mt-2 inline-flex items-center gap-1 text-sm" href={c.keyUrl} target="_blank" rel="noreferrer">
         {c.keyLink} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -228,7 +227,6 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
   const [relay, setRelay] = useState(freeRelay());
   const [tryRelay, setTryRelay] = useState("");
   const [busy, setBusy] = useState(false);
-  const [cael, setCael] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const on = isFree(st?.provider);
   const block = freeBlock({ relay, errorReports: reports, accepted });
@@ -247,7 +245,6 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
     setNote(null);
     try {
       await turnOnFree(st.agent, st.provider, undefined, st);
-      if (caelMayUseFree(true, cael)) await turnOnFree("cael", null, undefined, st).catch(() => undefined);
       setNote({ tone: "ok", text: "Caelza Free is on." });
       onChanged();
     } catch (e) {
@@ -263,6 +260,7 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
     setNote(null);
     try {
       const back = await turnOffFree(st.agent);
+      // An older Caelza could put Cael on it too.
       await turnOffFree("cael").catch(() => false);
       setNote(back ? { tone: "ok", text: "Back on the brain it had before." } : { tone: "error", text: "There was no brain to go back to. Pick one in the Model list below." });
       onChanged();
@@ -284,7 +282,7 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
           ? "A cloud brain we pay for, while we test it. Your agent is thinking with it now."
           : "A cloud brain we pay for, while we test it. It stays off until you turn it on, and your agent keeps the brain it has now."}
       </p>
-      <CaelHelp text="Caelza Free lends your agent a free cloud brain, run by Enlightened Republic. No key and no account. It's a shared pool for everyone while we test, so some days it may run out; your agent then goes back to thinking on your device. To use it, you turn on crash and error reports, so we can see what breaks." />
+      <CardHelp text="Caelza Free lends your agent a free cloud brain, run by Enlightened Republic. No key and no account. It's a shared pool for everyone while we test, so some days it may run out; your agent then goes back to thinking on your device. To use it, you turn on crash and error reports, so we can see what breaks." />
       <label className="mt-2 flex items-start gap-2 text-sm">
         <input type="checkbox" checked={reports} onChange={(e) => toggleReports(e.target.checked)} data-error-reports />
         <span>{REPORTS_LINE}</span>
@@ -310,10 +308,6 @@ function FreeCard({ st, onChanged, onGate }: { st: ConnectionsState | null; onCh
           {block === "needs_accept" ? "Tick “I understand” to turn it on." : FREE_BLOCK_WORDS[block]}
         </p>
       ) : null}
-      <label className="mt-2 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={cael} onChange={(e) => setCael(e.target.checked)} disabled={!on && block !== null} data-free-cael />
-        <span>Let Cael use it too (his answers get quicker)</span>
-      </label>
       <div className="mt-2 flex items-center gap-2 flex-wrap">
         {on ? (
           <Button variant="ghost" size="md" disabled={busy} onClick={() => void turnOff()} data-free-off>

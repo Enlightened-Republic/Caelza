@@ -110,7 +110,7 @@ def test_the_texts_it_upgrades_are_what_0046_replaces_and_0032_wrote():
 
 def test_home_and_meet_your_agent_upgrade_only_untouched_starters():
     assert "upgradedText(file, current.content, alias)" in CLIENT and "if (next === null) continue;" in CLIENT
-    assert "if (a && a !== GUIDE) upgradeStarterFilesOnce(a);" in HOME, "every agent but Cael, once a visit"
+    assert "if (a && a !== GUIDE_ALIAS) upgradeStarterFilesOnce(a);" in HOME, "every agent but Cael, once a visit"
     assert "await upgradeStarterFiles(target).catch(() => undefined);" in SETUP
     # Only the agent's name varies in what the Runtime seeds; an owner's name or style is an edit.
     assert 'const DEFAULTS: Record<string, string> = { user: "User", tz: "UTC", comm_style: DEFAULT_COMM_STYLE };' in LOGIC

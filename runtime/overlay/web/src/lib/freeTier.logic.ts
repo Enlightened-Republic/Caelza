@@ -11,7 +11,6 @@
 //
 // Turning it on needs a yes to sending crash and error reports (lib/
 // errorReports.logic.ts): that is how we see what breaks while it's free.
-// Once it's on, the owner may let Cael use it too.
 //
 // `node --experimental-strip-types --test freeTier.logic.test.ts` runs the
 // tests, so this file stays plain TypeScript with no imports.
@@ -148,7 +147,3 @@ export function freeOffered(g: FreeGate): boolean {
   return canTurnOnFree(g);
 }
 
-/** Cael may use Caelza Free only once the owner has it on for their agent. */
-export function caelMayUseFree(ownerOnFree: boolean, ownerSaidYes: boolean): boolean {
-  return ownerOnFree && ownerSaidYes;
-}

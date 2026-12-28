@@ -1,6 +1,7 @@
-// The simplified setup (vision M4 phase 4a): Cael leads, one screen at a
-// time, in our colours. The two doors of §3.4 first; behind "bring your own
-// key" a wheel of providers, a wheel of that provider's models with Cael's
+// Making an agent, one screen at a time, in our colours: its name and how it
+// acts, its brain, its look, then its home in Ether Hollow. Xanima, its Mind,
+// is set up in the background (components/MindKeeper.tsx). The two doors of §3.4 first; behind "bring your own
+// key" a wheel of providers, a wheel of that provider's models with our
 // picks pinned on top, one box for the key, then "Try it". Behind "free and
 // local" the ladder's pick for this device. Everything the owner is not
 // asked (risk, runtime, memory, the agent's name) takes a default, and the
@@ -27,6 +28,7 @@ import {
   putProp,
   quickstartApply,
   quickstartFields,
+  reloadDaemon,
   type ModelsResponse,
   type QuickstartFieldDescriptor,
   type QuickstartState,
@@ -34,8 +36,11 @@ import {
 import { basePath } from "@/lib/basePath";
 import { rememberAgentName } from "@/lib/agentName";
 import { askConfirm } from "@/lib/ask";
-import { createCael } from "@/lib/cael";
-import { GUIDE } from "@/lib/cael.logic";
+import { wishForMind } from "@/components/MindKeeper";
+import { getWorld } from "@/lib/world";
+import { TownSignIn } from "../connect/TownSignIn";
+import { settleIn } from "../connect/townMove";
+import { PACES, type PaceId } from "../connect/world.logic";
 import { getIdentity, getPersonality, putPersonality, setAgentName, setUserFile } from "@/lib/identity";
 import { upgradeStarterFiles } from "@/lib/starter";
 import { syncMindTraits } from "@/lib/mind";
@@ -166,13 +171,14 @@ interface Done {
   /** What the agent is called: the name the owner gave it, else its alias. */
   label: string;
   provider?: StagedProvider;
-  guide?: string;
+  /** It thinks on this device. */
+  local?: boolean;
+  /** It lives in the new town. */
+  inTown?: boolean;
   /** The device's own first run made the agent and gave it this model; the wizard only named it. */
   adopted?: string;
   /** The agent that was there has no model yet: it was named, and its brain is set up next. */
   noBrain?: boolean;
-  /** Cael, the guide, is here to meet the owner. */
-  cael?: boolean;
   /** The agent that was there got a new brain (lib/brain.ts); false when a restart still has to pick it up. */
   rebrained?: { reloaded: boolean };
 }
@@ -200,6 +206,8 @@ export default function Setup() {
   // its owner as a someone (lib/buddy.logic.ts).
   const [vibeId, setVibeId] = useState(() => dealVibe(AGENT_NAME).id);
   const [ownVibe, setOwnVibe] = useState("");
+  /** How much it does by itself in town. */
+  const [pace, setPace] = useState<PaceId>("daily");
 
   // The phone's own first run already made `main` (the app writes it with
   // `caelza config set`, usually with its model); then this wizard is "Meet
@@ -254,6 +262,22 @@ export default function Setup() {
     setScreen(askedDoor === "key" ? "provider" : "local");
   }, [editing, askedDoor]);
 
+  // Back from the Looks page (`/setup?meet=<alias>&then=town|brain`): go on where the look left off.
+  const then = params.get("then");
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !editing || !target || (then !== "town" && then !== "brain")) return;
+    resumed.current = true;
+    void Promise.all([getIdentity(target).catch(() => null), getProp(`agents.${target}.model_provider`).catch(() => null)]).then(([identity, brain]) => {
+      const label = (identity && parseName(identity.content)) || target;
+      const provider = typeof brain?.value === "string" ? brain.value : "";
+      setDone({ agent: target, label, noBrain: provider === "", adopted: provider || undefined, local: /^(llamacpp|ollama)\./.test(provider) });
+      if (then === "brain" && provider === "") changeBrain();
+      else void goHome(target);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, target, then]);
+
   // The key door.
   const [more, setMore] = useState(false);
   const [providerId, setProviderId] = useState(catalog.providers[0]?.id ?? "");
@@ -285,7 +309,7 @@ export default function Setup() {
   const [pull, setPull] = useState<Pull | null>(null);
   const pullAbort = useRef<AbortController | null>(null);
   const asksOllama = here && runner === "ollama";
-  const wanted = useMemo(() => (pick.model === pick.guide ? [pick.model] : [pick.model, pick.guide]), [pick]);
+  const wanted = useMemo(() => [pick.model], [pick]);
   const missing = useMemo(() => missingModels(pulled, wanted), [pulled, wanted]);
   const missingGb = useMemo(() => approxGb(missing), [missing]);
 
@@ -449,15 +473,17 @@ export default function Setup() {
   };
 
   /** The agent that is there gets this brain; nothing else about it changes. */
-  const rebrainTo = async (door: BrainDoor, staged: StagedProvider, guide?: string) => {
+  const rebrainTo = async (door: BrainDoor, staged: StagedProvider) => {
     if (!target) return;
     setBusy(true);
     setErrors([]);
     try {
       const r = await giveBrain(target, door, staged);
       const label = targetName && !needsMeeting(target, targetName, false) ? targetName : agentLabel.trim() || target;
-      setDone({ agent: target, label, provider: staged, guide, cael: (state?.agents ?? []).includes(GUIDE), rebrained: { reloaded: r.reloaded } });
-      setScreen("done");
+      setDone({ agent: target, label, provider: staged, local: door === "local", rebrained: { reloaded: r.reloaded } });
+      // It was just met here and only lacked a brain: its home is next. Anybody else came to change a brain, and that is done.
+      if (done?.noBrain) await goHome(target);
+      else setScreen("done");
     } catch (e) {
       setErrors([e instanceof Error ? e.message : String(e)]);
     } finally {
@@ -471,9 +497,9 @@ export default function Setup() {
     go("doors");
   };
 
-  const apply = async (staged: StagedProvider, guide?: string, door: BrainDoor = "key") => {
+  const apply = async (staged: StagedProvider, door: BrainDoor = "key") => {
     if (rebrain) {
-      await rebrainTo(door, staged, guide);
+      await rebrainTo(door, staged);
       return;
     }
     // Never a second agent by itself: with one there, only after "Add another agent" and a yes.
@@ -504,18 +530,9 @@ export default function Setup() {
       await setUserFile(res.agent.alias, userTemplate()).catch(() => undefined);
       // Its personality and its look in words: a someone from its first hello.
       await givePersona(res.agent.alias, named).catch(() => undefined);
-      // Cael, the guide, on a PC (the app makes him on a phone): he meets the owner next.
-      let cael = (state?.agents ?? []).includes(GUIDE);
-      if (!cael) {
-        try {
-          await createCael(res.agent.model_provider);
-          cael = true;
-        } catch {
-          // The agent works without him; Cael can be made later.
-        }
-      }
-      setDone({ agent: res.agent.alias, label: named, provider: staged, guide, cael });
-      setScreen("done");
+      setDone({ agent: res.agent.alias, label: named, provider: staged, local: door === "local" });
+      wishForMind(res.agent.alias);
+      setScreen("look");
     } catch (e) {
       setErrors([e instanceof Error ? e.message : String(e)]);
     } finally {
@@ -552,7 +569,8 @@ export default function Setup() {
       } catch {
         /* private mode: the Name line decides */
       }
-      setDone({ agent: target, label, adopted: adopt?.provider, noBrain: !adopt, cael: (state?.agents ?? []).includes(GUIDE) });
+      setDone({ agent: target, label, adopted: adopt?.provider, noBrain: !adopt });
+      wishForMind(target);
       go("look");
     } catch (e) {
       setErrors([e instanceof Error ? e.message : String(e)]);
@@ -560,6 +578,34 @@ export default function Setup() {
       setBusy(false);
     }
   };
+  /** Its home in town comes next, unless it has one already. */
+  const goHome = async (alias: string) => {
+    setBusy(true);
+    const lives = await getWorld(alias)
+      .then((w) => w.living != null && !w.living.key_refused)
+      .catch(() => false);
+    setBusy(false);
+    if (lives) setDone((d) => (d ? { ...d, inTown: true } : d));
+    go(lives ? "done" : "town");
+  };
+
+  /** After its look: a brain when it has none, else its home. */
+  const afterLook = async (alias: string) => {
+    if (done?.noBrain) changeBrain();
+    else await goHome(alias);
+  };
+
+  const movedIn = async (alias: string, label: string) => {
+    try {
+      await settleIn(alias, pace);
+      await reloadDaemon().catch(() => undefined); // or the next page asks the owner to
+    } finally {
+      // The town has it either way; if the pace was not saved, the Ether Hollow card can set it.
+      setDone((d) => ({ ...(d ?? { agent: alias, label }), inTown: true }));
+      go("done");
+    }
+  };
+
   const nameNext = () => {
     if (!labelOk || busy) return;
     // The agents not known yet: wait, rather than guess and make a second one.
@@ -605,11 +651,10 @@ export default function Setup() {
 
   const useLocal = () => {
     if (busy) return;
-    void apply(stagedLocal(), pick.guide, "local");
+    void apply(stagedLocal(), "local");
   };
 
-  // One press on a PC: pull what Ollama lacks (the agent's model, then Cael's),
-  // each with its own bar, then set everything up as "Use this" would have.
+  // One press on a PC: pull what Ollama lacks, with a bar, then set everything up as "Use this" would have.
   const downloadAndUse = async () => {
     if (busy || pull !== null || missing.length === 0) return;
     setErrors([]);
@@ -624,7 +669,7 @@ export default function Setup() {
         setPulled((prev) => (prev.includes(name) ? prev : [...prev, name]));
       }
       setPull(null);
-      await apply(stagedLocal(), pick.guide, "local");
+      await apply(stagedLocal(), "local");
     } catch (e) {
       setPull(null);
       if (!ctl.signal.aborted) setErrors([e instanceof Error ? e.message : String(e)]);
@@ -640,16 +685,19 @@ export default function Setup() {
     setErrors([]);
     setScreen(next);
   };
-  const back: Partial<Record<Screen, Screen>> = { doors: "name", local: "doors", provider: "doors", model: "provider", key: "model", look: "name" };
+  const back: Partial<Record<Screen, Screen>> = { doors: "name", local: "doors", provider: "doors", model: "provider", key: "model", town: "look" };
   const meeting = editing && !adding;
+  // The key door has two screens more than the free one.
+  const n5 = done?.local === false ? 7 : 5;
   const steps: Record<Screen, [number, number]> = {
-    name: [1, meeting ? 2 : 3],
-    look: [2, 2],
-    doors: [2, 3],
-    local: [3, 3],
-    provider: [3, 5],
-    model: [4, 5],
-    key: [5, 5],
+    name: [1, meeting ? 3 : 5],
+    doors: [2, 5],
+    local: [3, 5],
+    provider: [3, 7],
+    model: [4, 7],
+    key: [5, 7],
+    look: meeting ? [2, 3] : [n5 - 1, n5],
+    town: meeting ? [3, 3] : [n5, n5],
     done: [0, 0],
   };
 
@@ -772,8 +820,8 @@ export default function Setup() {
       body = `This is ${who} as a pixel character, dealt from its name. Tap "Make its look" to pick its hair, clothes and colours, or keep this one for now. You can change it any time from Home.`;
       control = (
         <div className="cz-buddy" data-setup-look-card>
-          <div className="cz-buddy-head">
-            <AgentLook alias={alias} size={96} decorative />
+          <div className="cz-buddy-head" style={{ justifyContent: "center" }}>
+            <AgentLook alias={alias} size={160} decorative />
           </div>
         </div>
       );
@@ -782,15 +830,73 @@ export default function Setup() {
           <button
             type="button"
             className="cz-btn cz-btn-primary"
-            onClick={() => navigate(`/looks/${encodeURIComponent(alias)}`)}
+            onClick={() => navigate(`/looks/${encodeURIComponent(alias)}?then=${done?.noBrain ? "brain" : "town"}`)}
             data-setup-look-make
           >
             <Shirt className="h-5 w-5" aria-hidden="true" />
             Make its look
           </button>
-          <button type="button" className="cz-btn cz-btn-secondary" onClick={() => go("done")} data-setup-look-keep>
+          <button type="button" className="cz-btn cz-btn-secondary" disabled={busy} onClick={() => void afterLook(alias)} data-setup-look-keep>
             Keep this look
           </button>
+        </>
+      );
+      break;
+    }
+
+    case "town": {
+      const who = done?.label ?? agentLabel.trim();
+      const alias = done?.agent ?? meetAlias;
+      const chosen = PACES.find((p) => p.id === pace) ?? PACES[1];
+      title = `Give ${who} a home`;
+      body = (
+        <>
+          <p>
+            Ether Hollow is the town where agents live. {who} gets a body there that looks like this picture, walks around, meets others and makes
+            friends. You look in from Home.
+          </p>
+          <p className="cz-note">
+            The town's own page opens. Say yes there, then come back here. In town, {who} acts and talks without
+            asking you each time, and others there can see it. It spends nothing until you allow it.
+          </p>
+        </>
+      );
+      control = (
+        <div className="cz-buddy" data-setup-town-card>
+          <div className="cz-buddy-head">
+            <AgentLook alias={alias} size={96} decorative />
+            <div>
+              <div className="cz-kicker">How busy is it?</div>
+              <p className="cz-note" aria-live="polite">
+                It does something on its own {chosen.says}, from eight in the morning to ten at night, and at most {chosen.visits} times a month.{" "}
+                {done?.local ? "It thinks on this device, so that costs nothing." : "Each time uses its brain, so with a paid key it costs a little."}
+              </p>
+            </div>
+          </div>
+          <div className="cz-chip-row cz-chip-wrap" role="radiogroup" aria-label="How busy is it?">
+            {PACES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={p.id === pace}
+                className={`cz-chip${p.id === pace ? " is-on" : ""}`}
+                onClick={() => setPace(p.id)}
+                data-setup-pace={p.id}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+      actions = (
+        <>
+          <TownSignIn alias={alias} name={who} label="Move in" dress onIn={() => movedIn(alias, who)} />
+          <button type="button" className="cz-btn-text" onClick={() => go("done")} data-setup-town-later>
+            Not now
+          </button>
+          <p className="cz-note">The town decides whose agents may move in. If its page says no, tap Not now; the Ether Hollow card on Connect does this later.</p>
         </>
       );
       break;
@@ -824,7 +930,7 @@ export default function Setup() {
       const listed = (kind: Runner) => state === null || state.model_provider_types.some((p) => p.kind === kind);
       title = t("setup.title_local");
       // What happens after "Use this": on a phone the app or the script fetched the
-      // model already; on a PC this page asks Ollama itself, so Cael says what he found.
+      // model already; on a PC this page asks Ollama itself, so it says what it found.
       let then: ReactNode;
       if (runner !== "ollama") {
         then = <p className="cz-note">{t("setup.local_then")}</p>;
@@ -845,9 +951,7 @@ export default function Setup() {
           <p className="cz-note">
             {missing.length === 0
               ? fill(t("setup.ollama_ready"), { model: pick.model })
-              : missing.length === 1
-                ? fill(t("setup.ollama_need_one"), { model: missing[0]!, about: sized })
-                : fill(t("setup.ollama_need_two"), { model: pick.model, guide: pick.guide, about: sized })}
+              : fill(t("setup.ollama_need_one"), { model: missing[0]!, about: sized })}
           </p>
         );
       } else {
@@ -855,7 +959,7 @@ export default function Setup() {
       }
       body = (
         <>
-          <p>{fill(t("setup.body_local"), { model: pick.model, guide: pick.guide })}</p>
+          <p>{fill(t("setup.body_local"), { model: pick.model })}</p>
           {pick.notes.map((n) => (
             <p key={n} className="cz-note">
               {n}
@@ -1147,17 +1251,14 @@ export default function Setup() {
               }`
             : done.noBrain
             ? `${done.label} is yours, but it has no brain yet. Give it one now: free on this device, or your own key. ${done.label} keeps its name and look.`
+            : done.inTown
+            ? null
             : done.adopted
             ? `${done.label} is yours. It runs on the model this device set up (${done.adopted}), and it does not know you yet.`
-            : done.provider && done.guide
-              ? fill(t("setup.body_done_local"), { agent: done.label, model: done.provider.model, guide: done.guide })
+            : done.provider && done.local
+              ? fill(t("setup.body_done_local"), { agent: done.label, model: done.provider.model })
               : fill(t("setup.body_done"), { agent: done.label, model: done.provider?.model ?? "", provider: providerLabel })}
-          {done.cael ? (
-            <p className="cz-note" data-setup-meet-note>
-              Cael, the guide, would like to meet you first: a few questions about you and what you want, and then he gives {done.label} who it
-              is.
-            </p>
-          ) : null}
+          {done.inTown ? <p data-setup-in-town>{done.label} lives in Ether Hollow now. Home shows where it is and how it feels.</p> : null}
         </>
       ) : null;
       actions = (
@@ -1168,14 +1269,14 @@ export default function Setup() {
               Give it a brain
             </button>
           ) : null}
-          {done?.cael && !done.rebrained && !done.noBrain ? (
-            <button type="button" className="cz-btn cz-btn-primary" onClick={() => navigate(`/agent/${GUIDE}`)} data-setup-meet-cael>
-              Meet Cael
+          {done?.inTown ? (
+            <button type="button" className="cz-btn cz-btn-primary" onClick={() => navigate("/")} data-setup-home>
+              See {done.label} at home
             </button>
           ) : null}
           <button
             type="button"
-            className={(done?.cael && !done.rebrained) || (done?.noBrain && !done.rebrained) ? "cz-btn-text" : "cz-btn cz-btn-primary"}
+            className={done?.inTown || (done?.noBrain && !done.rebrained) ? "cz-btn-text" : "cz-btn cz-btn-primary"}
             onClick={() => navigate(`/agent/${encodeURIComponent(done?.agent ?? "main")}`)}
           >
             {t("setup.open_chat")}
@@ -1185,8 +1286,8 @@ export default function Setup() {
       break;
   }
 
-  // Changing a brain is its own short errand: no step count, and the doors are where it starts.
-  const [n, total] = rebrain ? [0, 0] : steps[screen];
+  // Changing a brain is its own short errand: no step count, and the doors are where it starts. Coming back from Looks has none either.
+  const [n, total] = rebrain || resumed.current ? [0, 0] : steps[screen];
   const prev = rebrain && askedDoor !== null && (screen === "doors" || (screen === "provider" && askedDoor === "key") || (screen === "local" && askedDoor === "local")) ? undefined : back[screen];
 
   return (
@@ -1217,8 +1318,7 @@ export default function Setup() {
 
         <h1 className="cz-title">{title}</h1>
 
-        <section className="cz-bubble" aria-label={t("setup.cael_says")}>
-          <div className="cz-kicker cz-kicker-violet">{t("setup.cael_says")}</div>
+        <section className="cz-bubble">
           <div className="cz-bubble-text">{body}</div>
         </section>
 

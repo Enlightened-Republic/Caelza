@@ -181,21 +181,21 @@ def test_the_local_door_on_a_pc_asks_ollama_itself():
     assert 'export const OLLAMA_DOWNLOAD_PAGE = "https://ollama.com/download";' in OLLAMA
     assert "fetch(`${base}/api/tags`" in OLLAMA and "fetch(`${base}/api/pull`" in OLLAMA
     assert 'body: JSON.stringify({ name, stream: true })' in OLLAMA, "a streamed pull: the progress lines"
-    # Only a page open on the computer itself probes; elsewhere Cael gives the pull line.
+    # Only a page open on the computer itself probes; elsewhere the page gives the pull line.
     assert "onThisComputer(window.location.hostname)" in PAGE
     assert '"setup.ollama_remote"' in PAGE and "ollama pull {model}" in PATCH
     # Missing: the download link and a re-check. Present but not pulled: one press downloads, then applies.
     assert "href={OLLAMA_DOWNLOAD_PAGE}" in PAGE and 'target="_blank" rel="noreferrer"' in PAGE
     assert "setProbe((p) => p + 1)" in PAGE
     assert "await pullModel(name, (e) => setPull(at(e)), ctl.signal);" in PAGE
-    assert 'await apply(stagedLocal(), pick.guide, "local");' in PAGE, "the download ends in the same apply as Use this"
+    assert 'await apply(stagedLocal(), "local");' in PAGE, "the download ends in the same apply as Use this"
     assert "pullAbort.current?.abort()" in PAGE, "the download can be stopped"
     assert 'role="progressbar"' in PAGE and ".cz-progress {" in BRAND_CSS and ".cz-progress > span.is-busy {" in BRAND_CSS
-    # Every ladder tag has a size the button can promise, and Cael's model is pulled too when it differs.
+    # Every ladder tag has a size the button can promise. Only the agent's own model is pulled.
     sizes = OLLAMA.split("export const APPROX_GB")[1].split("};")[0]
     for tag in ("deepseek-r1:1.5b", "deepseek-r1:7b", "deepseek-r1:8b", "deepseek-r1:14b"):
         assert f'"{tag}": ' in sizes, tag
-    assert "pick.model === pick.guide ? [pick.model] : [pick.model, pick.guide]" in PAGE
+    assert "const wanted = useMemo(() => [pick.model], [pick]);" in PAGE and "pick.guide" not in PAGE
     # The five stage words the bar shows are strings the patch adds; the test runs with the others.
     for stage in ("starting", "downloading", "checking", "finishing", "done"):
         assert f'"setup.ollama_stage_{stage}"' in PAGE and f"'setup.ollama_stage_{stage}': " in PATCH, stage

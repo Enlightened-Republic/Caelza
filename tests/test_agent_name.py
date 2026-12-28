@@ -114,7 +114,7 @@ def test_the_manifest_the_faq_the_readme_and_the_note_agree():
     assert (REPO_ROOT / patch).is_file() and patch.endswith("0022-agent-name.patch")
     assert "## Can I name or rename my agent?" in FAQ
     faq_entry = FAQ.split("## Can I name or rename my agent?")[1].split("\n## ")[0]
-    for phrase in ("Looks", "Name card", "every reply", "Ether Hollow", "Cael"):
+    for phrase in ("Looks", "Name card", "every reply", "Ether Hollow"):
         assert phrase in faq_entry, phrase
     assert "Has a name and a face" in README
     assert "**P1 · A name of its own" in NOTE and "Shipped 2026-11-21" in NOTE.split("**P1 · A name of its own")[1].split("**P2")[0]

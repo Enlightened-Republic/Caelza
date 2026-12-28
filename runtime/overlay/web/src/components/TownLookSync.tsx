@@ -1,6 +1,5 @@
 // One look everywhere: while a dashboard is open, the residents' looks reach
-// Ether Hollow. It draws nothing; it rides along with the top bar (Cael's
-// button), so every page has one and only one. It asks the gateway (no town
+// Ether Hollow. It draws nothing; it rides along with the top bar, so every page has one and only one. It asks the gateway (no town
 // call) when the page opens, every SYNC_EVERY_MS, when a look is saved on the
 // Looks page (Look.tsx's `caelza-look-changed`) and when the World card or the
 // switch asks (`townLookChanged`). The agent dressing itself through its

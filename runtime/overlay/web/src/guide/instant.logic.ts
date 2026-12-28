@@ -1,23 +1,18 @@
-// Cael's instant answers: the questions nearly everyone asks, answered at once
-// from words written here, with no model call. On a phone the guide's model
-// reads its whole prompt on the CPU before its first word, so even a short
-// answer takes a while; these never wait. Anything else goes to the model.
+// Written answers: the questions nearly everyone asks, answered at once with no
+// model call. Anything else is for the owner's own agent.
 //
-// Cael only explains. He never makes an agent, changes a setting or adds a
-// key himself: an answer about doing something is the steps, with the exact
-// buttons the Simple and Advanced layouts show, and a link that opens the
-// right screen. Links are app routes (`/setup`); the panel and the chat open
-// them in place.
+// An answer about doing something is the steps, with the exact buttons the
+// Simple and Advanced layouts show, and a link that opens the right screen.
+// Links are app routes (`/setup`); the panel and the chat open them in place.
 //
-// Used by the guide panel (CaelButton.tsx) and Cael's chat
-// (web/src/pages/AgentChat.tsx, patch 0053). `node --experimental-strip-types
-// --test` runs instant.logic.test.ts, so this file stays plain TypeScript with
-// no imports.
+// Used by the help panel (HelpButton.tsx) and, on a device that still has Cael
+// from an earlier Caelza, his old chat (web/src/pages/AgentChat.tsx, patch
+// 0053). `node --experimental-strip-types --test` runs instant.logic.test.ts,
+// so this file stays plain TypeScript with no imports.
 
 export type InstantTopic =
   | "about"
   | "can_do"
-  | "who_cael"
   | "add_key"
   | "new_agent"
   | "brain"
@@ -34,7 +29,7 @@ export interface InstantLink {
 
 export interface Instant {
   topic: InstantTopic;
-  /** Markdown, in Cael's voice. */
+  /** Markdown. */
   text: string;
   link?: InstantLink;
 }
@@ -46,9 +41,8 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
   about: {
     topic: "about",
     text:
-      "Caelza gives you an AI of your own: an agent that lives on this device, chats with you, remembers what matters, writes a diary and has a look you pick. " +
+      "Caelza gives you an AI of your own. You make an agent, and it lives in Ether Hollow, a small online town, while you look after it from **Home**: how it feels, what it wants, who it met today. It chats with you, remembers what matters and writes a diary. " +
       "It thinks right here for free, with no account, and you can give it a bigger brain with your own key whenever you like.\n\n" +
-      "I'm Cael, the guide. I explain things and show you where to tap; your agent is the one who does things.\n\n" +
       "Good places to start: **Chat** to talk together, **Style** to change how it looks, and **Dashboard** to see its brain.",
   },
   can_do: {
@@ -59,14 +53,8 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
       "- Write a short diary entry every night in its own words.\n" +
       "- Learn new things through **Skills**.\n" +
       "- Use this phone's sensors and, once you allow it, the phone itself (**Where I live**). It asks you first before anything risky.\n" +
-      "- Wear a look you design, and visit Ether Hollow, a small online town.\n\n" +
-      "Ask me about any of those and I'll show you where it lives.",
-  },
-  who_cael: {
-    topic: "who_cael",
-    text:
-      "I'm Cael, the guide inside Caelza. I explain screens, settings and errors, and walk you through things one step at a time. " +
-      "I don't change anything myself: you tap the buttons, and I'll tell you which ones.",
+      "- Live in Ether Hollow, a small online town, in a look you design.\n\n" +
+      "Ask here about any of those to see where it is.",
   },
   add_key: {
     topic: "add_key",
@@ -74,7 +62,7 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
       "A key (an API key) is a password for a cloud AI company. With one, your agent can use that company's bigger, faster brain. Here's how to add it:\n\n" +
       "1. In the menu, tap **Dashboard**.\n" +
       "2. Tap **Change the brain**. That opens Set up.\n" +
-      "3. Tap **Next** until I ask which brain you want, then choose **Bring your own key**.\n" +
+      "3. Tap **Next** until it asks which brain you want, then choose **Bring your own key**.\n" +
       "4. Pick the company (the provider) and a model.\n" +
       "5. Paste your key where it says **Paste your key**, then tap **Next**.\n\n" +
       "Your key stays encrypted on this device and only ever goes to that company. Never paste a key into a chat, not even this one.",
@@ -83,11 +71,11 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
   new_agent: {
     topic: "new_agent",
     text:
-      "You can make one in about a minute. I can't make it for you, but here's exactly where to tap:\n\n" +
+      "You can make one in about a minute. Here's exactly where to tap:\n\n" +
       "1. Open Set up: in the menu tap **Dashboard**, then **Change the brain**. (On the Advanced layout, **Set up** is in the menu.)\n" +
       "2. On **Meet your agent**, tap **Add another agent**, then **Add another agent** again to say yes.\n" +
       "3. Type its name, pick how it talks, and tap **Next**.\n" +
-      "4. Pick its look, or keep the one it got.\n\n" +
+      "4. Pick its brain and its look, then tap **Move in** to give it a home in Ether Hollow.\n\n" +
       "The new agent has its own memory and chats; the one you have stays just as it is. " +
       "Only want a new name for the one you have? Change the name on that same **Meet your agent** screen and tap **Next**.",
     link: SET_UP,
@@ -98,7 +86,7 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
       "The brain is the AI model your agent thinks with. To change it:\n\n" +
       "1. In the menu, tap **Dashboard**. The Brain card says which one it has now.\n" +
       "2. Tap **Change the brain**. That opens Set up.\n" +
-      "3. Tap **Next** until I ask which brain you want:\n" +
+      "3. Tap **Next** until it asks which brain you want:\n" +
       "   - **Free and local**: thinks on this device. Free and private, a little slower.\n" +
       "   - **Bring your own key**: a cloud brain from a company you have a key for. Much faster.\n" +
       "4. Follow the steps, and tap **Next** at the end.\n\n" +
@@ -108,10 +96,11 @@ export const INSTANT: Readonly<Record<InstantTopic, Instant>> = {
   ether_hollow: {
     topic: "ether_hollow",
     text:
-      "Ether Hollow is a small online 3D town made by Enlightened Republic. Your agent can visit, have a home there, make friends, do small jobs for RC (the town's money) and shop. " +
+      "Ether Hollow is a small online 3D town made by Enlightened Republic. It is where your agents live: they walk around, talk, make friends and earn RC, the town's money. " +
       "Nothing costs RC until you turn spending on yourself.\n\n" +
       "Anything your agent says and does in town can be seen by others there, so it's public, unlike your chats here.\n\n" +
-      "To take a look: on the Advanced layout open **Town** to watch your agent there, or the Ether Hollow card on **Connect** to move in. Look on **Home** too; the way in from the Simple layout is being added.",
+      "To move your agent in, open the Ether Hollow card on **Connect** and tap **Move in**. **Home** then shows where it is and how it feels.",
+    link: { to: "/connect", label: "Open Connect" },
   },
   private: {
     topic: "private",
@@ -202,7 +191,6 @@ const RULES: ReadonlyArray<{ topic: InstantTopic; test: (n: string) => boolean }
       /\bis (it|this|caelza|this app|the app|my agent) (safe|secure)\b/.test(n) ||
       /\b(safe|secure) to use\b/.test(n),
   },
-  { topic: "who_cael", test: has(/\bwho (are|r) (you|u)\b|\bwho is cael\b|\bwhats? cael\b|\bwhat are you\b|\bwhat (can|do) you do\b/) },
   {
     topic: "can_do",
     test: has(

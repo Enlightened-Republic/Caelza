@@ -148,11 +148,12 @@ def test_moving_into_the_new_town_keeps_the_same_guards():
     living = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
     # Behind pairing, saved through the same handlers as a registration, and the key never logged or answered.
     assert living.count("pub async fn handle_") == living.count("require_auth(&state, &headers)") == 2
-    assert "save_resident(&state, principal, headers, &town.path, &alias, ops).await" in living
+    assert "save_resident(state, principal, headers, &town.path, alias, ops)" in living
     assert "caelza_log::record!" not in living and 'out["key"]' not in living
 
 
 DOOR = (OVERLAY / "web" / "src" / "pages" / "connect" / "World.tsx").read_text()
+MOVE = (OVERLAY / "web" / "src" / "pages" / "connect" / "townMove.ts").read_text()
 DOOR_LOGIC = (OVERLAY / "web" / "src" / "pages" / "connect" / "world.logic.ts").read_text()
 DOOR_LOGIC_TEST = (OVERLAY / "web" / "src" / "pages" / "connect" / "world.logic.test.ts").read_text()
 CONNECT_PAGE = (OVERLAY / "web" / "src" / "pages" / "connect" / "Connect.tsx").read_text()
@@ -220,11 +221,11 @@ def test_the_door_patch_carries_its_strings_the_sentence_and_the_test():
 
 
 def test_the_faq_and_the_corpus_say_how_to_live_in_the_town():
-    assert "## Can Cael live in Ether Hollow?" in FAQ
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    assert "## Can my agent live in Ether Hollow?" in FAQ
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     for phrase in ("Connect page", "never shows it", "Reload daemon bar", "Send to town", "100 RC = $1", "Spending RC"):
         assert phrase in section, phrase
-    assert "Can Cael live in Ether Hollow?" in CORPUS
+    assert "Can my agent live in Ether Hollow?" in CORPUS
     assert CORPUS == APP_CORPUS, "the app's copy of the corpus is the rebuilt one"
 
 
@@ -252,8 +253,8 @@ def test_the_town_wakes_the_agent_through_a_cron_job_it_never_schedules():
     assert "run_manual_job_with_selection(&config, &job, CronDeliveryContext::GatewayManual, &event_tx, Some(selection))" in API
     assert "answer exactly NO_REPLY" in API and "do not pay it yourself" in API
     # The card: the switch, the line, Wake now; the client's call.
-    assert "return wakeOps(on, profile, autoApprove);" in DOOR and "await patchConfig(await wakeWrites(on, state.agent));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
-    assert "getProp(`agents.${alias}.risk_profile`)" in DOOR and "getProp(`risk_profiles.${profile}.auto_approve`)" in DOOR
+    assert "return wakeOps(on, profile, autoApprove);" in MOVE and "await patchConfig(await wakeWrites(on, state.agent));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
+    assert "getProp(`agents.${alias}.risk_profile`)" in MOVE and "getProp(`risk_profiles.${profile}.auto_approve`)" in MOVE
     assert 'export const WAKE_TOOLS = ["ether_hollow", "memory_recall", "memory_store"] as const;' in DOOR_LOGIC
     assert "path: `/risk_profiles/${profile}/auto_approve`" in DOOR_LOGIC
     assert "export function wakeOps(" in DOOR_LOGIC and "export function wakeLine(" in DOOR_LOGIC
@@ -264,7 +265,7 @@ def test_the_town_wakes_the_agent_through_a_cron_job_it_never_schedules():
     note = re.search(r"^\+    'world\.wake_note': (.*),$", WAKE_PATCH, re.M).group(1)
     assert "once every ten minutes" in json.loads(note) and "never spends" in json.loads(note) and "auto-approve" in json.loads(note)
     # The FAQ and the corpus say it.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "Let the town wake your agent" in section and "once every ten minutes" in section and "auto-approve" in section
     assert "wake your agent" in CORPUS and CORPUS == APP_CORPUS
     assert MANIFEST["components"]["runtime"]["world_wake_patch"] == "runtime/patches/0020-world-wake.patch"
@@ -320,7 +321,7 @@ def test_the_town_lives_in_the_mind_on_home_and_on_the_phone():
         assert f'<string name="{key}">' in STRINGS, key
     assert "class TownWakeTest" in TOWN_WAKE_TEST
     # The docs, the FAQ and the corpus.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "remembers its town life" in section and "Town tile" in section and "tells you when the town wakes your agent" in section
     assert "remembers its town life" in CORPUS and CORPUS == APP_CORPUS
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
@@ -365,7 +366,7 @@ def test_several_agents_can_live_in_town():
     assert "residents?: TownResidentSlice[];" in HOME_LOGIC and "${inTown.length} of ${registered.length} in town" in HOME_LOGIC
     assert "1 of 2 in town" in HOME_LOGIC_TEST
     # The docs, the FAQ and the corpus.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "Several of your agents can live in town" in section
     assert "Several of your agents can live in town" in CORPUS and CORPUS == APP_CORPUS
     p6 = " ".join(NOTE.split("**P6 · Several residents (Caelza + town).**", 1)[1].split("### Decided", 1)[0].split())
@@ -416,7 +417,7 @@ def test_renting_is_the_owners_tap_behind_the_spending_switch():
     assert "on the 1st" in json.loads(note) and "Ninety days" in json.loads(note)
     # The script says what an RC code is; the FAQ says how it is used.
     assert "`mint --pack rc500`" in UNLOCK_SCRIPT
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     for phrase in ("Rent a lot", "nothing costs RC without it", "taken from the passport on the 1st", "RC for Ether Hollow", "a code works once"):
         assert phrase in section, phrase
     assert MANIFEST["components"]["runtime"]["world_rent_patch"] == "runtime/patches/0021-world-rent.patch"
@@ -470,7 +471,7 @@ def test_the_towns_news_reaches_the_mind_by_a_pull():
     assert "(pull; shipped town side 2026-11-24" in six and "behind NAT" in six
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
     assert "**The town's news (slice 5a, 2026-11-24):**" in p5
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "reads the town's news for your agent" in section
     assert "reads the town's news for your agent" in CORPUS and CORPUS == APP_CORPUS
     row = VISION.split("| **M10 Ether Hollow** |", 1)[1].split("\n", 1)[0]
@@ -527,7 +528,7 @@ def test_the_resident_keeps_its_own_hours_in_town():
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
     assert "**The day plan (slice 5b, 2026-11-24):**" in p5 and p5.endswith("Nothing is left in P5.")
     assert "**Done:** the town's news in the Mind (5a, 2026-11-24); the day plan (5b, 2026-11-24, P5 below)." in NOTE
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "keep its own hours in town" in section and "one run of the model" in section
     assert "keep its own hours in town" in CORPUS and CORPUS == APP_CORPUS
     row = VISION.split("| **M10 Ether Hollow** |", 1)[1].split("\n", 1)[0]

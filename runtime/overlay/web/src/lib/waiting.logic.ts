@@ -48,7 +48,7 @@ export function waiting(elapsedS: number, model: string | null | undefined, name
       : null;
   const faster =
     local && elapsedS >= SHOW_FASTER_S
-      ? "Want faster answers? Give it a provider key: on a phone, open the Caelza app, Set up with Cael, Bring your own key; on a computer, Advanced setup on the Setup page."
+      ? "Want faster answers? Give it a provider key: on a phone, open the Caelza app, Set up your agent, Bring your own key; on a computer, Advanced setup on the Setup page."
       : null;
   return { line, why, faster };
 }

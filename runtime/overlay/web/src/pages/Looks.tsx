@@ -5,7 +5,7 @@
 // /api/looks, so the phone and the desktop see the same character.
 // Phone-first: one column at 390 px, 56 px cells, 36 px controls.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Download, Lock, RotateCcw, Save, ShoppingBag, Sparkles, Trash2, Undo2, Upload, Volume2, VolumeX } from "lucide-react";
 
 import { Button, PageHeader } from "@/components/ui";
@@ -260,8 +260,14 @@ function Customizer({ alias }: { alias: string }) {
     }
   };
 
-  const save = async () => {
-    if (busy || locked.length) return;
+  // Setup sends the owner here to dress a new agent (`?then=town`, or `brain` when it has none) and wants them back.
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const then = params.get("then");
+  const onward = then === "town" || then === "brain" ? `/setup?meet=${encodeURIComponent(alias)}&then=${then}` : null;
+
+  const save = async (): Promise<boolean> => {
+    if (busy || locked.length) return false;
     setBusy(true);
     setNote(null);
     try {
@@ -272,8 +278,10 @@ function Customizer({ alias }: { alias: string }) {
       rememberLook(alias, l);
       const told = await tellAgent(l);
       setNote(told ? { tone: "ok", text: alias === "cael" ? t("looks.saved") : t("buddy.look_told") } : { tone: "error", text: t("buddy.look_untold") });
+      return true;
     } catch (e) {
       setNote({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -335,6 +343,24 @@ function Customizer({ alias }: { alias: string }) {
           </>
         }
       />
+      {onward ? (
+        <div className="cz-bubble flex items-center justify-between gap-3 flex-wrap" data-looks-onward={then}>
+          <p className="text-sm">
+            {then === "brain" ? `When ${shown} looks right, give it a brain.` : `When ${shown} looks right, give it a home in Ether Hollow. Its body there will look like this.`}
+          </p>
+          <button
+            type="button"
+            className="cz-btn cz-btn-primary"
+            disabled={busy || (dirty && locked.length > 0)}
+            onClick={() => void (async () => {
+              if (!dirty || (await save())) navigate(onward);
+            })()}
+            data-looks-next
+          >
+            {busy ? t("looks.saving") : dirty ? "Save and go on" : "Go on"}
+          </button>
+        </div>
+      ) : null}
 
       {alias !== "cael" ? (
         <div className="card p-4 space-y-2" data-name-card>

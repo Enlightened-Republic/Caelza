@@ -257,11 +257,11 @@ function InstallCard({ onNote, onChanged }: { onNote: (note: string | null) => v
         <div className="space-y-2 text-sm">
           {ready ? (
             <p className="text-pc-text">
-              The Mind is installed and running on this device. Use it as Cael's memory here.
+              The Mind is installed and running on this device. Use it as your agent's memory here.
             </p>
           ) : (
             <p className="text-pc-text">
-              Cael keeps a long-term memory, the Mind, that lasts across sessions and sleeps to tidy itself. Turn it on and
+              Your agent keeps a long-term memory, the Mind, that lasts across sessions and sleeps to tidy itself. Turn it on and
               it is set up on this device: the Mind and a small Node runtime it runs on, about 60 MB once. No account, and
               nothing leaves this device.
             </p>
@@ -471,7 +471,7 @@ function ShareCard({ onAction }: { onAction: () => void }) {
         <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-pc-accent" aria-hidden="true" />
         <div className="space-y-2 text-sm">
           <p className="text-pc-text">
-            Cael can remember on your phone too, the same memory as here. Share this Mind, then paste the code into the other
+            Your agent can remember on your phone too, the same memory as here. Share this Mind, then paste the code into the other
             device's Memory page. Only devices with a code can use it. On home Wi-Fi the link is not encrypted, so share only
             on a network you trust; Tailscale encrypts it.
           </p>
@@ -602,7 +602,7 @@ function JoinCard({ onNote, onChanged }: { onNote: (note: string | null) => void
         <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-pc-accent" aria-hidden="true" />
         <p className="text-sm text-pc-text">
           Is Caelza on your PC already? Open its Memory page, tap <em>Share</em> under <em>Your other devices</em>, and paste the code
-          here. Cael then remembers the same things on both. The two devices need to be on the same network (or both on Tailscale).
+          here. Your agent then remembers the same things on both. The two devices need to be on the same network (or both on Tailscale).
         </p>
       </div>
       <form
@@ -683,11 +683,11 @@ function JoinedCard({
         <div className="space-y-2 text-sm">
           <p className="text-pc-text">
             This device uses the Mind at <code className="font-mono">{url}</code>
-            {share?.version ? ` (xanima ${share.version})` : ''}. What Cael learns here, he knows there too.
+            {share?.version ? ` (xanima ${share.version})` : ''}. What your agent learns here, it knows there too.
           </p>
           {share?.healthy === false && (
             <p className="text-status-warning">
-              It is not answering right now: is the other device on and on the same network? Cael keeps going without memory until
+              It is not answering right now: is the other device on and on the same network? Your agent keeps going without memory until
               it is back.
             </p>
           )}

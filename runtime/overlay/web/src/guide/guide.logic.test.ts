@@ -1,24 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-// Cael's instant answers and the think stripping run with the guide's suite (the web package.json lists this file).
+// The written answers and the think stripping run with the guide's suite (the web package.json lists this file).
 import "./instant.logic.test.ts";
 import "../lib/think.logic.test.ts";
+// ...and what the top bar keeps doing for a new agent.
+import "../lib/mindKeeper.logic.test.ts";
 
-import {
-  EMPTY_REPLY,
-  GUIDE_SESSION_STORAGE,
-  caelReady,
-  foldReply,
-  guideSessionId,
-  nextRoute,
-  question,
-  questionOk,
-  screenKeys,
-  screenOf,
-} from "./guide.logic.ts";
+import { nextRoute, questionOk, screenKeys, screenOf } from "./guide.logic.ts";
 
-test("every route is a screen Cael can explain", () => {
+test("every route is a screen the help explains", () => {
   assert.equal(screenOf("/"), "home");
   assert.equal(screenOf("/agents"), "agents");
   assert.equal(screenOf("/agent/main"), "agent");
@@ -38,36 +29,6 @@ test("every route is a screen Cael can explain", () => {
   }
 });
 
-test("the guide conversation is one per browser, minted once", () => {
-  const store = new Map<string, string>();
-  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-  const first = guideSessionId(storage);
-  assert.match(first, /^guide-[0-9a-f]+$/);
-  assert.equal(guideSessionId(storage), first);
-  assert.equal(store.get(GUIDE_SESSION_STORAGE), first);
-  assert.match(guideSessionId(null), /^guide-/);
-});
-
-test("a question carries where the owner is", () => {
-  const q = question("Bodies", "/bodies", "  what is a paired phone? ");
-  assert.ok(q.startsWith('[The owner is looking at the "Bodies" screen of the Caelza dashboard (/bodies).'));
-  assert.ok(q.endsWith("\nwhat is a paired phone?"));
+test("a question is a line of text", () => {
   assert.ok(questionOk("hi") && !questionOk("   ") && !questionOk("x".repeat(2001)));
-  assert.ok(caelReady(["main", "cael"]) && !caelReady(["main"]));
-});
-
-test("the stream folds: chunks append, a reset clears, done is final, an error ends it", () => {
-  let r = foldReply(EMPTY_REPLY, { type: "chunk", content: "Hel" });
-  r = foldReply(r, { type: "chunk", content: "lo" });
-  assert.deepEqual(r, { text: "Hello", done: false, error: null });
-  r = foldReply(r, { type: "thinking", content: "…" });
-  assert.equal(r.text, "Hello");
-  r = foldReply(r, { type: "chunk_reset" });
-  assert.equal(r.text, "");
-  r = foldReply(r, { type: "done", full_response: " Hello, owner. " });
-  assert.deepEqual(r, { text: "Hello, owner.", done: true, error: null });
-  assert.deepEqual(foldReply({ text: "partial", done: false, error: null }, { type: "done" }), { text: "partial", done: true, error: null });
-  assert.deepEqual(foldReply(EMPTY_REPLY, { type: "error", message: "no model" }), { text: "", done: true, error: "no model" });
-  assert.deepEqual(foldReply({ text: "some", done: false, error: null }, { type: "aborted" }), { text: "some", done: true, error: null });
-  assert.equal(foldReply(EMPTY_REPLY, { type: "aborted" }).error, "the answer was stopped");
 });

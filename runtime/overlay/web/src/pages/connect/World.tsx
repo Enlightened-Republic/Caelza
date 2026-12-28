@@ -25,7 +25,8 @@ import { emptyPlanLine, noBudgetLine, paceWords, suggestBudget, usedLine } from 
 import { passportLine, passportRc } from "@/lib/townPlace.logic";
 import WorldLook from "./WorldLook";
 import { LivingNow, MoveIn } from "./WorldLiving";
-import { getLook, getProp, patchConfig } from "@/lib/api";
+import { reason, settleIn, wakeWrites } from "./townMove";
+import { getLook, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { SIMPLE_WORDS } from "@/lib/plainWords.logic";
 import { useSimple } from "@/lib/simple";
@@ -45,7 +46,6 @@ import {
 } from "@/lib/world";
 import type { Slot } from "@/looks/looks.logic";
 import { fill } from "../setup/setup.logic";
-import type { PatchOp } from "./connect.logic";
 import {
   CHECKIN_CHOICES,
   budgetOps,
@@ -80,29 +80,12 @@ import {
   tagFor,
   townSite,
   wakeLine,
-  wakeOps,
   type Visit,
 } from "./world.logic";
 
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 /** The page re-reads the presence while the agent is in town. */
 const POLL_MS = 15_000;
-
-function reason(e: unknown): string {
-  const envelope = (e as { envelope?: { message?: unknown } } | null)?.envelope;
-  if (envelope && typeof envelope.message === "string") return envelope.message;
-  const text = e instanceof Error ? e.message : String(e);
-  const wrapped = /^API \d+: (\{[\s\S]*\})$/.exec(text);
-  if (wrapped) {
-    try {
-      const body = JSON.parse(wrapped[1]!) as { error?: unknown };
-      if (typeof body.error === "string") return body.error;
-    } catch {
-      /* not JSON */
-    }
-  }
-  return text;
-}
 
 /** One agent in the card's resident row: its name, and whether it lives in town. */
 function ResidentChip({ alias, on, status, disabled, onPick }: { alias: string; on: boolean; status: "in_town" | "resident" | "none"; disabled: boolean; onPick: () => void }) {
@@ -246,8 +229,25 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     }
   };
 
-  // Into the new town: the gateway asks the town about the key and keeps it. Living there on its
-  // own needs the town to be allowed to wake it, so that is written with it (the form says so).
+  // The town has taken it. Living there on its own needs the town to be allowed to wake it, so that
+  // is written with it (the form says so).
+  const settle = async (who: string) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await settleIn(picked);
+      setNotice(
+        state?.plan && state.plan.budget.visits_month > 0
+          ? `${who} lives in Ether Hollow now.`
+          : `${who} lives in Ether Hollow now. It stands in town, but does nothing on its own until you set a monthly budget below.`,
+      );
+    } catch (e) {
+      setError(`${who} moved in, but could not be allowed to wake on its own: ${reason(e)} You can turn that on below.`);
+    }
+    await load();
+  };
+
+  // With a pasted key: the gateway asks the town about it and keeps it.
   const moveIn = async (key: string, replace: boolean): Promise<boolean> => {
     if (!ready || !state) return false;
     setError(null);
@@ -255,18 +255,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     setBusy("move");
     try {
       const r = await moveIntoTown({ key, name: name.trim() || undefined, replace }, picked);
-      try {
-        await patchConfig(await wakeWrites(true, picked));
-        setNotice(
-          state.plan && state.plan.budget.visits_month > 0
-            ? `${r.name} lives in Ether Hollow now.`
-            : `${r.name} lives in Ether Hollow now. It stands in town, but does nothing on its own until you set a monthly budget below.`,
-        );
-      } catch (e) {
-        setError(`${r.name} moved in, but could not be allowed to wake on its own: ${reason(e)} You can turn that on below.`);
-      }
-      announceTownChanged();
-      await load();
+      await settle(r.name);
       return true;
     } catch (e) {
       setError(reason(e));
@@ -326,24 +315,6 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   // A wake runs with no one to answer a prompt: the resident agent's risk
   // profile must let the town tool through. Read the profile and its list;
   // without them the switch alone is written and the note says why.
-  const wakeWrites = async (on: boolean, alias: string): Promise<PatchOp[]> => {
-    let profile: string | null = null;
-    let autoApprove: string[] | null = null;
-    if (on) {
-      try {
-        const p = await getProp(`agents.${alias}.risk_profile`);
-        profile = typeof p.value === "string" && p.value.trim() ? p.value.trim() : null;
-        if (profile) {
-          const a = await getProp(`risk_profiles.${profile}.auto_approve`);
-          autoApprove = Array.isArray(a.value) ? a.value.filter((x): x is string => typeof x === "string") : [];
-        }
-      } catch {
-        profile = null;
-      }
-    }
-    return wakeOps(on, profile, autoApprove);
-  };
-
   const setWake = async (on: boolean) => {
     if (!ready || !state || state.wake_on === on) return;
     setError(null);
@@ -586,7 +557,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
 
       {state && living ? <LivingNow name={state.name || agentLabel} life={living} inTown={inTown} /> : null}
       {state && (!living || living.key_refused) ? (
-        <MoveIn key={picked} name={state.name || agentLabel} url={state.url} oldHome={registered} newKey={living !== null} busy={busy === "move"} ready={ready} onMove={moveIn} />
+        <MoveIn key={picked} alias={picked} name={state.name || agentLabel} url={state.url} oldHome={registered} newKey={living !== null} busy={busy === "move"} ready={ready} onMove={moveIn} onIn={() => settle(name.trim() || agentLabel)} />
       ) : null}
 
       {state && !settled ? (

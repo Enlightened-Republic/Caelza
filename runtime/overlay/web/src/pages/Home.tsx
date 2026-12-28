@@ -38,7 +38,7 @@ import { AgentLook } from '@/looks/Look';
 import { loadAgentName, useAgentName } from '@/lib/agentName';
 import { parseName } from '@/lib/identity.logic';
 import { getIdentity } from '@/lib/identity';
-import { GUIDE } from '@/lib/cael.logic';
+import { GUIDE_ALIAS } from '@/pages/setup/meet.logic';
 import { upgradeStarterFilesOnce } from '@/lib/starter';
 import { NOT_NOW_KEY, existingAgent, keptKey, meetPath, meetRedirect } from './setup/meet.logic';
 import type { Session, StatusResponse } from '@/types/api';
@@ -172,10 +172,10 @@ export default function Home() {
   }, [agentKey, asksTab, navigate]);
   // Agents made by an older Caelza still have its starter files (upstream's assistant checklist,
   // a USER.md calling the owner "User"): the ones still word for word a starter become Caelza's
-  // own, once a visit. Nothing anyone wrote is touched (lib/starter.logic.ts); Cael keeps his.
+  // own, once a visit. Nothing anyone wrote is touched (lib/starter.logic.ts).
   useEffect(() => {
     if (agentKey === null) return;
-    for (const a of agentKey.split('\n')) if (a && a !== GUIDE) upgradeStarterFilesOnce(a);
+    for (const a of agentKey.split('\n')) if (a && a !== GUIDE_ALIAS) upgradeStarterFilesOnce(a);
   }, [agentKey]);
   const mine = agents.data ? existingAgent(agents.data) : null;
   const mineName = useAgentName(mine ?? '');

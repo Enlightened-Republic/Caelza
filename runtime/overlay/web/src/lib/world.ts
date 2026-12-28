@@ -245,6 +245,27 @@ export function moveIntoTown(body: { key: string; name?: string; replace?: boole
   });
 }
 
+export interface TownLink {
+  agent: string;
+  /** `waiting` while the town's page is open, then how it ended. */
+  state: 'none' | 'waiting' | 'done' | 'failed';
+  why: string | null;
+}
+
+/** Start the one-tap sign-in: answers with the town's own page, where the owner says yes. */
+export function startTownLink(body: { page: string; name?: string; replace?: boolean; look?: string }, agent?: string): Promise<{ url: string }> {
+  return apiFetch<{ url: string }>('/api/world/link' + q(agent), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** How that sign-in is going. The town answers the gateway, not this page. */
+export function getTownLink(agent?: string): Promise<TownLink> {
+  return apiFetch<TownLink>('/api/world/link' + q(agent));
+}
+
 export function enterWorld(minutes: number, agent?: string): Promise<WorldEnterResult> {
   return apiFetch<WorldEnterResult>('/api/world/enter' + q(agent), {
     method: 'POST',

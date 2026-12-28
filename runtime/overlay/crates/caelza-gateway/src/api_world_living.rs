@@ -10,10 +10,12 @@
 //!   check-in. Check-ins keep the owner's interval and budget, as in the old town.
 //! - What was said and done goes into the agent's memory, and who it talked with into its inner life.
 //! - `GET /api/world/postcard` is what the agent sees right now, for Home.
-//! - `POST /api/world/living` moves an agent in with the connection key its owner made in town.
+//! - `POST /api/world/living` moves an agent in with the connection key its owner made in town;
+//!   [`super::link`] does the same with one tap.
 //!
 //! The old town's loops and routes never see such a key: [`super::resident_in`] keeps it apart.
 use super::*;
+use caelza_tools::ether_hollow::link as link_store;
 use caelza_tools::ether_hollow::living::{self as town_door, Moment};
 
 /// How often the gateway looks around for an agent that lives in the new town.
@@ -417,44 +419,64 @@ pub async fn handle_world_living(
     if let Some(problem) = key_problem(&key) {
         return error_response(StatusCode::BAD_REQUEST, problem);
     }
-    if living_residents(&state).iter().any(|(r, k)| *k == key && r.agent != alias) {
-        return error_response(StatusCode::CONFLICT, "Another of your agents already lives in town with this key. Each agent needs its own.");
+    match move_in(&state, principal, headers, &alias, &key, &text("name"), body.get("replace").and_then(Value::as_bool) == Some(true)).await {
+        Ok(moved) => {
+            // The pasted key takes the place of an earlier sign-in.
+            link_store::forget(&state.config.read().install_root_dir(), &alias);
+            Json(moved).into_response()
+        }
+        Err((status, why)) => error_response(status, why),
     }
-    let town = resident_for(&state, &alias);
-    if town.key.is_some() && body.get("replace").and_then(Value::as_bool) != Some(true) {
-        return error_response(
-            StatusCode::CONFLICT,
-            "This agent still has its home in the old town. Moving gives up its key there, and that key cannot be brought back.",
-        );
+}
+
+/// Why an agent of the old town does not move without the owner saying so.
+pub const OLD_HOME: &str = "This agent still has its home in the old town. Moving gives up its key there, and that key cannot be brought back.";
+
+/// Moves `alias` into the new town with `key` (pasted, or a sign-in's handle), once the town has answered to it.
+pub async fn move_in(
+    state: &AppState,
+    principal: RequestPrincipal,
+    headers: HeaderMap,
+    alias: &str,
+    key: &str,
+    name: &str,
+    replace: bool,
+) -> Result<Value, (StatusCode, String)> {
+    if living_residents(state).iter().any(|(r, k)| k == key && r.agent != alias) {
+        return Err((StatusCode::CONFLICT, "Another of your agents already lives in town with this key. Each agent needs its own.".into()));
+    }
+    let town = resident_for(state, alias);
+    if town.key.is_some() && !replace {
+        return Err((StatusCode::CONFLICT, OLD_HOME.into()));
     }
     // The town decides whether the key is good, before anything is saved.
-    let seen = match town_door::call(&town.url, &key, "look", json!({})).await {
+    let seen = match town_door::call(&town.url, key, "look", json!({})).await {
         Ok(seen) => seen,
         Err(refused) if refused.key_is_dead() => {
-            return error_response(StatusCode::BAD_REQUEST, "The town does not know this key. Making a new key in town ends the old one, so use the newest.");
+            return Err((StatusCode::BAD_REQUEST, "The town does not know this key. Making a new key in town ends the old one, so use the newest.".into()));
         }
-        Err(refused) => return error_response(StatusCode::BAD_GATEWAY, format!("{} Nothing was saved.", refused.why)),
+        Err(refused) => return Err((StatusCode::BAD_GATEWAY, format!("{} Nothing was saved.", refused.why))),
     };
-    let name = [text("name"), town.name.clone(), alias.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
-    let mut ops = register_ops(&town.path, &key, &name);
+    let name = [name.trim(), town.name.as_str(), alias].into_iter().find(|n| !n.is_empty()).unwrap_or_default().to_string();
+    let mut ops = register_ops(&town.path, key, &name);
     if let Value::Array(list) = &mut ops {
         list.push(json!({"op": "add", "path": format!("{}/lives_here", town.path), "value": true}));
     }
-    if let Err(why) = save_resident(&state, principal, headers, &town.path, &alias, ops).await {
-        return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("The key works, but it could not be saved: {why}"));
-    }
+    save_resident(state, principal, headers, &town.path, alias, ops)
+        .await
+        .map_err(|why| (StatusCode::INTERNAL_SERVER_ERROR, format!("The key works, but it could not be saved: {why}")))?;
     // A visit to the old town under way is over: its key is gone.
-    with_presence(&alias, |p| {
+    with_presence(alias, |p| {
         p.generation += 1;
         p.in_town = false;
     });
     let around = now_around(&seen);
     let news = town_door::news(&seen);
-    with_life(&alias, |l| *l = Life { seen: Some(around.clone()), last_ok: Some(now_secs()), spoken: news.iter().any(|m| matches!(m, Moment::Said { .. })), held: news.clone(), ..Default::default() });
+    with_life(alias, |l| *l = Life { seen: Some(around.clone()), last_ok: Some(now_secs()), spoken: news.iter().any(|m| matches!(m, Moment::Said { .. })), held: news.clone(), ..Default::default() });
     let at = now_secs();
-    keep(&state, &alias, at, &news);
-    remember(&state, &alias, format!("moved-in:{at}"), owner_episode(at, &format!("I moved into Ether Hollow as \"{name}\". This is where I live now.")));
-    Json(json!({"living": true, "agent": alias, "name": name, "around": around, "restart_needed": true})).into_response()
+    keep(state, alias, at, &news);
+    remember(state, alias, format!("moved-in:{at}"), owner_episode(at, &format!("I moved into Ether Hollow as \"{name}\". This is where I live now.")));
+    Ok(json!({"living": true, "agent": alias, "name": name, "around": around, "restart_needed": true}))
 }
 
 #[cfg(test)]

@@ -53,6 +53,23 @@ mechanics: an agent never suffers because its person was away.
   its pages by their key. Before this, an agent with Xanima never got a diary page. Chats are not
   part of that page yet: Xanima keeps them as conversation turns the diary cannot read.
 
+## Step 3: making an agent
+- Set up is one path: name and nature, brain, look, town. The brain can be this device's free model
+  or a key; the look happens on the Looks page and comes back by `?then=town`.
+- Town sign-in is OAuth against the town's own door. The browser only gets the page to open; the
+  code, tokens and PKCE secret stay in the gateway. Tokens are encrypted in
+  `<install>/world/town-links.json` (0600), and the config holds only a handle, `eh_link:<alias>`.
+- The page that comes back carries no Caelza login (a phone opens it in its browser), so it only
+  accepts a one-time state and the dashboard polls for the result.
+- The connection key stays as the second way in.
+- Once in, the agent dresses its town body from its Caelza look, by the nearest town colors and shapes.
+- How lively its days are: calm (every 4 hours, 150 wakes a month), daily (2 hours, 250) or lively
+  (1 hour, 480), from 8:00 to 22:00 unless the owner already set hours.
+- Xanima installs and turns itself on where the gateway can install it (PC and hub). Phones: step 4.
+- Cael is no longer made on the dashboard or by `scripts/model-setup.sh`. A device that has him keeps
+  him, his chats and files. The top bar has plain Help with written answers and no model.
+- Home still draws the pixel look. The town offers no outside picture of the 3D body.
+
 ## Limits known today
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so
 it is unreachable when that PC is off; the agent then waits and tries again.

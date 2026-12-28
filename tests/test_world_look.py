@@ -29,7 +29,7 @@ CLIENT = (WEB / "lib" / "townLook.ts").read_text(encoding="utf-8")
 SYNC = (WEB / "components" / "TownLookSync.tsx").read_text(encoding="utf-8")
 CARD = (WEB / "pages" / "connect" / "WorldLook.tsx").read_text(encoding="utf-8")
 WORLD = (WEB / "pages" / "connect" / "World.tsx").read_text(encoding="utf-8")
-CAEL = (WEB / "guide" / "CaelButton.tsx").read_text(encoding="utf-8")
+TOP_BAR = (REPO_ROOT / "runtime" / "patches" / "0072-living-in-the-new-town.patch").read_text(encoding="utf-8")
 LOOK = (WEB / "looks" / "Look.tsx").read_text(encoding="utf-8")
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0037-one-look.patch").read_text(encoding="utf-8")
 MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text(encoding="utf-8"))
@@ -107,7 +107,7 @@ def test_in_town_the_agent_stands_and_a_new_drawing_or_a_redrawn_item_sends_it_a
 
 def test_it_syncs_on_register_on_a_save_and_while_a_dashboard_is_open():
     assert "townLookChanged(picked)" in WORLD and "<WorldLook agent={picked}" in WORLD
-    assert "<TownLookSync />" in CAEL, "one per page, beside Cael's button in the top bar"
+    assert "+          <TownLookSync />" in TOP_BAR, "one per page, in the top bar"
     assert "LOOK_CHANGED_EVENT" in SYNC and "SYNC_EVERY_MS" in SYNC and "SYNC_EVENT" in SYNC
     assert 'LOOK_CHANGED_EVENT = "caelza-look-changed"' in LOGIC
     assert 'const EVENT = "caelza-look-changed";' in LOOK, "a Looks save (rememberLook) is the event TownLookSync hears"

@@ -213,7 +213,6 @@ function LocalDoor({
         className="rounded-[var(--radius-md)] border border-pc-border bg-pc-base p-3 text-xs space-y-1"
         style={MUTED}
       >
-        <div>{t("quickstart.door_cael").replace("{model}", pick.guide)}</div>
         {pick.notes.map((note) => (
           <div key={note}>{note}</div>
         ))}

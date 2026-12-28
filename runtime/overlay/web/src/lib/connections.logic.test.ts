@@ -9,13 +9,13 @@ import { CONNECTIONS, canTest, isCopyRef, connectionById, isKeyRef, keyPath, key
 // A made-up key shape for the tests; not a key to anything.
 const FAKE = "sk-test-0000000000000000000000FAKE";
 
-test("one card each: the brain, Maton, ElevenLabs, each with plain words, a key link and Cael's help", () => {
+test("one card each: the brain, Maton, ElevenLabs, each with plain words, a key link and its help", () => {
   assert.deepEqual(
     CONNECTIONS.map((c) => c.id),
     ["brain", "maton", "elevenlabs"],
   );
   for (const c of CONNECTIONS) {
-    assert.ok(c.what.length > 20 && c.cael.length > 40, c.id);
+    assert.ok(c.what.length > 20 && c.help.length > 40, c.id);
     assert.match(c.keyUrl, /^https:\/\//);
   }
   assert.equal(connectionById("maton")?.title, "Your apps (Maton)");
