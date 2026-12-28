@@ -38,6 +38,107 @@ class BodyWiringTest {
         assertEquals(1, Regex("\\[agents\\.main]").findAll(text).count())
     }
 
+    /** The list is explicit: this test pins it, so a new entry is a decision someone made. */
+    @Test
+    fun the_runtimes_own_reads_are_a_pinned_list_and_nothing_that_changes_things_is_on_it() {
+        assertEquals(
+            listOf(
+                "memory_recall", "file_read", "glob_search", "content_search", "image_info", "calculator", "weather",
+                "tool_search", "skills_list", "skill_view", "read_skill", "cron_list", "cron_runs",
+                "sessions_current", "sessions_list", "sessions_history",
+                "ether_hollow:read", "identity:read", "mcp_resources:list", "mcp_prompts:list",
+            ),
+            RuntimeStore.READ_ONLY_BUILTINS,
+        )
+        val auto = RuntimeStore.phoneAutoApprove()
+        assertEquals(BodyTools.names(BodyTools.Safety.READ_ONLY).map { "body__$it" } + RuntimeStore.READ_ONLY_BUILTINS, auto)
+        assertEquals("no entry twice", auto.size, auto.toSet().size)
+        // What changes the phone, spends, posts, sends, deletes or installs is never let through by name.
+        val asks = listOf(
+            "shell", "file_write", "file_edit", "memory_store", "memory_forget", "memory_purge", "http_request",
+            "web_fetch", "web_search_tool", "browser", "browser_open", "ether_hollow", "identity", "look", "voice",
+            "skill_manage", "cron_add", "cron_remove", "cron_update", "cron_run", "sessions_send", "sessions_delete",
+            "sessions_reset", "mcp_resources", "mcp_prompts", "shape_agent", "git_operations", "file_download", "*",
+        )
+        for (name in asks) assertFalse(name, name in auto)
+        for (safety in listOf(BodyTools.Safety.DESTRUCTIVE, BodyTools.Safety.NEUTRAL)) {
+            for (name in BodyTools.names(safety)) assertFalse(name, "body__$name" in auto)
+        }
+        // A fresh install's profile carries the whole list, and the destructive tools still always ask.
+        val block = RuntimeStore.riskProfileBlock()
+        val written = block.substringAfter("auto_approve = [").substringBefore("]")
+        for (name in auto) assertTrue(name, "\"$name\"," in written)
+        assertTrue("\"body__device_uninstall\"," in block.substringAfter("always_ask = ["))
+    }
+
+    /** v0.8.15 and earlier wrote only the Body's reads, as they were on the day of the install. */
+    @Test
+    fun an_install_from_before_gains_the_reads_once_and_the_owners_later_changes_hold() {
+        val store = RuntimeStore(tmp.root)
+        store.configDir.mkdirs()
+        val old = "schema_version = 3\n\n[agents.main]\nmcp_bundles = [\"body\"]\nrisk_profile = \"phone\"\n\n" +
+            "[risk_profiles.phone]\nlevel = \"supervised\"\nauto_approve = [\n  \"body__device_list\",\n  \"body__device_health\",\n]\n" +
+            "always_ask = [\n  \"body__device_uninstall\",\n]\n\n[risk_profiles.other]\nauto_approve = [\"x\"]\n"
+        File(store.configDir, "config.toml").writeText(old)
+        assertTrue(store.ensureBodyWiring("abc"))
+        val text = File(store.configDir, "config.toml").readText()
+        val auto = text.substringAfter("[risk_profiles.phone]").substringAfter("auto_approve = [").substringBefore("]")
+        // What was there stays first, in its order; everything it lacked follows.
+        assertTrue(auto, auto.startsWith("\n  \"body__device_list\",\n  \"body__device_health\",\n"))
+        for (name in RuntimeStore.phoneAutoApprove()) assertTrue(name, "\"$name\"," in auto)
+        assertTrue("\"memory_recall\"," in auto && "\"body__sensors_battery\"," in auto && "\"ether_hollow:read\"," in auto)
+        // The rest of the file is as it was: the always_ask list, the other profile.
+        assertTrue(text, "always_ask = [\n  \"body__device_uninstall\",\n]\n\n[risk_profiles.other]\nauto_approve = [\"x\"]\n" in text)
+        assertTrue(File(store.root, RuntimeStore.READS_MARK).isFile)
+        assertFalse("nothing to add the second time", store.ensureBodyWiring("abc"))
+        // Later the owner takes a tool off the list by hand: it stays off.
+        val hers = text.replace("  \"memory_recall\",\n", "")
+        assertFalse("\"memory_recall\"" in hers.substringAfter("[risk_profiles.phone]").substringBefore("always_ask"))
+        File(store.configDir, "config.toml").writeText(hers)
+        assertFalse(store.ensureBodyWiring("abc"))
+        assertEquals(hers, File(store.configDir, "config.toml").readText())
+    }
+
+    @Test
+    fun a_list_the_owner_changed_by_hand_is_left_exactly_as_it_is() {
+        fun profile(list: String) = "[risk_profiles.phone]\nlevel = \"supervised\"\nauto_approve = $list\nalways_ask = []\n"
+        // A tool of her own on the list, a star, a comment, something that is not a quoted name,
+        // a tool this app would never let through, an emptied list: hands off.
+        for (list in listOf(
+            "[\"body__device_list\", \"my_own_tool\"]",
+            "[\"*\"]",
+            "[\n  # mine\n  \"body__device_list\",\n]",
+            "[\"body__device_list\", 7]",
+            "[\"body__device_uninstall\"]",
+            "[]",
+        )) {
+            assertEquals(list, profile(list), RuntimeStore.repairPhoneReads(profile(list)))
+        }
+        // No list at all, or no phone profile: nothing to do.
+        assertEquals("[risk_profiles.phone]\nlevel = \"supervised\"\n", RuntimeStore.repairPhoneReads("[risk_profiles.phone]\nlevel = \"supervised\"\n"))
+        assertEquals("[risk_profiles.other]\nauto_approve = []\n", RuntimeStore.repairPhoneReads("[risk_profiles.other]\nauto_approve = []\n"))
+        // Another profile's list is never touched, even when the phone's is repaired.
+        val two = profile("[\"body__device_list\"]") + "\n[risk_profiles.guide]\nauto_approve = []\n"
+        val fixed = RuntimeStore.repairPhoneReads(two)
+        assertTrue(fixed.endsWith("\n[risk_profiles.guide]\nauto_approve = []\n"))
+        assertTrue("\"memory_recall\"," in fixed.substringBefore("[risk_profiles.guide]"))
+    }
+
+    /** The Runtime writes the list on one line when the dashboard saves; the app's switches add their tools to it. */
+    @Test
+    fun a_list_the_runtime_rewrote_or_the_apps_switches_added_to_is_brought_up_to_date() {
+        val saved = "[risk_profiles.phone]\nlevel = \"supervised\"\nauto_approve = [\"body__device_list\", \"ether_hollow\", \"memory_recall\", \"memory_store\", \"look\"]\nalways_ask = [\"body__device_uninstall\"]\n"
+        val fixed = RuntimeStore.repairPhoneReads(saved)
+        val auto = fixed.substringAfter("auto_approve = [").substringBefore("]")
+        // The switches' tools are the owner's yes: kept, in place, once each.
+        assertTrue(auto, auto.startsWith("\n  \"body__device_list\",\n  \"ether_hollow\",\n  \"memory_recall\",\n  \"memory_store\",\n  \"look\",\n"))
+        assertEquals(1, Regex("\"memory_recall\"").findAll(auto).count())
+        for (name in RuntimeStore.phoneAutoApprove()) assertTrue(name, "\"$name\"," in auto)
+        assertTrue(fixed, fixed.endsWith("]\nalways_ask = [\"body__device_uninstall\"]\n"))
+        // Up to date already: the same text back.
+        assertEquals(fixed, RuntimeStore.repairPhoneReads(fixed))
+    }
+
     @Test
     fun a_config_the_dashboard_shaped_keeps_its_agent_and_only_gains_what_it_lacks() {
         val store = RuntimeStore(tmp.root)

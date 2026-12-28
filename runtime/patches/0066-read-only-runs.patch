@@ -1,0 +1,343 @@
+Reading runs without asking; the approval box says what the agent wants in words.
+
+On the phone every tool call asked the owner for a tap, also reading the
+agent's own memory, the town's news or the battery. One question to the agent
+could need six taps, and with nobody at the phone the two minute timeout
+refused them all ("all my tool calls were denied for lack of approval").
+
+Why: a risk profile's own `auto_approve` list replaces the Runtime's built-in
+list of read-only tools instead of adding to it, and the phone's profile named
+only the Body's reads. The app now writes the Runtime's read-only tools into
+the phone's profile as well (android RuntimeStore.READ_ONLY_BUILTINS). Two
+things the Runtime itself has to know are in this patch:
+
+- A tool whose one name both reads and changes things could only be let
+  through whole. `ether_hollow` reads the town's news and also buys, posts
+  and sends letters. The approval gate now looks at the call: an
+  `auto_approve` entry `ether_hollow:read` lets only the town's reads run
+  (the list is in the tool: ether_hollow.rs READ_ACTIONS), `identity:read`
+  only reading the agent's own identity files, `mcp_resources:list` and
+  `mcp_prompts:list` only the lists of what a connected server offers. The
+  rule is overlay (approval/caelza_read_only.rs, with its tests); here the
+  three places that ask "does this call need approval" pass the arguments.
+  The tool's other calls ask as before, and `always_ask` still wins.
+- The same four entries join the built-in default list, so a PC install
+  (the `default` profile) no longer asks before reading the town's news.
+
+The box itself: it said "Tool approval required / Tool: memory_recall /
+Arguments: limit: 10, query: Hailey / Auto-deny in: 104s". It now says what
+the agent wants in a sentence ("Lio wants to post on the town feed."), what
+no answer means ("No answer in 1:44 counts as no."), and shows what the tool
+was given (the whole command, for a command). Only the tool's name is under
+"Details" (overlay lib/approval.logic.ts and its
+test). The buttons read Allow, Always allow, Do not allow. "Always allow"
+covers the action on screen, not every action of the tool: allowing a town
+post does not allow a purchase. When the box
+appears the conversation scrolls back to its end, so the box no longer hides
+the agent's last line.
+diff --git a/crates/caelza-config/src/schema.rs b/crates/caelza-config/src/schema.rs
+index faff69e..87fcd32 100644
+--- a/crates/caelza-config/src/schema.rs
++++ b/crates/caelza-config/src/schema.rs
+@@ -14183,6 +14183,14 @@ pub fn default_auto_approve() -> Vec<String> {
+         // possibly logged-in Chrome/Chromium session, which is not a
+         // decision to make on the operator's behalf.
+         "browser_open".into(),
++        // Caelza: the read-only calls of tools that also change things
++        // (`caelza_runtime::approval::caelza_read_only`). Each entry lets only
++        // those reads run without a prompt: the town's news, the agent's own
++        // identity files, the lists of what a connected MCP server offers.
++        "ether_hollow:read".into(),
++        "identity:read".into(),
++        "mcp_resources:list".into(),
++        "mcp_prompts:list".into(),
+     ]
+ }
+ 
+diff --git a/crates/caelza-runtime/src/agent/tool_execution.rs b/crates/caelza-runtime/src/agent/tool_execution.rs
+index 9a5004a..2ec3bb6 100644
+--- a/crates/caelza-runtime/src/agent/tool_execution.rs
++++ b/crates/caelza-runtime/src/agent/tool_execution.rs
+@@ -540,7 +540,9 @@ pub fn should_execute_tools_in_parallel(
+     }
+ 
+     if let Some(mgr) = approval
+-        && tool_calls.iter().any(|call| mgr.needs_approval(&call.name))
++        && tool_calls
++            .iter()
++            .any(|call| mgr.needs_approval_for_call(&call.name, &call.arguments))
+     {
+         // Approval-gated calls must keep sequential handling so the caller can
+         // enforce CLI prompt/deny policy consistently.
+diff --git a/crates/caelza-runtime/src/agent/turn/approval_gate.rs b/crates/caelza-runtime/src/agent/turn/approval_gate.rs
+index 26ea3ac..604ffa7 100644
+--- a/crates/caelza-runtime/src/agent/turn/approval_gate.rs
++++ b/crates/caelza-runtime/src/agent/turn/approval_gate.rs
+@@ -28,7 +28,7 @@ pub(crate) async fn gate_tool_approval(
+ ) -> ApprovalGateOutcome {
+     let mut approval_requirement = ctx
+         .approval
+-        .map(|mgr| mgr.approval_requirement(tool_name))
++        .map(|mgr| mgr.approval_requirement_for_call(tool_name, tool_args))
+         .unwrap_or(ApprovalRequirement::NotRequired);
+     if let Some(mgr) = ctx.approval
+         && approval_requirement == ApprovalRequirement::Prompt
+diff --git a/crates/caelza-runtime/src/agent/turn/call_prep.rs b/crates/caelza-runtime/src/agent/turn/call_prep.rs
+index d9cfd00..8699010 100644
+--- a/crates/caelza-runtime/src/agent/turn/call_prep.rs
++++ b/crates/caelza-runtime/src/agent/turn/call_prep.rs
+@@ -233,7 +233,7 @@ pub(crate) async fn prepare_tool_calls(
+ 
+         let requires_prompt = ctx
+             .approval
+-            .map(|mgr| mgr.needs_approval(&tool_name))
++            .map(|mgr| mgr.needs_approval_for_call(&tool_name, &tool_args))
+             .unwrap_or(false);
+         let reentrant_agent_tool =
+             crate::tools::REENTRANT_AGENT_TOOLS.contains(&tool_name.as_str());
+diff --git a/crates/caelza-runtime/src/approval/mod.rs b/crates/caelza-runtime/src/approval/mod.rs
+index be76d97..5f9de43 100644
+--- a/crates/caelza-runtime/src/approval/mod.rs
++++ b/crates/caelza-runtime/src/approval/mod.rs
+@@ -12,6 +12,9 @@ use std::io::BufReader;
+ use std::io::{self, BufRead, Write};
+ use caelza_config::schema::RiskProfileConfig;
+ 
++/// Caelza: the read-only calls of tools that both read and change things.
++pub mod caelza_read_only;
++
+ // ── Types ────────────────────────────────────────────────────────
+ 
+ /// A request to approve a tool call before execution.
+@@ -275,6 +278,44 @@ impl ApprovalManager {
+         ApprovalRequirement::Prompt
+     }
+ 
++    /// Caelza: [`Self::approval_requirement`] for one call with its arguments.
++    ///
++    /// The tool's name decides first, exactly as before. Only when that answer
++    /// is `Prompt`, and `always_ask` does not name the tool, a call that only
++    /// reads (`caelza_read_only::read_only_call_key`) is approved when the
++    /// profile's `auto_approve` lists that read's entry, e.g. `ether_hollow:read`.
++    /// The tool's other calls keep asking.
++    pub fn approval_requirement_for_call(
++        &self,
++        tool_name: &str,
++        args: &serde_json::Value,
++    ) -> ApprovalRequirement {
++        let requirement = self.approval_requirement(tool_name);
++        if requirement != ApprovalRequirement::Prompt {
++            return requirement;
++        }
++        if self.always_ask.contains("*") || self.always_ask.contains(tool_name) {
++            return requirement;
++        }
++        // An "Always allow" given to this action of the tool (see `record_decision`).
++        if self
++            .session_allowlist
++            .lock()
++            .contains(&caelza_read_only::always_key(tool_name, args))
++        {
++            return ApprovalRequirement::Approved;
++        }
++        match caelza_read_only::read_only_call_key(tool_name, args) {
++            Some(key) if self.auto_approve.contains(key) => ApprovalRequirement::Approved,
++            _ => requirement,
++        }
++    }
++
++    /// Caelza: [`Self::needs_approval`] for one call with its arguments.
++    pub fn needs_approval_for_call(&self, tool_name: &str, args: &serde_json::Value) -> bool {
++        self.approval_requirement_for_call(tool_name, args) == ApprovalRequirement::Prompt
++    }
++
+     /// Whether an approval channel that explicitly reports no approval support
+     /// may hand a shell call back to the shell tool's own policy checks.
+     ///
+@@ -300,7 +341,8 @@ impl ApprovalManager {
+         // If "Always", add to session allowlist.
+         if *decision == ApprovalResponse::Always {
+             let mut allowlist = self.session_allowlist.lock();
+-            allowlist.insert(tool_name.to_string());
++            // Caelza: for a tool with several actions, only the action the owner saw.
++            allowlist.insert(caelza_read_only::always_key(tool_name, args));
+         }
+ 
+         // Append to audit log.
+@@ -443,6 +485,10 @@ pub fn summarize_args(args: &serde_json::Value) -> String {
+                     "[redacted]".to_string()
+                 } else {
+                     match v {
++                        // Caelza: the owner must see the whole command they are asked to allow.
++                        serde_json::Value::String(s) if k == "command" => {
++                            truncate_for_summary(s, COMMAND_SUMMARY_CHARS)
++                        }
+                         serde_json::Value::String(s) => truncate_for_summary(s, 80),
+                         other => {
+                             let s = other.to_string();
+@@ -488,6 +534,9 @@ pub fn looks_like_secret_key(key: &str) -> bool {
+     .any(|needle| lower.contains(needle))
+ }
+ 
++/// Caelza: how much of a `command` an approval shows. Other values keep 80.
++const COMMAND_SUMMARY_CHARS: usize = 2000;
++
+ fn truncate_for_summary(input: &str, max_chars: usize) -> String {
+     let mut chars = input.chars();
+     let truncated: String = chars.by_ref().take(max_chars).collect();
+diff --git a/web/src/components/ApprovalBanner.tsx b/web/src/components/ApprovalBanner.tsx
+index c594bb1..27b8d84 100644
+--- a/web/src/components/ApprovalBanner.tsx
++++ b/web/src/components/ApprovalBanner.tsx
+@@ -1,74 +1,88 @@
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { AlertTriangle, Check, X, ShieldCheck } from 'lucide-react';
+ import type { ApprovalDecision, PendingApproval } from '@/types/api';
+ import { Button } from '@/components/ui';
+ import { t } from '@/lib/i18n';
++import { askSentence, waitLine } from '@/lib/approval.logic';
+ 
+ interface ApprovalBannerProps {
+   pending: PendingApproval;
+   onRespond: (decision: ApprovalDecision) => void;
++  /** The agent's name, for the sentence that says what it wants to do. */
++  name?: string;
+ }
+ 
+-export default function ApprovalBanner({ pending, onRespond }: ApprovalBannerProps) {
++export default function ApprovalBanner({ pending, onRespond, name }: ApprovalBannerProps) {
+   const [now, setNow] = useState(() => Date.now());
++  const boxRef = useRef<HTMLDivElement>(null);
+ 
+   useEffect(() => {
+     const id = setInterval(() => setNow(Date.now()), 1000);
+     return () => clearInterval(id);
+   }, []);
+ 
++  // The box sits between the conversation and the message box, so it takes its
++  // height from the conversation above it. Without this the agent's last line
++  // ended up hidden behind the box: scroll the conversation back to its end
++  // each time a new question is shown.
++  useEffect(() => {
++    const conversation = boxRef.current?.previousElementSibling;
++    if (conversation instanceof HTMLElement) conversation.scrollTop = conversation.scrollHeight;
++  }, [pending.requestId]);
++
+   const elapsedMs = now - pending.receivedAt;
+   const remainingSec = Math.max(0, Math.ceil(pending.timeoutSecs - elapsedMs / 1000));
+ 
+   return (
+     <div
++      ref={boxRef}
+       role="alert"
+       aria-live="assertive"
+       aria-labelledby="approval-banner-title"
++      data-approval-box
+       className="border-b border-status-warning/20 bg-status-warning/[0.08] px-4 py-3 animate-fade-in"
+     >
+       <div className="max-w-4xl mx-auto flex flex-col gap-2">
+         <div className="flex items-start gap-3">
+           <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-status-warning" />
+           <div className="flex-1 min-w-0">
+-            <div className="flex items-center justify-between gap-2 flex-wrap">
+-              <p
+-                id="approval-banner-title"
+-                className="text-sm font-semibold text-pc-text"
+-              >
+-                {t('agent.approval_title')}
+-              </p>
+-              <span
+-                className="text-xs font-mono text-pc-text-muted"
+-                aria-hidden="true"
+-              >
+-                {t('agent.approval_timeout_in')}: {remainingSec}s
+-              </span>
+-            </div>
+-            <p className="text-xs mt-1 text-pc-text-secondary">
+-              <span className="text-pc-text-muted">{t('agent.approval_tool')}:</span>{' '}
+-              <span className="font-mono">{pending.toolName}</span>
++            <p className="text-xs text-pc-text-muted">{t('agent.approval_title')}</p>
++            {/* What it wants to do, in words (lib/approval.logic.ts). */}
++            <p
++              id="approval-banner-title"
++              className="text-sm font-semibold text-pc-text mt-0.5 break-words"
++            >
++              {askSentence(name, pending.toolName, pending.argumentsSummary)}
+             </p>
++            {/* Exactly what it would run or send: always on screen, never behind a tap. */}
+             {pending.argumentsSummary && (
+               <>
+-                <p
+-                  className="text-xs mt-1 text-pc-text-muted"
+-                  id="approval-banner-args-label"
+-                >
++                <p className="text-xs mt-1 text-pc-text-muted" id="approval-banner-args-label">
+                   {t('agent.approval_arguments')}:
+                 </p>
+                 <pre
+-                  className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed p-2 rounded-[var(--radius-md)] max-h-40 overflow-auto bg-pc-code text-pc-text-secondary border border-pc-border"
++                  className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed p-2 rounded-[var(--radius-md)] max-h-28 overflow-auto bg-pc-code text-pc-text-secondary border border-pc-border"
+                   aria-labelledby="approval-banner-args-label"
+                 >
+                   {pending.argumentsSummary}
+                 </pre>
+               </>
+             )}
++            <p className="text-xs mt-1 text-pc-text-muted" aria-hidden="true">
++              {waitLine(remainingSec)}
++            </p>
++            {/* The tool's name: small print, one tap away. */}
++            <details className="mt-1 text-xs text-pc-text-muted">
++              <summary className="cursor-pointer select-none py-1">Details</summary>
++              <p className="mt-1 text-pc-text-secondary">
++                <span className="text-pc-text-muted">{t('agent.approval_tool')}:</span>{' '}
++                <span className="font-mono break-all">{pending.toolName}</span>
++              </p>
++            </details>
+           </div>
+         </div>
+ 
+-        <div className="flex items-center gap-2 justify-end">
++        <div className="flex items-center gap-2 justify-end flex-wrap">
+           <Button
+             size="sm"
+             variant="danger"
+diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
+index 114f174..f158ae1 100644
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -2315,14 +2315,14 @@ const translations: Record<Locale, Record<string, string>> = {
+     'agent.tool_activity_hide': 'Hide tool activity',
+     'agent.running': 'Running…',
+     // Supervised-mode tool approval (#6522)
+-    'agent.approval_title': 'Tool approval required',
++    'agent.approval_title': 'Asking you first',
+     'agent.approval_tool': 'Tool',
+-    'agent.approval_arguments': 'Arguments',
++    'agent.approval_arguments': 'What it was given',
+     'agent.approval_timeout_in': 'Auto-deny in',
+-    'agent.approval_approve': 'Approve',
+-    'agent.approval_deny': 'Deny',
+-    'agent.approval_always': 'Always approve',
+-    'agent.approval_always_hint': 'Approve this tool automatically for the rest of this session',
++    'agent.approval_approve': 'Allow',
++    'agent.approval_deny': 'Do not allow',
++    'agent.approval_always': 'Always allow',
++    'agent.approval_always_hint': 'Allow this action without asking again for the rest of this session',
+     'agent.stop': 'Stop',
+ 
+     // Agent drawer / card
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 956dc6b..d4e1db0 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -807,7 +807,7 @@ export function AgentChatInner({
+ 
+       {/* Tool approval banner — supervised-mode consent prompt (#6522). */}
+       {pendingApproval && (
+-        <ApprovalBanner pending={pendingApproval} onRespond={respondToApproval} />
++        <ApprovalBanner pending={pendingApproval} onRespond={respondToApproval} name={agentLabel} />
+       )}
+ 
+       {/* Input area */}

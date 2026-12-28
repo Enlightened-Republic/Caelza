@@ -120,6 +120,15 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-runtime --lib agent::tools_guide::"
+      # Reading runs without asking (runtime/overlay/crates/caelza-runtime/src/approval/caelza_read_only.rs):
+      # a risk profile may let only the read-only calls of a tool through (the town's news, not a purchase);
+      # the same tool's other calls, and every tool that changes things, still ask. The town's own list of
+      # reads is tested with the town tool below.
+      - name: The read-only calls' tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-runtime --lib approval::caelza_read_only::"
       # Skills from ClawHub (runtime/overlay/crates/caelza-gateway/src/api_clawhub.rs): the
       # catalog parsing, the frontmatter reader and the install gate (no install without the
       # owner's yes; flagged, malicious and unfinished skills never install).
