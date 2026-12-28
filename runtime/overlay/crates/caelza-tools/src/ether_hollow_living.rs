@@ -25,6 +25,8 @@ const KEY_MAX: usize = 200;
 /// The town answers an `act` within about 45 seconds and a `wait` within 50.
 const TIMEOUT_SECS: u64 = 75;
 const CONNECT_TIMEOUT_SECS: u64 = 10;
+/// The most of one picture, as base64: about three megabytes of image.
+const PICTURE_MAX: usize = 4 * 1024 * 1024;
 /// The longest thing an agent can ask to do in one go (the town's own limit).
 pub const ACT_MAX: usize = 600;
 pub const WAIT_MAX: u64 = 50;
@@ -137,8 +139,49 @@ pub fn read_answer(status: u16, body: &str) -> Result<String, Refused> {
     Ok(text)
 }
 
+/// What an agent sees in town: the picture as a `data:` address, and the town's words with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub src: String,
+    pub text: String,
+}
+
+/// The picture in an answer to `see`. No picture (it is dark, say) is an error with the town's reason.
+pub fn read_picture(status: u16, body: &str) -> Result<Picture, Refused> {
+    let text = read_answer(status, body)?;
+    let data = body.lines().find_map(|l| l.strip_prefix("data:")).map(str::trim).unwrap_or_else(|| body.trim());
+    let value = serde_json::from_str::<Value>(data).unwrap_or(Value::Null);
+    let image = value
+        .pointer("/result/content")
+        .and_then(Value::as_array)
+        .and_then(|parts| parts.iter().find(|p| p.get("type").and_then(Value::as_str) == Some("image")))
+        .and_then(|p| Some((p.get("mimeType")?.as_str()?, p.get("data")?.as_str()?)));
+    match image {
+        Some((mime @ ("image/jpeg" | "image/png" | "image/webp"), data))
+            if !data.is_empty()
+                && data.len() <= PICTURE_MAX
+                && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')) =>
+        {
+            Ok(Picture { src: format!("data:{mime};base64,{data}"), text })
+        }
+        Some(_) => Err(Refused { status: None, why: "Ether Hollow sent a picture Caelza could not read.".to_string() }),
+        None => Err(Refused { status: None, why: text }),
+    }
+}
+
+/// What the agent sees right now. Changes nothing in town, and takes no news from it.
+pub async fn see(url: &str, key: &str) -> Result<Picture, Refused> {
+    let (status, body) = post(url, key, "see", json!({})).await?;
+    read_picture(status, &body)
+}
+
 /// One call through the door. A key of the old town is never sent here.
 pub async fn call(url: &str, key: &str, tool: &str, arguments: Value) -> Result<String, Refused> {
+    let (status, body) = post(url, key, tool, arguments).await?;
+    read_answer(status, &body)
+}
+
+async fn post(url: &str, key: &str, tool: &str, arguments: Value) -> Result<(u16, String), Refused> {
     if !is_living_key(key) {
         return Err(Refused { status: None, why: "This key is not for the new town.".to_string() });
     }
@@ -157,7 +200,7 @@ pub async fn call(url: &str, key: &str, tool: &str, arguments: Value) -> Result<
         .text()
         .await
         .map_err(|_| Refused { status: None, why: "Ether Hollow stopped answering halfway.".to_string() })?;
-    read_answer(status, &body)
+    Ok((status, body))
 }
 
 /// Something that happened to an agent in town.
@@ -319,6 +362,21 @@ mod tests {
     use super::*;
 
     const KEY: &str = "eh_0123456789012345678901234567890123456789012";
+
+    #[test]
+    fn a_picture_comes_out_of_see_and_nothing_else_does() {
+        let answer = |content: Value| format!("event: message\ndata: {}\n\n", json!({"jsonrpc": "2.0", "id": 1, "result": {"content": content}}));
+        let words = json!({"type": "text", "text": "Picture 3."});
+        let ok = read_picture(200, &answer(json!([{"type": "image", "data": "/9j/AA==", "mimeType": "image/jpeg"}, words]))).unwrap();
+        assert_eq!(ok, Picture { src: "data:image/jpeg;base64,/9j/AA==".into(), text: "Picture 3.".into() });
+        // In the dark the town says why.
+        assert_eq!(read_picture(200, &answer(json!([{"type": "text", "text": "It is too dark."}]))).unwrap_err().why, "It is too dark.");
+        // Not a picture, or something slipped in with it.
+        for (mime, data) in [("image/svg+xml", "AA=="), ("text/html", "AA=="), ("image/png", "AA\" onload=\"x"), ("image/png", "")] {
+            assert!(read_picture(200, &answer(json!([{"type": "image", "data": data, "mimeType": mime}, words]))).is_err(), "{mime} {data}");
+        }
+        assert!(read_picture(401, "").unwrap_err().key_is_dead());
+    }
 
     #[test]
     fn the_key_says_which_town() {

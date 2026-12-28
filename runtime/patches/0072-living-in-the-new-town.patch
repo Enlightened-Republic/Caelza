@@ -1,19 +1,30 @@
 An agent can live in the new Ether Hollow (docs/superpowers/specs/2026-12-28-living-in-ether-hollow-design.md).
 
 The town tool, the daily life and the moving-in route are overlay files
-(ether_hollow_living.rs, api_world_living.rs). Here: the route
-`POST /api/world/living`, and the one line of the system prompt that says what
+(ether_hollow_living.rs, api_world_living.rs). Here: the routes
+`POST /api/world/living`, `GET /api/world/postcard` (what the agent sees) and
+`GET /api/mind/inner` (how it feels) for Home, and the one line of the system prompt that says what
 the town tool does, which is different in the new town.
 diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
-index 82d30c7..6dfdd2a 100644
+index 82d30c7..dd63422 100644
 --- a/crates/caelza-gateway/src/lib.rs
 +++ b/crates/caelza-gateway/src/lib.rs
-@@ -2408,6 +2408,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+@@ -2388,6 +2388,8 @@ pub async fn run_gateway_with_plugin_webhooks(
+             get(api_mind::handle_mind_review_list).post(api_mind::handle_mind_review_decide),
+         )
+         .route("/api/mind/digest", get(api_mind::handle_mind_digest))
++        // How the agent feels, for Home.
++        .route("/api/mind/inner", get(api_mind::handle_mind_inner))
+         // One Mind for every device: share this device's Mind (its address and
+         // a join code) or probe another device's before joining it.
+         .route(
+@@ -2408,6 +2410,9 @@ pub async fn run_gateway_with_plugin_webhooks(
          // the model only acts through the ether_hollow tool.
          .route("/api/world", get(api_world::handle_world_get))
          .route("/api/world/register", post(api_world::handle_world_register))
 +        // The new town (api_world_living.rs): the owner's connection key moves the agent in.
 +        .route("/api/world/living", post(api_world::living::handle_world_living))
++        .route("/api/world/postcard", get(api_world::living::handle_world_postcard))
          .route("/api/world/enter", post(api_world::handle_world_enter))
          .route("/api/world/leave", post(api_world::handle_world_leave))
          .route("/api/world/wake", post(api_world::handle_world_wake))

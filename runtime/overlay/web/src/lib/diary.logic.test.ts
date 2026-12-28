@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diaryEntries, emptyDiaryText, splitDiaryEntry } from "./diary.logic.ts";
+import { diaryEntries, emptyDiaryText, recalledPages, splitDiaryEntry } from "./diary.logic.ts";
 
 test("the diary is only the nightly entries, newest first", () => {
   const rows = [
@@ -27,4 +27,11 @@ test("an entry splits into its words and what was kept", () => {
 test("the empty diary speaks in the first person", () => {
   assert.match(emptyDiaryText(), /^Nothing in my diary yet\./);
   assert.doesNotMatch(emptyDiaryText(), /the assistant|the user/i);
+});
+
+test("the Mind's pages are known by their key, whatever it calls their kind", () => {
+  const row = (key: string) => ({ key, category: "core", timestamp: "2026-12-27T21:00:00Z", content: "x" });
+  const pages = recalledPages([row("diary_2026-12-27"), row("diary_notes"), row("kept_2026-12-27_1"), row("my diary_2026-12-27")]);
+  assert.deepEqual(pages.map((p) => [p.key, p.category]), [["diary_2026-12-27", "diary"]]);
+  assert.equal(diaryEntries(pages).length, 1);
 });

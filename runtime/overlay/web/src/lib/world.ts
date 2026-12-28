@@ -366,6 +366,17 @@ export function getWorldHome(): Promise<WorldHome> {
   return apiFetch<WorldHome>('/api/world/home');
 }
 
+/** What the agent sees in the new town right now; `src` is null, with a `why`, when there is nothing to see. */
+export interface WorldPostcard {
+  src: string | null;
+  at?: number;
+  why: string | null;
+}
+
+export function getPostcard(agent?: string): Promise<WorldPostcard> {
+  return apiFetch<WorldPostcard>('/api/world/postcard' + q(agent));
+}
+
 /** Wake the agent now, the way the town would, with a reason of the owner's. */
 export function wakeWorld(reason?: string, agent?: string): Promise<WorldWakeResult> {
   return apiFetch<WorldWakeResult>('/api/world/wake' + q(agent), {

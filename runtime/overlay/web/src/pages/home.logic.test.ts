@@ -31,6 +31,7 @@ import {
 import './home.town.logic.test.ts';
 // The Town tab's logic (pages/town.logic.ts) runs with Home's.
 import './town.logic.test.ts';
+import './pet.logic.test.ts';
 // The Ether Hollow page's hub (TownHub.tsx).
 import './hub.logic.test.ts';
 import './plot.logic.test.ts';

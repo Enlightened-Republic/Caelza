@@ -29,10 +29,11 @@ import { getMapKeys, getSessions, getStatus } from '@/lib/api';
 import { getBodiesStatus, getBodyDevices, type BodiesStatus, type BodyDevice } from '@/lib/bodies';
 import { formatRelative } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { getMindDigest, getMindStatus, type MindDigest, type MindStatus } from '@/lib/mind';
+import { getMindDigest, getMindInner, getMindStatus, type MindDigest, type MindInner, type MindStatus } from '@/lib/mind';
 import { listRuns, runStatusBadge, type SopRunSummary } from '@/lib/sops';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import TownCards from './HomeTown';
+import HomePet from './HomePet';
 import { AgentLook } from '@/looks/Look';
 import { loadAgentName, useAgentName } from '@/lib/agentName';
 import { parseName } from '@/lib/identity.logic';
@@ -88,6 +89,8 @@ export default function Home() {
   const [sessions, setSessions] = useState<Loaded<Session[]>>(EMPTY);
   const [agents, setAgents] = useState<Loaded<string[]>>(EMPTY);
   const [town, setTown] = useState<Loaded<WorldHome>>(EMPTY);
+  // How the owner's agent feels (its Mind); null until it is read, or when it could not be.
+  const [inner, setInner] = useState<MindInner | null>(null);
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload((n) => n + 1), []);
 
@@ -122,6 +125,9 @@ export default function Home() {
       if (isStale()) return;
       setDigest(d.status === 'fulfilled' ? { data: d.value, error: null } : { data: null, error: errorText(d.reason) });
       setDevices(dv.status === 'fulfilled' && dv.value ? dv.value.devices : null);
+      const own = ag.status === 'fulfilled' ? existingAgent(ag.value.keys) : null;
+      const feels = own && wantDigest ? await getMindInner(own).catch(() => null) : null;
+      if (!isStale()) setInner(feels);
     },
     15000,
     [reload],
@@ -199,6 +205,10 @@ export default function Home() {
   const recent = recentSessions(sessions.data ?? []);
   const crew = agentTiles(agents.data ?? [], sessions.data ?? []);
 
+  // The agent's own screen: when its Mind says how it feels, or it lives in the new town.
+  const livesInTown = !!town.data?.enabled && !!town.data.residents?.some((r) => r.agent === mine && r.living);
+  const pet = mine && (inner?.on || livesInTown) ? <HomePet alias={mine} name={mineName} inner={inner} living={livesInTown} sessions={sessions.data ?? []} reload={reload} /> : null;
+
   return (
     <div className="space-y-6 p-6">
       <PageHeader
@@ -211,8 +221,10 @@ export default function Home() {
         }
       />
 
+      {pet}
+
       {simple ? (
-        mine && <Face alias={mine} name={mineName} sessions={sessions.data ?? []} />
+        !pet && mine && <Face alias={mine} name={mineName} sessions={sessions.data ?? []} />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles">
           {tiles.map((tile) => (

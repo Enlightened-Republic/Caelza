@@ -41,6 +41,18 @@ mechanics: an agent never suffers because its person was away.
   off the tool refuses words that ask to buy, pay, rent, tip or bet. This is a best effort in
   Caelza, not a guarantee; the town is the real limit.
 
+## Step 2: Home
+- Home opens on the agent in both layouts; everything that was on Home stays below it.
+- Mood, needs, the top want and friends are Xanima's own (`brain_inner status`), cut down by
+  `GET /api/mind/inner`. Wakes left this month are shown as "Turns left".
+- The postcard is the town's `see`, asked through `GET /api/world/postcard`, kept five minutes or
+  until the agent goes somewhere else. It runs no model.
+- Outing and Tuck in wake the agent once with a suggestion; it decides. Nothing here gives money or things.
+- The body is still Caelza's pixel look. The town's 3D body comes with making an agent, step 3.
+- Xanima lists nothing by category, so the nightly diary asks it about the day by date and knows
+  its pages by their key. Before this, an agent with Xanima never got a diary page. Chats are not
+  part of that page yet: Xanima keeps them as conversation turns the diary cannot read.
+
 ## Limits known today
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so
 it is unreachable when that PC is off; the agent then waits and tries again.

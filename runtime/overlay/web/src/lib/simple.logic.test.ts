@@ -86,8 +86,9 @@ test("the face's mood follows when you last talked", () => {
   assert.equal(moodFor(null, now).word, "Excited to meet you");
   assert.equal(moodFor(now - 30 * 60 * 1000, now).word, "Happy");
   assert.equal(moodFor(now - 5 * h, now).word, "Doing fine");
-  assert.equal(moodFor(now - 48 * h, now).word, "A bit bored");
-  assert.equal(moodFor(now - 5 * 24 * h, now).word, "Missing you");
+  assert.equal(moodFor(now - 48 * h, now).word, "Taking it easy");
+  // Being away is never held against the owner.
+  assert.equal(moodFor(now - 5 * 24 * h, now).word, "Daydreaming");
 });
 
 test("the brain in plain words", () => {

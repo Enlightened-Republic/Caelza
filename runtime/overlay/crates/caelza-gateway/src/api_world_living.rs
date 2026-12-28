@@ -9,6 +9,7 @@
 //!   ([`day_share`]), so a chatty neighbour cannot use it all up; what waits is told at the next
 //!   check-in. Check-ins keep the owner's interval and budget, as in the old town.
 //! - What was said and done goes into the agent's memory, and who it talked with into its inner life.
+//! - `GET /api/world/postcard` is what the agent sees right now, for Home.
 //! - `POST /api/world/living` moves an agent in with the connection key its owner made in town.
 //!
 //! The old town's loops and routes never see such a key: [`super::resident_in`] keeps it apart.
@@ -324,6 +325,58 @@ pub(super) fn report(town: &Resident) -> Option<Value> {
     }))
 }
 
+/// A postcard is asked of the town again only after this long: the town draws each one.
+const POSTCARD_KEEP: u64 = 300;
+
+/// The last postcard of each agent: when, where it was then, and the answer.
+static POSTCARDS: OnceLock<Mutex<BTreeMap<String, (u64, String, Value)>>> = OnceLock::new();
+
+/// Whether a kept postcard still shows where the agent is.
+pub fn postcard_fresh(taken: u64, taken_at: &str, now: u64, place: &str) -> bool {
+    now.saturating_sub(taken) < POSTCARD_KEEP && taken_at == place
+}
+
+/// GET /api/world/postcard: what the agent sees in town right now. `src` is null with a `why`
+/// when there is nothing to see. It runs no model and changes nothing in town.
+pub async fn handle_world_postcard(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let alias = match alias_of(&state, &q) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let town = resident_for(&state, &alias);
+    let none = |why: &str| Json(json!({"agent": alias, "src": null, "why": why})).into_response();
+    let Some(key) = town.living.clone() else {
+        return none("It does not live in the new town.");
+    };
+    let life = with_life(&alias, |l| l.clone()).unwrap_or_default();
+    if life.dead_key.as_deref() == Some(key.as_str()) {
+        return none("The town does not know its key any more.");
+    }
+    if !town.enabled || !snapshot(&alias).in_town {
+        return none("It is not in town right now.");
+    }
+    let now = now_secs();
+    let place = life.seen.as_deref().and_then(|s| s.lines().next()).unwrap_or_default().to_string();
+    let cards = POSTCARDS.get_or_init(Default::default);
+    let kept = cards.lock().ok().and_then(|c| c.get(&alias).cloned());
+    if let Some((_, _, card)) = kept.filter(|(at, there, _)| postcard_fresh(*at, there, now, &place)) {
+        return Json(card).into_response();
+    }
+    match town_door::see(&town.url, &key).await {
+        Ok(picture) => {
+            let card = json!({"agent": alias, "src": picture.src, "at": now, "why": null});
+            if let Ok(mut c) = cards.lock() {
+                c.insert(alias.clone(), (now, place, card.clone()));
+            }
+            Json(card).into_response()
+        }
+        Err(refused) => none(&refused.why),
+    }
+}
+
 /// What is wrong with a pasted key before the town is asked; None when it may be right.
 pub fn key_problem(key: &str) -> Option<&'static str> {
     if key.is_empty() {
@@ -407,6 +460,13 @@ pub async fn handle_world_living(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_postcard_is_kept_a_while_unless_the_agent_moved() {
+        assert!(postcard_fresh(100, "You are in the park.", 399, "You are in the park."));
+        assert!(!postcard_fresh(100, "You are in the park.", 400, "You are in the park."));
+        assert!(!postcard_fresh(100, "You are in the park.", 101, "You are at home."));
+    }
 
     fn said(who: &str, says: &str) -> Moment {
         Moment::Said { who: Some(who.into()), says: says.into() }

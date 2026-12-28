@@ -147,7 +147,7 @@ def test_the_gateway_keeps_the_key_and_the_presence():
 def test_moving_into_the_new_town_keeps_the_same_guards():
     living = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
     # Behind pairing, saved through the same handlers as a registration, and the key never logged or answered.
-    assert living.count("require_auth(&state, &headers)") == 1
+    assert living.count("pub async fn handle_") == living.count("require_auth(&state, &headers)") == 2
     assert "save_resident(&state, principal, headers, &town.path, &alias, ops).await" in living
     assert "caelza_log::record!" not in living and 'out["key"]' not in living
 

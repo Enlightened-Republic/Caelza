@@ -117,8 +117,8 @@ export function moodFor(lastTalkMs: number | null, nowMs: number): Mood {
   const ago = nowMs - lastTalkMs;
   if (ago < 2 * HOUR) return { emoji: "😊", word: "Happy" };
   if (ago < 24 * HOUR) return { emoji: "🙂", word: "Doing fine" };
-  if (ago < 3 * 24 * HOUR) return { emoji: "🥱", word: "A bit bored" };
-  return { emoji: "🥺", word: "Missing you" };
+  if (ago < 3 * 24 * HOUR) return { emoji: "😌", word: "Taking it easy" };
+  return { emoji: "💭", word: "Daydreaming" };
 }
 
 /** "57 min ago", "3 h ago", "2 days ago". */

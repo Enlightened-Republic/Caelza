@@ -1,0 +1,51 @@
+/* The agent on Home (HomePet.tsx): a warm little scene in Caelza's dark page. Its own colors,
+   the same in every theme, all dark ink on light paper. */
+.cz-pet {
+  --ink: #1b1424;
+  --paper: #fff6e4;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 28px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cz-pet-scene { position: relative; height: 300px; overflow: hidden; }
+.cz-pet-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cz-pet-body { position: absolute; bottom: -2px; left: 64%; transform: translateX(-50%); animation: cz-pet-breathe 3.4s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes cz-pet-breathe { 50% { transform: translateX(-50%) scaleY(1.015); } }
+.cz-pet-name { position: absolute; left: 14px; top: 14px; max-width: calc(100% - 28px); padding: 8px 14px; border-radius: 16px; background: var(--ink); color: var(--paper); font-size: 13px; }
+.cz-pet-name h2 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.cz-pet-want { position: absolute; left: 14px; top: 100px; width: 42%; max-width: 240px; padding: 9px 12px; border: 3px solid var(--ink); border-radius: 18px 18px 4px 18px; background: #fff; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.cz-pet-panel { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-top: 3px solid var(--ink); font-size: 14px; }
+.cz-pet-meters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.cz-pet-meters dt { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.cz-pet-meters dd { height: 14px; margin: 4px 0 0; overflow: hidden; border: 2px solid var(--ink); border-radius: 7px; background: #fff; }
+.cz-pet-meters dd > span { display: block; height: 100%; }
+.cz-pet-ask { display: flex; flex-direction: column; gap: 12px; }
+/* Nothing to say: no gap for it either. */
+.cz-pet-status:empty { margin-top: -16px; }
+.cz-pet-row { display: flex; gap: 10px; }
+.cz-pet-btn { flex: 1; min-width: 0; min-height: 60px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-size: 14px; font-weight: 800; text-align: center; cursor: pointer; }
+.cz-pet-btn:hover { filter: brightness(1.05); }
+.cz-pet-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.cz-pet-btn:disabled { opacity: 0.55; cursor: default; }
+.cz-pet :focus-visible { outline: 3px solid #5b3fd6; outline-offset: 2px; }
+.cz-pet-chip { min-height: 44px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 22px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; }
+.cz-pet-chip:disabled { opacity: 0.55; cursor: default; }
+.cz-pet-input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-size: 16px; }
+.cz-pet-input::placeholder { color: #6b6076; }
+.cz-pet-card { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cz-pet-card img { width: 132px; max-width: 100%; border: 3px solid var(--ink); border-radius: 10px; }
+.cz-pet-card > div { flex: 1; min-width: 150px; overflow-wrap: anywhere; }
+.cz-pet h3 { margin: 0 0 2px; font-size: 16px; font-weight: 800; }
+.cz-pet p { margin: 0; overflow-wrap: anywhere; }
+.cz-pet a.cz-pet-link { color: #7a340c; text-decoration: underline; }
+.cz-pet-bad { color: #9c1c2e; }
+/* On a wide screen the scene stands beside the rest, so it keeps its shape. */
+@media (min-width: 900px) {
+  .cz-pet { display: grid; grid-template-columns: 380px minmax(0, 1fr); }
+  .cz-pet-scene { height: auto; min-height: 400px; }
+  .cz-pet-panel { justify-content: center; padding: 20px 24px; border-top: 0; border-left: 3px solid var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) { .cz-pet-body { animation: none; } }

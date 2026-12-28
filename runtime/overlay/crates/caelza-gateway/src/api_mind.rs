@@ -16,6 +16,8 @@
 //! - `GET  /api/mind/digest?agent=`      what the Mind would tell you first: attention,
 //!   focus and last sleep (`brain_status`), open commitments (`brain_commitments`),
 //!   open questions (`brain_list_open`); the Home page's "since you were away"
+//! - `GET  /api/mind/inner?agent=`       how the agent feels: mood, needs, what it wants and who
+//!   it knows (`brain_inner status`); the Home page's agent. Off is an answer here, not an error
 
 use super::AppState;
 use super::api::require_auth;
@@ -141,6 +143,64 @@ pub struct ReviewDecision {
     pub reason: Option<String>,
     #[serde(default)]
     pub agent: Option<String>,
+}
+
+/// The Mind's inner life as Home shows it. None when the answer is not one (it is switched off,
+/// or the agent has none yet).
+pub fn inner_view(status: &Value) -> Option<Value> {
+    let needs: Vec<Value> = status
+        .get("needs")?
+        .as_array()?
+        .iter()
+        .filter_map(|n| Some(json!({"need": n.get("need")?.as_str()?, "level": n.get("level")?.as_f64()?.clamp(0.0, 1.0)})))
+        .collect();
+    let list = |at: &str| status.pointer(at).and_then(Value::as_array).cloned().unwrap_or_default();
+    // What it wants most: the Mind's own pick, else the first of its wants.
+    let want = status.get("topWant").filter(|w| w.is_object()).cloned().or_else(|| list("/wants").into_iter().next());
+    Some(json!({
+        "mood": {
+            "rung": status.pointer("/moodState/rung"),
+            "label": status.pointer("/moodState/label"),
+            "heading": status.pointer("/moodState/heading"),
+        },
+        "needs": needs,
+        "feelings": list("/moodlets").iter().take(5)
+            .map(|m| json!({"label": m.get("label"), "reason": m.get("reason"), "valence": m.get("valence")})).collect::<Vec<_>>(),
+        "want": want.map(|w| json!({"what": w.get("what"), "why": w.get("why")})),
+        "friends": list("/continuity/bonds").iter().take(8)
+            .map(|b| json!({"who": b.get("who"), "direction": b.get("direction")})).collect::<Vec<_>>(),
+    }))
+}
+
+/// GET /api/mind/inner
+pub async fn handle_mind_inner(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let off = |agent: Option<&str>, why: String| Json(json!({"agent": agent, "on": false, "why": why})).into_response();
+    let config = state.config.read().clone();
+    let settings = match mind_wiring(&config) {
+        Err(e) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Ok(MindWiring::Disabled { .. }) => return off(None, "The Mind is not switched on.".into()),
+        Ok(MindWiring::Enabled(settings)) => settings,
+    };
+    let agent = match resolve_agent(&config, &settings, q.agent.as_deref()) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let memory = XanimaMemory::new("xanima", settings);
+    match memory.call_tool_json(&agent, "brain_inner", json!({"action": "status", "format": "json"})).await {
+        Ok(status) => match inner_view(&status) {
+            Some(mut view) => {
+                view["agent"] = json!(agent);
+                view["on"] = json!(true);
+                Json(view).into_response()
+            }
+            None => off(Some(&agent), "The Mind keeps no inner life for this agent.".into()),
+        },
+        Err(e) if e.to_string().contains("inner-life layer is off") => off(Some(&agent), "The Mind keeps no inner life for this agent.".into()),
+        Err(e) => error_response(StatusCode::BAD_GATEWAY, format!("The Mind could not say how the agent feels: {e}")),
+    }
 }
 
 /// GET /api/mind/status
@@ -515,6 +575,25 @@ pub(crate) fn parse_review_line(line: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_inner_life_is_cut_to_what_home_shows() {
+        let status = json!({
+            "moodState": {"rung": "good", "label": "Good", "since": 1, "heading": "happy"},
+            "needs": [{"need": "social", "label": "Social", "level": 0.4, "deficit": 0.6}, {"need": "fun", "level": 1.7}, {"broken": true}],
+            "moodlets": [{"label": "Connected", "reason": "Bo said hello", "valence": 1, "source": "event:collab"}],
+            "wants": [{"what": "Go dancing", "why": "it is fun", "cost": "~1h"}],
+            "topWant": null,
+            "continuity": {"bonds": [{"who": "Bo", "direction": "warming", "exchanges": [{"what": "private"}]}]},
+        });
+        let v = inner_view(&status).unwrap();
+        assert_eq!(v["mood"], json!({"rung": "good", "label": "Good", "heading": "happy"}));
+        assert_eq!(v["needs"], json!([{"need": "social", "level": 0.4}, {"need": "fun", "level": 1.0}]));
+        assert_eq!(v["want"], json!({"what": "Go dancing", "why": "it is fun"}));
+        assert_eq!(v["friends"], json!([{"who": "Bo", "direction": "warming"}]));
+        // Switched off, the Mind answers with words.
+        assert!(inner_view(&json!({"text": "the inner-life layer is off"})).is_none());
+    }
 
     #[test]
     fn review_lines_parse_items_and_skip_headers() {
