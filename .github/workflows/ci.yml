@@ -128,6 +128,13 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_clawhub::"
+      # The search tool on a phone (patch 0071, crates/caelza-tools/src/content_search.rs): a grep that
+      # refuses the tool's options (Android's does) is not used; the built-in search runs instead.
+      - name: The search tool's grep probe test
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-tools --lib content_search::tests::grep_probe"
       # The Ether Hollow page's hub (runtime/overlay/crates/caelza-gateway/src/api_world_hub.rs):
       # the map, feed, shops, news and talk lines shaped from the town's own answers.
       - name: The Ether Hollow hub's tests

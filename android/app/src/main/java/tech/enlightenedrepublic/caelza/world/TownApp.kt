@@ -40,6 +40,11 @@ object TownApp {
     const val EXTRA_VISIT = "visit"
     private const val MAX_FOLLOW = 24
 
+    /** The line over the engine's splash while the town loads (TownActivity): what is happening, and that it takes a while. */
+    const val LOADING_LINE = "Loading Ether Hollow. This can take about a minute."
+    /** The line is taken down after this long even if the town never said it started, so it cannot stay over the town. */
+    const val LOADING_MAX_MS = 180_000L
+
     /** The extras the town is opened with: a trimmed name, a plot id of 1-3 letters or digits; blanks dropped. */
     fun extras(follow: String?, visit: String?): Map<String, String> {
         val out = LinkedHashMap<String, String>()
