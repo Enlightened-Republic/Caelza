@@ -37,10 +37,12 @@ import tech.enlightenedrepublic.caelza.update.AppUpdater
 import tech.enlightenedrepublic.caelza.update.RuntimeSync
 import tech.enlightenedrepublic.caelza.update.UpdateJob
 import tech.enlightenedrepublic.caelza.voice.VoiceBridge
+import tech.enlightenedrepublic.caelza.web.BackPress
 import tech.enlightenedrepublic.caelza.web.DashboardChrome
 import tech.enlightenedrepublic.caelza.web.ShellBridge
 import tech.enlightenedrepublic.caelza.web.SimpleStrip
 import tech.enlightenedrepublic.caelza.web.StripFold
+import tech.enlightenedrepublic.caelza.web.UpdateNote
 import tech.enlightenedrepublic.caelza.world.TownAppBridge
 import java.io.File
 
@@ -97,7 +99,18 @@ class MainActivity : AppCompatActivity() {
         // The Town tab on a phone opens Ether Hollow's own app (`window.caelzaTown`) instead of framing the web town.
         binding.dashboard.addJavascriptInterface(TownAppBridge(this), TownAppBridge.JS_NAME)
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.dashboard.visibility == View.VISIBLE && binding.dashboard.canGoBack()) binding.dashboard.goBack() else finish()
+            if (binding.dashboard.visibility != View.VISIBLE) {
+                finish()
+                return@addCallback
+            }
+            // An open sheet, dialog or the search box closes first; only then the page before ([BackPress]).
+            binding.dashboard.evaluateJavascript(BackPress.SCRIPT) { answer ->
+                when (BackPress.then(BackPress.closed(answer), binding.dashboard.canGoBack())) {
+                    BackPress.Then.STAY -> Unit
+                    BackPress.Then.PAGE_BACK -> binding.dashboard.goBack()
+                    BackPress.Then.LEAVE -> finish()
+                }
+            }
         }
 
         binding.toggleButton.setOnClickListener {
@@ -345,6 +358,7 @@ class MainActivity : AppCompatActivity() {
      * "Let them" button; the Body / Shizuku / Sensors detail, Logs and Update are Advanced.
      */
     private fun renderSimple() {
+        renderUpdateNote()
         val bridge = shell ?: return
         val simple = bridge.simple
         // Advanced folds the Body and Sensors lines while the dashboard is on screen and nothing needs the owner.
@@ -375,6 +389,32 @@ class MainActivity : AppCompatActivity() {
         binding.runtimeStatus.text = line.text
         binding.sensorsAction.text = line.button ?: ""
         binding.sensorsAction.visibility = if (line.button == null) View.GONE else View.VISIBLE
+    }
+
+    /** What the strip's Update last answered, until it fades ([UpdateNote]); null when it has nothing to say. */
+    private var updateSaid: String? = null
+    private val clearUpdateNote = Runnable {
+        updateSaid = null
+        renderUpdateNote()
+    }
+
+    /** Say where Update is in the strip's small line; a finished note fades after a while. */
+    private fun sayUpdate(text: String, finished: Boolean = false) {
+        updateSaid = text
+        binding.updateNote.removeCallbacks(clearUpdateNote)
+        if (finished) binding.updateNote.postDelayed(clearUpdateNote, UpdateNote.SHOW_MS)
+        renderUpdateNote()
+    }
+
+    /** The strip's small line: what Update answered, else (in Simple, which has no Update button) the version. */
+    private fun renderUpdateNote() {
+        val text = updateSaid ?: if (shell?.simple == true) {
+            UpdateNote.version(BuildConfig.VERSION_NAME, RuntimeService.state.value.version ?: store.current)
+        } else {
+            null
+        }
+        binding.updateNote.text = text ?: ""
+        binding.updateNote.visibility = if (text == null) View.GONE else View.VISIBLE
     }
 
     /** Which of the strip's detail lines show right now, and the mark on the Runtime line ([StripFold]). */
@@ -541,6 +581,8 @@ class MainActivity : AppCompatActivity() {
         installing = true
         render(RuntimeService.state.value)
         binding.progress.text = getString(R.string.install_progress)
+        // The progress text is on the first-run screen, hidden behind the dashboard: the strip says it too.
+        sayUpdate(UpdateNote.CHECKING)
         // The installer's lines go to logs/install.log as well, so a failed install is in a bug report (LogsActivity).
         val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
         lifecycleScope.launch {
@@ -554,7 +596,10 @@ class MainActivity : AppCompatActivity() {
                         log = { line ->
                             lines += line
                             BugReport.append(installLog, line)
-                            runOnUiThread { binding.progress.text = lines.takeLast(6).joinToString("\n") }
+                            runOnUiThread {
+                                binding.progress.text = lines.takeLast(6).joinToString("\n")
+                                UpdateNote.progress(line)?.let { sayUpdate(it) }
+                            }
                         },
                     )
                     val r = synchronized(RuntimeSync.LOCK) { installer.update() }
@@ -569,12 +614,16 @@ class MainActivity : AppCompatActivity() {
             result.fold(
                 onSuccess = { r ->
                     binding.progress.text = if (r.promoted) getString(R.string.install_done, r.version) else "${r.version}: ${r.detail}"
+                    sayUpdate(UpdateNote.done(r.version, r.promoted, r.detail, BuildConfig.VERSION_NAME), finished = true)
                     if (r.promoted) {
                         RuntimeService.restart(this@MainActivity)
                         reloadDashboardOnNewRuntime()
                     }
                 },
-                onFailure = { e -> binding.progress.text = getString(R.string.install_failed, e.message ?: e.javaClass.simpleName) },
+                onFailure = { e ->
+                    binding.progress.text = getString(R.string.install_failed, e.message ?: e.javaClass.simpleName)
+                    sayUpdate(UpdateNote.failed(e.message ?: e.javaClass.simpleName), finished = true)
+                },
             )
             render(RuntimeService.state.value)
         }

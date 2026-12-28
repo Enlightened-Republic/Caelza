@@ -43,7 +43,7 @@ export interface SimplePlace {
  */
 export const SIMPLE_PLACES: ReadonlyArray<SimplePlace> = [
   { to: "/", label: "Home", hint: "how they're doing", icon: "home" },
-  { to: "/agents", label: "Chat", hint: "talk together", icon: "chat", also: ["/agent"] },
+  { to: "/agent", label: "Chat", hint: "talk together", icon: "chat", also: ["/agents"] },
   { to: "/town", label: "Ether Hollow", hint: "the town where they live", icon: "town" },
   { to: "/memory", label: "Diary", hint: "what they remember", icon: "diary" },
   { to: "/skills", label: "Skills", hint: "things they can do", icon: "skills" },
