@@ -167,6 +167,39 @@ test("the same words said twice line up from the newest end", () => {
   assert.equal(merged[2]!.timestamp, "2026-12-26T20:00:00.000Z");
 });
 
+const day = (h: number, m = 0) => `2026-12-26T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`;
+const phone = () => [
+  b("user", "q1", day(8)), b("agent", "a1", day(8, 1)), b("user", "yes", day(9)), b("agent", "a2", day(9, 1)),
+  b("user", "q3", day(10)), b("agent", "a3", day(10, 1)), b("user", "q4", day(11)), b("agent", "a4", day(11, 1)),
+];
+const PHONE = ["user:q1", "agent:a1", "user:yes", "agent:a2", "user:q3", "agent:a3", "user:q4", "agent:a4"];
+
+test("a short word repeated on another device does not erase what was said since", () => {
+  // The Runtime trimmed the chat down to what the PC just said: nothing of the phone's is lost.
+  const server = [b("user", "yes", day(20)), b("agent", "a5", null)];
+  assert.deepEqual(texts(mergeHistory(phone(), server, true)), [...PHONE, "user:yes", "agent:a5"]);
+  // With the end of the phone's part still there, the new "yes" goes after it.
+  const longer = [b("user", "q4", day(11)), b("agent", "a4", null), ...server];
+  assert.deepEqual(texts(mergeHistory(phone(), longer)), [...PHONE, "user:yes", "agent:a5"]);
+  // No send time to tell the two apart: it may land on the old one, and still nothing is lost.
+  const timeless = [b("user", "yes", null), b("agent", "a5", null)];
+  assert.deepEqual(texts(mergeHistory(phone(), timeless, true)), [...PHONE, "agent:a5"]);
+});
+
+test("a chat cleared on another device does not come back with the same first word", () => {
+  const server = [b("user", "yes", day(20)), b("agent", "new", null)];
+  assert.deepEqual(texts(mergeHistory(phone(), server)), ["user:yes", "agent:new"]);
+});
+
+test("a message still being answered, or whose turn failed, stays", () => {
+  const server = [b("user", "q4", null), b("agent", "a4", null)];
+  const local = [...phone(), b("user", "q5", day(12)), b("agent", "It did not go through.", day(12, 1))];
+  assert.deepEqual(texts(mergeHistory(local, server)), [...PHONE, "user:q5", "agent:It did not go through."]);
+  // The Runtime's own wording of the same turn is not a second message.
+  const reworded = [...server, b("user", "q5 (with a picture)", null), b("agent", "a5", null)];
+  assert.deepEqual(texts(mergeHistory(local, reworded)), [...PHONE, "user:q5 (with a picture)", "agent:a5"]);
+});
+
 test("the stamp on the owner's turn beats the device's own time for it", () => {
   const local = [b("user", "hello", null)];
   const server = [b("user", "[CURRENT DATE & TIME: 2026-12-26 16:42:10 UTC]\n\nhello", "2026-12-26T16:42:10.000Z")];

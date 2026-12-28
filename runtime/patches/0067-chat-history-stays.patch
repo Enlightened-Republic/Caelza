@@ -34,16 +34,28 @@ components/EarlierMessages.tsx):
   the first time the copy is read.
 - A cleared chat stays cleared: when the Runtime has no messages for the
   conversation nothing is shown, and Clear still empties the device's copy.
-  A device copy that does not line up with the Runtime's is not used.
+  A device copy that does not line up with the Runtime's is not used, unless
+  the Runtime left its note that it trimmed the chat: then its rows go after
+  the device's.
+- An owner's message only the device has (still being answered, failed, or
+  trimmed after another device carried the chat on) is never dropped.
 
 What the Runtime keeps is not changed here: the model's context is as it was,
 and a second device still only gets what the Runtime has.
 
 diff --git a/web/src/contexts/AgentContext.tsx b/web/src/contexts/AgentContext.tsx
-index 0db5c66..d410fdf 100644
+index 0db5c66..4e65a1c 100644
 --- a/web/src/contexts/AgentContext.tsx
 +++ b/web/src/contexts/AgentContext.tsx
-@@ -46,6 +46,7 @@ import {
+@@ -39,6 +39,7 @@ import {
+   contextLimitsFromDoneFrame,
+ } from '@/contexts/contextLimits.logic';
+ import {
++  isTrimBreadcrumb,
+   loadChatHistory,
+   mapServerMessagesToPersisted,
+   persistedToUiMessages,
+@@ -46,6 +47,7 @@ import {
    saveChatHistory,
    uiMessagesToPersisted,
  } from '@/lib/chatHistoryStorage';
@@ -51,7 +63,7 @@ index 0db5c66..d410fdf 100644
  
  export interface ChatMessage {
    id: string;
-@@ -55,6 +56,8 @@ export interface ChatMessage {
+@@ -55,6 +57,8 @@ export interface ChatMessage {
    markdown?: boolean;
    toolCall?: ToolCallInfo;
    timestamp: Date;
@@ -60,17 +72,31 @@ index 0db5c66..d410fdf 100644
    /** True for messages composed locally in the web UI (verbatim user input).
     *  Such content never carries the gateway's `[timestamp]` prefix, so the
     *  bubble must NOT run stripServerTimestamp on it — otherwise a user message
-@@ -343,7 +346,9 @@ export function AgentProvider({
+@@ -343,7 +347,10 @@ export function AgentProvider({
          setSessionPersistence(res.session_persistence);
          if (res.session_persistence) {
            if (localMessageMutationVersionRef.current === hydrationStartedAtMutationVersion) {
 -            setMessages(persistedToUiMessages(mapServerMessagesToPersisted(res.messages)));
 +            // The Runtime keeps only what the model still holds, so the earlier messages come
 +            // from the device's own copy, with the Runtime's rows laid over its end.
-+            setMessages(persistedToUiMessages(mergeHistory(loadChatHistory(sid), mapServerMessagesToPersisted(res.messages))));
++            const trimmed = res.messages.some((row) => row.role === 'user' && isTrimBreadcrumb(row.content));
++            setMessages(persistedToUiMessages(mergeHistory(loadChatHistory(sid), mapServerMessagesToPersisted(res.messages), trimmed)));
            }
          } else if (!res.session_persistence) {
            setMessages((prev) => {
+diff --git a/web/src/contexts/sessionLifecycle.test.ts b/web/src/contexts/sessionLifecycle.test.ts
+index 0d0f5ae..9f5be43 100644
+--- a/web/src/contexts/sessionLifecycle.test.ts
++++ b/web/src/contexts/sessionLifecycle.test.ts
+@@ -741,7 +741,7 @@ test('a non-404 delete failure keeps the active row and its cache', async () =>
+     ));
+   });
+   assert.equal(mounted.context().sessionId, 'A');
+-  assert.equal(storage.getItem('caelza_chat_history_v1:A'), '{"messages":[]}');
++  assert.equal(storage.getItem('caelza_chat_history_v1:A'), '{"v":2,"messages":[]}');
+   assert.equal(runtime.sockets.length, 1);
+   await unmount(mounted.renderer);
+ });
 diff --git a/web/src/lib/chatHistoryStorage.ts b/web/src/lib/chatHistoryStorage.ts
 index 16e82e2..fa58e38 100644
 --- a/web/src/lib/chatHistoryStorage.ts

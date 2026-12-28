@@ -18,7 +18,8 @@
 //   turns. Where neither exists it shows no time rather than a wrong one;
 // - a conversation the Runtime has no messages for is empty (a cleared chat
 //   stays cleared), and a device copy that does not line up with the Runtime's
-//   is not used.
+//   is not used, unless the Runtime says it trimmed the chat;
+// - an owner's message only the device has is never dropped.
 
 export interface HistoryBubble {
   id: string;
@@ -50,6 +51,8 @@ export const PAGE = 40;
 export const NO_TIME = "1970-01-01T00:00:00.000Z";
 /** How many of the device's bubbles may sit between two rows the Runtime also has. */
 export const MAX_SKIP = 40;
+/** The same words sent further apart than this are two messages, not one (ten minutes). */
+export const SAME_SEND_MS = 10 * 60_000;
 /** The version written with the device's copy; copies without it carry made-up times. */
 export const STORE_VERSION = 2;
 
@@ -115,49 +118,78 @@ function keyOf(b: HistoryBubble): string {
 }
 
 /**
+ * Whether the Runtime's `theirs` cannot be the device's `mine` although the words are the same:
+ * an owner's turn whose send time both sides know, and the times are far apart ("yes" typed on
+ * the PC today, "yes" typed on the phone last week).
+ */
+function sentApart(mine: HistoryBubble, theirs: HistoryBubble): boolean {
+  if (theirs.role !== "user" || theirs.timeUnknown || mine.timeUnknown) return false;
+  const gap = Math.abs(Date.parse(theirs.timestamp) - Date.parse(mine.timestamp));
+  return Number.isFinite(gap) && gap > SAME_SEND_MS;
+}
+
+/**
+ * The device's bubbles between two rows both sides have, when they must stay: an owner's message
+ * the Runtime has no row for (it is still being answered, its turn failed, or the Runtime trimmed
+ * it), with the replies around it. Tool activity and error lines alone are not kept, and neither is
+ * a message the Runtime has in its own wording, so nothing shows twice.
+ */
+function unseen(gap: ReadonlyArray<HistoryBubble>, rows: ReadonlyArray<HistoryBubble>): HistoryBubble[] {
+  const users = (list: ReadonlyArray<HistoryBubble>) => list.filter((b) => b.role === "user").length;
+  return users(gap) > users(rows) ? gap.slice() : [];
+}
+
+/**
  * What the chat shows when it opens: the device's copy with what the Runtime still has laid over
  * its end. `server` is the Runtime's conversation (it may have lost its beginning to a trim, and
  * may start with a note or a summary the device never saw); `local` is the device's copy.
+ * `trimmed` says the Runtime left its note that earlier turns were dropped.
  *
  * - The Runtime has nothing: nothing shows (a cleared chat stays cleared).
- * - The two do not line up anywhere: the Runtime's is shown as it is.
+ * - The two do not line up anywhere: the Runtime's is shown as it is, unless it was trimmed.
+ *   Then the rows both had are gone (another device carried the chat on), and the Runtime's go
+ *   after the device's.
  * - Otherwise: the device's earlier messages, then the Runtime's rows. A row the device also has
  *   keeps the device's time (and its id, so the screen does not jump); the Runtime's wording wins
- *   for the agent's replies, the owner's own typing for theirs.
+ *   for the agent's replies, the owner's own typing for theirs. An owner's message that only the
+ *   device has stays where it was said.
  */
-export function mergeHistory(local: ReadonlyArray<HistoryBubble>, server: ReadonlyArray<HistoryBubble>): HistoryBubble[] {
+export function mergeHistory(local: ReadonlyArray<HistoryBubble>, server: ReadonlyArray<HistoryBubble>, trimmed = false): HistoryBubble[] {
   if (server.length === 0) return [];
   if (local.length === 0) return server.slice();
   const localKeys = local.map(keyOf);
-  const out: HistoryBubble[] = server.slice();
-  let i = server.length - 1;
+  // Built from the newest end; `rows` are the Runtime's since the last pair, not on the device.
+  let out: HistoryBubble[] = [];
+  let rows: HistoryBubble[] = [];
   let j = local.length - 1;
   let paired = 0;
-  while (i >= 0 && j >= 0) {
+  for (let i = server.length - 1; i >= 0; i--) {
     const key = keyOf(server[i]!);
     let at = -1;
+    let passedOwner = false;
     // Only a little way back: between two rows both sides have there can be a few bubbles the
     // Runtime does not keep (a tool's activity, an error line), never a whole conversation.
     for (let k = j; k >= 0 && k >= j - MAX_SKIP; k--) {
-      if (localKeys[k] === key) {
+      if (localKeys[k] === key && !(passedOwner && sentApart(local[k]!, server[i]!))) {
         at = k;
         break;
       }
+      if (local[k]!.role === "user") passedOwner = true;
     }
     if (at < 0) {
       // A row the device never had (a trim note, a summary, a message from another device).
-      i -= 1;
+      rows = [server[i]!, ...rows];
       continue;
     }
-    out[i] = pair(local[at]!, server[i]!);
+    out = [pair(local[at]!, server[i]!), ...unseen(local.slice(at + 1, j + 1), rows), ...rows, ...out];
+    rows = [];
     paired += 1;
     j = at - 1;
-    i -= 1;
   }
-  if (paired === 0) return server.slice();
+  if (paired === 0) return trimmed ? [...local, ...server] : server.slice();
   // Rows of the Runtime's left over at the top were never on this device: they go after the
   // device's earlier messages, where a summary of them belongs.
-  return [...local.slice(0, j + 1), ...out];
+  return [...local.slice(0, j + 1), ...rows, ...out];
 }
 
 function pair(mine: HistoryBubble, theirs: HistoryBubble): HistoryBubble {

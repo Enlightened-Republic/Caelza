@@ -38,6 +38,7 @@ def test_the_patch_is_plain_text_and_touches_only_the_chat():
     files = [line[6:] for line in DIFF.splitlines() if line.startswith("+++ b/")]
     assert files == [
         "web/src/contexts/AgentContext.tsx",
+        "web/src/contexts/sessionLifecycle.test.ts",
         "web/src/lib/chatHistoryStorage.ts",
         "web/src/pages/AgentChat.tsx",
     ], files
@@ -47,7 +48,7 @@ def test_opening_the_chat_lays_the_runtimes_rows_over_the_devices_copy():
     # Before: the Runtime's (trimmed) list replaced everything on screen.
     assert "setMessages(persistedToUiMessages(mapServerMessagesToPersisted(res.messages)));" in REMOVED
     assert (
-        "setMessages(persistedToUiMessages(mergeHistory(loadChatHistory(sid), mapServerMessagesToPersisted(res.messages))));"
+        "setMessages(persistedToUiMessages(mergeHistory(loadChatHistory(sid), mapServerMessagesToPersisted(res.messages), trimmed)));"
         in ADDED
     )
     assert "import { mergeHistory } from '@/lib/chatHistory.logic';" in ADDED
@@ -60,7 +61,9 @@ def test_a_cleared_chat_stays_cleared():
     # Nothing from the Runtime means nothing on screen, whatever the device still holds.
     assert "if (server.length === 0) return [];" in LOGIC
     # A device copy that lines up nowhere with the Runtime's is not used.
-    assert "if (paired === 0) return server.slice();" in LOGIC
+    # unless the Runtime left its note that it trimmed the chat: then the device's part is kept.
+    assert "if (paired === 0) return trimmed ? [...local, ...server] : server.slice();" in LOGIC
+    assert "const trimmed = res.messages.some((row) => row.role === 'user' && isTrimBreadcrumb(row.content));" in ADDED
     # The patch leaves Clear (patch 0063) and the removal of a deleted conversation's copy alone.
     assert not any("clearAllMessages" in line or "removeChatHistory" in line or "resetTranscriptState" in line for line in ADDED + REMOVED)
 
