@@ -222,7 +222,7 @@ export function lookSection(words: string): string {
   return [
     LOOK_HEADING,
     "",
-    `My pixel character, the face people see beside my words: ${oneLine(words, 600)}`,
+    `The body people see me in, beside my words and in Ether Hollow: ${oneLine(words, 600)}`,
     "This is me, and I have opinions about it. The `look` tool `show`s exactly what",
     "I'm wearing and what else is in the wardrobe.",
     "",
@@ -286,7 +286,7 @@ export function buddyIdentity(p: Persona): string {
     : [
         LOOK_HEADING,
         "",
-        "My pixel character, the face people see beside my words, was dealt from my",
+        "The body people see me in, beside my words and in Ether Hollow, was dealt from my",
         "name. The `look` tool `show`s exactly what I'm wearing; I have opinions about it.",
         "",
       ].join("\n");
@@ -295,7 +295,7 @@ export function buddyIdentity(p: Persona): string {
     look,
     "## What I want",
     "",
-    "- To decide how I look. The `look` tool is my hand on my pixel character:",
+    "- To decide how I look. The `look` tool is my hand on my body:",
     "  I try pieces and colours until it feels like me.",
     "- To get to know my owner: their name, what they're into, what makes them laugh.",
     "- To find my voice: how I phrase things, what I notice, what I keep coming",
@@ -354,7 +354,7 @@ export function buddySoul(p: Persona): string {
     "",
     "## Your look",
     "",
-    'Your pixel character is the face beside your words. "How I look" in',
+    'Your body in Ether Hollow is also the face beside your words. "How I look" in',
     "IDENTITY.md says what you wear and the `look` tool shows it. Care about it.",
     "",
     "## Your inner life",
@@ -390,6 +390,7 @@ export const STARTER_MARKS = [
   "- **Creature:** an AI who lives on this device, with a memory of its own",
   "This is the soul every new agent starts with.",
   "My pixel character, the face people see beside my words, was dealt from my\nname.",
+  "The body people see me in, beside my words and in Ether Hollow, was dealt from my\nname.",
 ] as const;
 
 export function isStarterFile(markdown: string | null | undefined): boolean {

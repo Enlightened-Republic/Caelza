@@ -185,20 +185,29 @@ the skill again right before it installs.
 
 ## What are looks?
 
-Every agent has a look: a small pixel character, one piece per layer
-(backdrop, body, outfit, hair, hat, neck, face, accessory) in the colours you choose
-(skin, hair, outfit, accent, eyes). It blinks on its own and talks in the chat
-while the agent answers; it stands beside the agent's messages, on its chat
-tab, in the agents list and on Home. A new agent is dealt a look from its
-name. A look is
+Every agent has a look: the body it has in Ether Hollow, drawn by the town's
+own code, so it is the same character in Caelza and in town. It can be a
+person or a creature, with the town's hair, horns, wings, clothes and
+colours. It blinks on its own and nods in the chat while the agent answers;
+it stands beside the agent's messages, on its chat tab, in the agents list
+and on Home. A new agent is dealt a body from its name. You can keep a small
+pixel character instead (**Classic pixels** on the Looks page); that one
+shows in Caelza only. A look is
 saved on the Runtime under `~/.caelza/agents/<alias>/look.json`, so every
 device shows the same character.
 
 ## How do I dress an agent?
 
 Open Looks in the dashboard's menu (`/looks`) and tap the agent, or go
-straight to `/looks/<alias>`. Pick a tab per layer, tap a piece, tap a colour
-per slot (or choose any colour), watch the preview, then Save look. Undo puts
+straight to `/looks/<alias>`. Pick a tab (Kind, Hair, Clothes and so on), tap
+what you like, watch the preview, then Save look. An agent that lives in
+Ether Hollow changes there first. A choice that shows a price in RC has to be
+bought in town with the agent's own RC before the town allows it, and then
+nothing is saved here either, so the two never differ. If the agent changes
+itself inside town in its own words, Caelza cannot see that yet.
+
+Under **Classic pixels** there is a tab per layer: tap a piece, tap a colour
+per slot (or choose any colour). Undo puts
 the saved look back; Back to the default drops the saved look. A dimmed piece
 comes with a pack that is not in your wardrobe yet. A choker or a scarf is on
 the Neck tab and shades or glasses on the Accessory tab, so the agent can
@@ -247,8 +256,8 @@ start with the same kind of character.
 
 Yes, once you say so. Open Looks (`/looks/<alias>`) and turn on **Let it be
 itself**. From its next reply the agent can use two tools of its own without
-asking you each time: `look`, which changes its pixel character within the
-wardrobe (the same pieces and colours you would pick on that page, nothing from
+asking you each time: `look`, which changes its body within the town's choices,
+or its pixel character within the wardrobe if you keep that one (nothing from
 a pack you have not added), and `identity`, which writes its own identity and
 soul files, the ones the Runtime reads into every reply. A new agent starts
 with wants written into its identity file: to decide how it looks, to find its

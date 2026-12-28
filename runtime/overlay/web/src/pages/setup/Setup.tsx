@@ -23,6 +23,7 @@ import { ArrowLeft, Download, Eye, EyeOff, ExternalLink, KeyRound, Plus, Shirt, 
 import {
   getCatalogModels,
   getLook,
+  putLook,
   getProp,
   getQuickstartState,
   putProp,
@@ -51,12 +52,12 @@ import {
   buddyIdentity,
   buddySoul,
   dealVibe,
-  describeLook,
   isStarterFile,
   oneLine,
   vibeById,
 } from "@/lib/buddy.logic";
-import { AgentLook, Look, catalog as looksCatalog } from "@/looks/Look";
+import { AgentLook, Look, catalog as looksCatalog, rememberLook } from "@/looks/Look";
+import { lookInWords, newcomer } from "@/looks/townMenu.logic";
 import { defaultLook, normalizeLook } from "@/looks/looks.logic";
 import { t } from "@/lib/i18n";
 import { Eyebrow, Mark, Wordmark } from "@/components/brand/CaelzaLockup";
@@ -458,9 +459,9 @@ export default function Setup() {
     const vibe = vibeById(vibeId) ?? dealVibe(alias);
     let look: string | undefined;
     try {
-      look = describeLook(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog);
+      look = lookInWords(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog);
     } catch {
-      look = describeLook(defaultLook(alias, looksCatalog), looksCatalog);
+      look = lookInWords(defaultLook(alias, looksCatalog), looksCatalog);
     }
     const persona = { name, vibe, own: oneLine(ownVibe), look };
     const [identity, soul] = await Promise.all([
@@ -528,6 +529,10 @@ export default function Setup() {
       }
       // Its USER.md, so the Runtime's own template (which names the owner "User") never fills in.
       await setUserFile(res.agent.alias, userTemplate()).catch(() => undefined);
+      // A body of its own, the way the town gives a newcomer one; the next screen changes it.
+      await putLook(res.agent.alias, { ...defaultLook(res.agent.alias, looksCatalog), town: newcomer(`${res.agent.alias} ${named}`) })
+        .then((r) => rememberLook(res.agent.alias, normalizeLook(r.look, res.agent.alias, looksCatalog)))
+        .catch(() => undefined);
       // Its personality and its look in words: a someone from its first hello.
       await givePersona(res.agent.alias, named).catch(() => undefined);
       setDone({ agent: res.agent.alias, label: named, provider: staged, local: door === "local" });
@@ -817,7 +822,7 @@ export default function Setup() {
       const who = done?.label ?? agentLabel.trim();
       const alias = done?.agent ?? meetAlias;
       title = `How ${who} looks`;
-      body = `This is ${who} as a pixel character, dealt from its name. Tap "Make its look" to pick its hair, clothes and colours, or keep this one for now. You can change it any time from Home.`;
+      body = `This is ${who}, in the body it will have in Ether Hollow. Tap "Make its look" to change its kind, hair, clothes and colours, or keep this one for now. You can change it any time from Home.`;
       control = (
         <div className="cz-buddy" data-setup-look-card>
           <div className="cz-buddy-head" style={{ justifyContent: "center" }}>

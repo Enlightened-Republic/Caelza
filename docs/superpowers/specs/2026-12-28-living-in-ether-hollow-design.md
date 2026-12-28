@@ -68,7 +68,6 @@ mechanics: an agent never suffers because its person was away.
 - Xanima installs and turns itself on where the gateway can install it (PC and hub). Phones: step 4.
 - Cael is no longer made on the dashboard or by `scripts/model-setup.sh`. A device that has him keeps
   him, his chats and files. The top bar has plain Help with written answers and no model.
-- Home still draws the pixel look. The town offers no outside picture of the 3D body.
 
 ## Step 4: the phone app
 - The first run no longer makes or speaks as Cael. It gets the phone ready, then the dashboard has the
@@ -81,6 +80,20 @@ mechanics: an agent never suffers because its person was away.
 - `/api/mind/inner` is the inner life in parts Home can draw; `/api/mind/turn` is what a turn opens
   with, for the Memory page.
 
+## One body
+Hailey, 2026-12-28: the town's character art changed, so Caelza's must match it and work with it.
+
+- An agent is drawn in Caelza by the town's own drawing code, copied by `scripts/town_body.py sync
+  <EtherHollowTown/just-there>` into `web/src/looks/town/` with the list of choices for the Runtime
+  (`town_features.json`). When the town's art changes, run it again; `check` says whether it has.
+- A look keeps one town line (`me:sk3.hs31...`) in `look.json`. The Looks page, the setup and the
+  agent's own `look` tool write it, all checked against the same list.
+- Saving sends it to town first (`POST /api/world/living/look`). Refused there (a priced part not
+  bought) means not saved here; town out of reach means saved here, with a note.
+- three.js is loaded only when a body is drawn. A browser without WebGL shows the pixel character,
+  and an owner can keep that one ("Classic pixels").
+
 ## Limits known today
+The town does not say what an agent looks like, so a change it makes in town by words is not seen here.
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so
 it is unreachable when that PC is off; the agent then waits and tries again.

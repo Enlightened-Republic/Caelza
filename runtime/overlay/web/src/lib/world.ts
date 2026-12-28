@@ -261,6 +261,15 @@ export function startTownLink(body: { page: string; name?: string; replace?: boo
   });
 }
 
+/** The body picked here, put on in town. `refused`: the town will not have it, and `why` says so. */
+export function sendTownLook(look: string, agent?: string): Promise<{ living: boolean; sent: boolean; refused: boolean; why: string | null }> {
+  return apiFetch('/api/world/living/look' + q(agent), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ look }),
+  });
+}
+
 /** How that sign-in is going. The town answers the gateway, not this page. */
 export function getTownLink(agent?: string): Promise<TownLink> {
   return apiFetch<TownLink>('/api/world/link' + q(agent));

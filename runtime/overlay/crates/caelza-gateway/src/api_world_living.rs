@@ -379,6 +379,50 @@ pub async fn handle_world_postcard(State(state): State<AppState>, headers: Heade
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct LookBody {
+    look: String,
+}
+
+/// What the town said to a new look: None when the agent is getting changed, else why not. Most
+/// answers are words, so a refusal is known by the town's own sentences (hands.js `looking`).
+pub fn look_refused(answer: &str) -> Option<String> {
+    answer
+        .lines()
+        .map(str::trim)
+        .find(|l| ["you don't have it yet", " RC and you have ", "isn't a look the town knows", "stand-in keeps its look"].iter().any(|r| l.contains(r)))
+        .map(|l| l.chars().take(240).collect())
+}
+
+/// `POST /api/world/living/look {look}`: the body picked here is put on in town. `sent` is false with
+/// a `why` when it is not: `refused` when the town will not have it (it costs RC the agent has not
+/// paid), else the town could not be reached. An agent that does not live there gets `living: false`.
+pub async fn handle_world_living_look(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>, Json(body): Json<LookBody>) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let alias = match alias_of(&state, &q) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    if let Err(why) = caelza_tools::look::town::read_line(&body.look) {
+        return error_response(StatusCode::BAD_REQUEST, &why);
+    }
+    let town = resident_for(&state, &alias);
+    let key = town.living.clone().filter(|_| town.enabled);
+    let said = |sent: bool, refused: bool, why: Option<String>| Json(json!({"agent": alias, "living": key.is_some(), "sent": sent, "refused": refused, "why": why})).into_response();
+    let Some(key) = &key else {
+        return said(false, false, None);
+    };
+    match town_door::call(&town.url, key, "act", json!({"what": format!("set my look to {}", body.look)})).await {
+        Ok(answer) => {
+            let refused = look_refused(&answer);
+            said(refused.is_none(), refused.is_some(), refused)
+        }
+        Err(r) => said(false, false, Some(r.why)),
+    }
+}
+
 /// What is wrong with a pasted key before the town is asked; None when it may be right.
 pub fn key_problem(key: &str) -> Option<&'static str> {
     if key.is_empty() {
@@ -482,6 +526,14 @@ pub async fn move_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_the_town_will_not_have_is_told_from_getting_changed() {
+        assert_eq!(look_refused("You get a makeover.\nYou have fair skin and a mohawk now."), None);
+        let no = "Storm Dragon costs 900 RC and you don't have it yet. Say \"buy Storm Dragon\" to get it";
+        assert_eq!(look_refused(&format!("That didn't work.\n{no}")).as_deref(), Some(no));
+        assert!(look_refused("Glitch costs 700 RC and you have 12. You can earn more at the job board").is_some());
+    }
 
     #[test]
     fn a_postcard_is_kept_a_while_unless_the_agent_moved() {

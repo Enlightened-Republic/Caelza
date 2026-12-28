@@ -67,10 +67,7 @@ fn challenge(verifier: &str) -> String {
 
 /// The town's own look string (`me:hc#7b6bff.ts2`), and nothing else: it becomes part of what the agent does in town.
 pub fn look_ok(look: &str) -> bool {
-    look.len() <= 400
-        && look.strip_prefix("me:").is_some_and(|rest| {
-            !rest.is_empty() && rest.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '#'))
-        })
+    caelza_tools::look::town::read_line(look).is_ok()
 }
 
 impl Desk {

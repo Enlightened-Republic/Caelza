@@ -120,7 +120,7 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
     assert "await givePersona(target, label).catch(() => undefined);" in SETUP
     assert "if (isStarterFile(identity?.content)) await putPersonality(alias, IDENTITY_FILE, buddyIdentity(persona));" in SETUP
     assert "if (isStarterFile(soul?.content)) await putPersonality(alias, SOUL_FILE, buddySoul(persona));" in SETUP
-    assert "describeLook(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog)" in SETUP
+    assert "lookInWords(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog)" in SETUP
     assert "export function getPersonality(alias: string, file: string)" in CLIENT
     # A soul Cael wrote on an earlier version is someone's words: kept.
     assert 'if (text.includes("Written with Cael")) return false;' in LOGIC
@@ -131,7 +131,7 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
 
 
 def test_the_looks_page_tells_the_agent_how_it_looks_except_cael():
-    assert "withLookSection(current.content, describeLook(l, catalog))" in LOOKS
+    assert "withLookSection(current.content, lookInWords(l, catalog))" in LOOKS
     assert 'if (alias === "cael") return true;' in LOOKS
     assert LOOKS.count("await tellAgent(l);") == 2, "save and reset"
     assert 'export const LOOK_HEADING = "## How I look";' in LOGIC

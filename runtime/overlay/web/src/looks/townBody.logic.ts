@@ -58,7 +58,25 @@ const PIECES: Record<string, string> = {
 
 const LAYERS: readonly Layer[] = ["body", "outfit", "hair", "face", "accessory"];
 
-/** The look as the town's own line. */
+/** The body this look has in town: the one picked from the town's choices, else the parts' nearest. */
+export function townLine(look: Pick<Look, "parts" | "colors" | "town">): string {
+  return look.town ?? townBody(look);
+}
+
+/** The town's body to draw for this look here, or null when its pixel character is drawn: the owner
+ *  keeps that one, or it wears something only the pixels have (an imported character, a made item). */
+export function drawnBody(look: Look): string | null {
+  return look.style === "pixel" || look.character || (look.made && Object.keys(look.made).length) ? null : townLine(look);
+}
+
+/** How the town's camera frames an agent: [height looked at, distance, turn]. Small pictures are a
+ *  portrait. Wings, horns, an aura or a whole legend need more room. */
+export function shotFor(line: string, whole: boolean): readonly [number, number, number] {
+  if (!whole) return /[:.](?:ho|lg)[1-9]/.test(line) ? [1.34, 3.7, 0.28] : [1.24, 2.75, 0.28];
+  return /[:.](?:wi|au|lg)[1-9]/.test(line) ? [0.95, 6.8, 0.3] : [0.86, 5.6, 0.3];
+}
+
+/** The parts and colours as the town's own line. */
 export function townBody(look: Pick<Look, "parts" | "colors">): string {
   const bits: string[] = [];
   for (const [slot, key] of COLORS) {

@@ -5,7 +5,7 @@ import { announceTownChanged } from "@/lib/town";
 import { getWorld } from "@/lib/world";
 import { catalog } from "@/looks/Look";
 import { normalizeLook } from "@/looks/looks.logic";
-import { townBody } from "@/looks/townBody.logic";
+import { townLine } from "@/looks/townBody.logic";
 import type { PatchOp } from "./connect.logic";
 import { paceOps, wakeOps, type PaceId } from "./world.logic";
 
@@ -59,7 +59,7 @@ export async function settleIn(alias: string, pace?: PaceId): Promise<void> {
 /** The agent's picture as its body in town; null when it cannot be read (it keeps the town's own look). */
 export async function bodyFor(alias: string): Promise<string | null> {
   try {
-    return townBody(normalizeLook((await getLook(alias)).look, alias, catalog));
+    return townLine(normalizeLook((await getLook(alias)).look, alias, catalog));
   } catch {
     return null;
   }

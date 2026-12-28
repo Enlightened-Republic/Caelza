@@ -227,6 +227,20 @@ pub(crate) fn validate_look(value: &Value) -> Result<Value, String> {
     if let Some(made) = caelza_tools::look::made::clean_look_made(obj.get("made"))? {
         clean["made"] = made;
     }
+    // Its body in Ether Hollow, which is how it is drawn, unless the owner keeps the pixel character.
+    match obj.get("town") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(line)) => {
+            caelza_tools::look::town::read_line(line)?;
+            clean["town"] = json!(line);
+        }
+        Some(_) => return Err("town must be a look of the town, like me:sk3.hs12".into()),
+    }
+    match obj.get("style") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(s)) if s == "pixel" => clean["style"] = json!("pixel"),
+        Some(other) => return Err(format!("style: {other} is not one (pixel)")),
+    }
     Ok(clean)
 }
 
@@ -836,6 +850,22 @@ mod tests {
         bad["version"] = json!(2);
         assert_eq!(validate_look(&bad).unwrap_err(), "version must be 1");
         assert!(validate_look(&json!("nope")).is_err());
+    }
+
+    #[test]
+    fn a_look_keeps_its_town_body_and_only_one_the_town_knows() {
+        let mut look = good_look();
+        look["town"] = json!("me:sk3.hs31.hc#7b6bff");
+        look["style"] = json!("pixel");
+        let clean = validate_look(&look).unwrap();
+        assert_eq!((&clean["town"], &clean["style"]), (&look["town"], &look["style"]));
+        for bad in [json!("me:sk3 and buy a hat"), json!("me:hs999"), json!(7)] {
+            look["town"] = bad.clone();
+            assert!(validate_look(&look).is_err(), "{bad}");
+        }
+        look["town"] = Value::Null;
+        look["style"] = json!("3d");
+        assert!(validate_look(&look).is_err());
     }
 
     #[test]

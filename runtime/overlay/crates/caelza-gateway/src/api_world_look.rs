@@ -587,7 +587,11 @@ mod tests {
         std::fs::write(chars.join("fox").join("closed.png"), png(40, 44)).unwrap();
         let fox_drawn = look_hash(&agent, &chars);
         assert_ne!(fox, fox_drawn, "the character's frames are part of it");
-        std::fs::write(chars.join("fox").join("closed.png"), png(80, 88)).unwrap();
+        // Imported again a second later: same size, so only its time tells them apart.
+        let frame = chars.join("fox").join("closed.png");
+        let before = std::fs::metadata(&frame).unwrap().modified().unwrap();
+        std::fs::write(&frame, png(80, 88)).unwrap();
+        std::fs::File::options().write(true).open(&frame).unwrap().set_modified(before + std::time::Duration::from_secs(1)).unwrap();
         assert_ne!(fox_drawn, look_hash(&agent, &chars), "a character imported again changes it");
         let _ = std::fs::remove_dir_all(&d);
     }

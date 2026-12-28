@@ -1,4 +1,4 @@
-// The Looks (vision M8): `/looks` is every agent as its pixel character,
+// The Looks (vision M8): `/looks` is every agent as it is in Ether Hollow,
 // `/looks/:alias` the customizer: one tab per layer, the pieces of the packs
 // in the wardrobe, a colour row per slot the chosen pieces recolour, a
 // preview that blinks and can be made to talk. Saved on the Runtime through
@@ -17,8 +17,12 @@ import { t } from "@/lib/i18n";
 import { askConfirm } from "@/lib/ask";
 import { getIdentity, putIdentity, setAgentName } from "@/lib/identity";
 import { NAME_MAX, nameOk } from "@/lib/identity.logic";
-import { describeLook, withLookSection } from "@/lib/buddy.logic";
+import { withLookSection } from "@/lib/buddy.logic";
 import { freeOps } from "@/lib/persona.logic";
+import { getWorld, sendTownLook } from "@/lib/world";
+import TownBodyEditor from "@/looks/TownBodyEditor";
+import { drawnBody, townLine } from "@/looks/townBody.logic";
+import { dues, lookInWords } from "@/looks/townMenu.logic";
 import VoiceCard from "@/pages/VoiceCard";
 import { charactersChanged, deleteCharacter, importCharacter, listCharacters } from "@/lib/characters";
 import { AgentLook, Look, avatarPng, catalog, rememberLook, forgetLook, saveBlob } from "@/looks/Look";
@@ -239,7 +243,27 @@ function Customizer({ alias }: { alias: string }) {
     [wardrobe, wardrobeUnknown],
   );
   const dirty = !lookEquals(look, saved);
-  const locked = lockedParts(look, catalog, owned);
+  // Its body in town is what is drawn, unless the owner keeps the pixel character.
+  const pixel = look.style === "pixel" || !!look.character || !!(look.made && Object.keys(look.made).length);
+  const locked = pixel ? lockedParts(look, catalog, owned) : [];
+  const line = townLine(look);
+  const [living, setLiving] = useState(false);
+  const [unsent, setUnsent] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setUnsent(false);
+    getWorld(alias)
+      .then((w) => !cancelled && setLiving(!!w.living && !w.living.key_refused))
+      .catch(() => !cancelled && setLiving(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [alias]);
+  const asBody = () =>
+    setLook((l) => {
+      const { style: _style, character: _character, made: _made, ...rest } = l;
+      return rest;
+    });
   const parts = useMemo(() => catalog.parts.filter((p) => p.layer === layer), [layer]);
   const slots = slotsInUse(look, catalog);
 
@@ -253,7 +277,7 @@ function Customizer({ alias }: { alias: string }) {
     if (alias === "cael") return true;
     try {
       const current = await getIdentity(alias);
-      await putIdentity(alias, withLookSection(current.content, describeLook(l, catalog)));
+      await putIdentity(alias, withLookSection(current.content, lookInWords(l, catalog)));
       return true;
     } catch {
       return false;
@@ -271,13 +295,25 @@ function Customizer({ alias }: { alias: string }) {
     setBusy(true);
     setNote(null);
     try {
-      const r = await putLook(alias, look);
+      // The town first: a body it will not have (one that costs RC) is not saved here either.
+      let away: string | null = null;
+      if (living && drawnBody(look)) {
+        const sent = await sendTownLook(line, alias).catch((e: unknown) => ({ living: true, sent: false, refused: false, why: e instanceof Error ? e.message : String(e) }));
+        if (sent.refused) {
+          setNote({ tone: "error", text: `Not saved: the town says "${sent.why}". ${shown} can buy it there with its own RC.` });
+          return false;
+        }
+        if (!sent.sent) away = sent.why ?? "it did not answer";
+      }
+      const r = await putLook(alias, drawnBody(look) ? { ...look, town: line } : look);
       const l = normalizeLook(r.look, alias, catalog);
       setSaved(l);
       setLook(l);
       rememberLook(alias, l);
       const told = await tellAgent(l);
-      setNote(told ? { tone: "ok", text: alias === "cael" ? t("looks.saved") : t("buddy.look_told") } : { tone: "error", text: t("buddy.look_untold") });
+      setUnsent(away !== null);
+      if (away !== null) setNote({ tone: "error", text: `Saved here, but ${shown} still wears the old look in town (${away}). Save again when the town is open.` });
+      else setNote(told ? { tone: "ok", text: alias === "cael" ? t("looks.saved") : t("buddy.look_told") } : { tone: "error", text: t("buddy.look_untold") });
       return true;
     } catch (e) {
       setNote({ tone: "error", text: e instanceof Error ? e.message : String(e) });
@@ -312,6 +348,7 @@ function Customizer({ alias }: { alias: string }) {
       setSaved(l);
       setLook(l);
       forgetLook(alias);
+      if (living) await sendTownLook(townLine(l), alias).catch(() => undefined);
       const told = await tellAgent(l);
       setNote(told ? { tone: "ok", text: t("looks.reset_done") } : { tone: "error", text: t("buddy.look_untold") });
     } catch (e) {
@@ -336,7 +373,7 @@ function Customizer({ alias }: { alias: string }) {
               <Undo2 className="h-4 w-4" />
               {t("looks.undo")}
             </Button>
-            <Button variant="primary" size="sm" disabled={!dirty || busy || locked.length > 0} onClick={() => void save()}>
+            <Button variant="primary" size="sm" disabled={(!dirty && !unsent) || busy || locked.length > 0} onClick={() => void save()} data-look-save>
               <Save className="h-4 w-4" />
               {busy ? t("looks.saving") : t("looks.save")}
             </Button>
@@ -422,7 +459,7 @@ function Customizer({ alias }: { alias: string }) {
       {alias !== "cael" ? <VoiceCard alias={alias} onNote={setNote} /> : null}
 
       <div className="card cz-look-preview">
-        <Look look={look} size={200} talking={talk} title={shown} />
+        <Look look={look} size={200} talking={talk} title={shown} style={pixel ? undefined : { background: "#b9b3d6", borderRadius: 16 }} />
         <div className="flex flex-col gap-2">
           <Button variant="ghost" size="sm" onClick={() => setTalk((v) => !v)} aria-pressed={talk}>
             {talk ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -438,6 +475,11 @@ function Customizer({ alias }: { alias: string }) {
           <div className="text-xs" style={MUTED}>
             {t("looks.avatar_hint")}
           </div>
+          {!pixel && dues(line).length ? (
+            <div className="text-xs" style={MUTED} data-look-dues>
+              {dues(line).map((d) => `${d.name}: ${d.price} RC in town`).join(". ")}. Saved only if {shown} has bought it there.
+            </div>
+          ) : null}
           {locked.length ? (
             <div className="text-xs" style={{ color: "var(--color-status-warning, #ffe600)" }}>
               {t("looks.locked_error")}{" "}
@@ -455,6 +497,20 @@ function Customizer({ alias }: { alias: string }) {
         </div>
       ) : null}
 
+      <div className="cz-chip-row" role="radiogroup" aria-label="How it is drawn">
+        <button type="button" role="radio" aria-checked={!pixel} className={`cz-chip cz-chip-auto${pixel ? "" : " is-on"}`} onClick={asBody} data-look-kind="town">
+          Ether Hollow body
+        </button>
+        <button type="button" role="radio" aria-checked={pixel} className={`cz-chip cz-chip-auto${pixel ? " is-on" : ""}`} onClick={() => setLook((l) => ({ ...l, style: "pixel" }))} data-look-kind="pixel">
+          Classic pixels
+        </button>
+      </div>
+
+      {pixel ? (
+        <>
+      <p className="text-xs" style={MUTED}>
+        The pixel character, with everything from the Shop and the Make page. It shows in Caelza only: in Ether Hollow {shown} has its own body.
+      </p>
       <CharactersCard
         look={look}
         onWear={(id) => setLook((l) => wearCharacter(l, id))}
@@ -578,6 +634,10 @@ function Customizer({ alias }: { alias: string }) {
           ))}
         </div>
       ) : null}
+        </>
+      ) : (
+        <TownBodyEditor look={look} line={line} living={living} onLine={(town) => setLook((l) => ({ ...l, town }))} />
+      )}
 
       <div className="flex flex-wrap gap-2 pt-2">
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void reset()}>
@@ -593,7 +653,7 @@ function Customizer({ alias }: { alias: string }) {
       </div>
       <div className="text-xs" style={MUTED}>
         {t("looks.wearing")}{" "}
-        {LAYERS.map((l) => partById(catalog, look.parts[l])?.name ?? look.parts[l]).join(" · ")}
+        {pixel ? LAYERS.map((l) => partById(catalog, look.parts[l])?.name ?? look.parts[l]).join(" · ") : lookInWords(look, catalog)}
       </div>
     </div>
   );
