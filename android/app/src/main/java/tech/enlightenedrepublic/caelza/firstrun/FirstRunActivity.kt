@@ -36,11 +36,11 @@ import tech.enlightenedrepublic.caelza.shizuku.ShizukuStatus
 import java.io.File
 
 /**
- * The first run, led by Cael (design §5): the Runtime installed, a brain
+ * The first run (design §5): the Runtime installed, a brain
  * chosen (free and local, or bring your own key), Shizuku explained,
  * permissions asked for with their reasons, the battery exemption, a word
  * about hubs, then the Runtime started and the dashboard shown. Every step
- * can be skipped and done later; the shell's `Set up with Cael` brings it back.
+ * can be skipped and done later; the shell's `Set up` brings it back.
  */
 class FirstRunActivity : AppCompatActivity() {
     private lateinit var b: ActivityFirstRunBinding
@@ -148,9 +148,9 @@ class FirstRunActivity : AppCompatActivity() {
 
     // --- rendering ----------------------------------------------------------------
 
-    private fun show(title: Int, cael: String, primary: String) {
+    private fun show(title: Int, says: String, primary: String) {
         b.title.text = getString(title)
-        b.cael.text = cael
+        b.says.text = says
         b.primary.text = primary
     }
 
@@ -229,7 +229,7 @@ class FirstRunActivity : AppCompatActivity() {
         }
     }
 
-    /** The key door: two wheels (the provider, then one of its models with Cael's picks on top) and the key box. */
+    /** The key door: two wheels (the provider, then one of its models with our picks on top) and the key box. */
     private fun showKeyForm() {
         if (b.providerWheel.displayedValues == null) {
             wheel(b.providerWheel, providers.map { it.label })
@@ -401,7 +401,7 @@ class FirstRunActivity : AppCompatActivity() {
         say(if (result.promoted) getString(R.string.install_done, result.version) else "${result.version}: ${result.detail}")
     }
 
-    /** The free, local door: llama.cpp's Android build, the pick's GGUFs, the Runtime pointed at them, Cael created. */
+    /** The free, local door: llama.cpp's Android build, the pick's GGUFs, the Runtime pointed at them. */
     private fun setUpLocal() {
         val binary = store.currentBinary
         if (binary == null) {
@@ -427,14 +427,13 @@ class FirstRunActivity : AppCompatActivity() {
             models.writeServe(ModelServe.of(pick))
             // The profiles the agent is pointed at must exist first: the Runtime refuses a name with no section.
             store.ensureLocalProfiles()
-            CaelzaCli(binary, filesDir, log = ::say).configure(FirstRun.localConfig(pick))
-            CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
+            CaelzaCli(binary, filesDir, log = ::say).configure(FirstRun.localConfig(pick, CaelzaCli.hasCael(store.configDir)))
             say(getString(R.string.fr_that_worked_local, pick.agent.name))
             runOnUiThread { afterBrain() }
         }
     }
 
-    /** Bring your own: the key and model behind `<provider>.default`, the agent and Cael on it. */
+    /** Bring your own: the key and model behind `<provider>.default`, the agent on it. */
     private fun saveKey() {
         val binary = store.currentBinary
         if (binary == null) {
@@ -454,9 +453,8 @@ class FirstRunActivity : AppCompatActivity() {
         }
         work {
             store.ensureLocalProfiles()
-            CaelzaCli(binary, filesDir, log = ::line).configure(FirstRun.keyConfig(p, model, key))
+            CaelzaCli(binary, filesDir, log = ::line).configure(FirstRun.keyConfig(p, model, key, CaelzaCli.hasCael(store.configDir)))
             ModelStore(File(store.configDir, ModelStore.DIR)).clearServe()
-            CaelzaCli.writeCaelPersona(store.configDir, assets.open(CAEL_SOUL).bufferedReader().readText())
             line(getString(R.string.fr_that_worked_key, p.label))
             runOnUiThread { afterBrain() }
         }
@@ -499,7 +497,7 @@ class FirstRunActivity : AppCompatActivity() {
     }
 
     private fun finishSetup() {
-        // Done: the next "Set up with Cael" starts from the top; the dashboard then asks the owner to meet the agent.
+        // Done: the next "Set up" starts from the top; the dashboard then asks the owner to meet the agent.
         prefs().edit().putBoolean(FirstRun.DONE, true).remove(FirstRun.STEP).remove(FirstRun.SHIZUKU_AWAY).apply()
         if (store.currentBinary != null) RuntimeService.start(this)
         finish()
@@ -509,7 +507,6 @@ class FirstRunActivity : AppCompatActivity() {
         private const val STATE_STEP = "step"
         private const val STATE_DOOR = "door"
         private const val STATE_BRAIN_ONLY = "brain_only"
-        const val CAEL_SOUL = "cael.system.md"
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val SHIZUKU_SITE = "https://shizuku.rikka.app/"
     }

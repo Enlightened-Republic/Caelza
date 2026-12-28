@@ -70,6 +70,12 @@ mechanics: an agent never suffers because its person was away.
   him, his chats and files. The top bar has plain Help with written answers and no model.
 - Home still draws the pixel look. The town offers no outside picture of the 3D body.
 
+## Step 4: the phone app
+- The first run no longer makes or speaks as Cael. It gets the phone ready, then the dashboard has the
+  owner name the agent, dress it and move it into town. A phone that has Cael keeps him, and he
+  follows the brain the owner picks so his chat keeps answering.
+- Xanima on a phone comes with the "Mind inside the Android app" work (PR 164), not with this change.
+
 ## Limits known today
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so
 it is unreachable when that PC is off; the agent then waits and tries again.

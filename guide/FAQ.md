@@ -97,7 +97,7 @@ A phone's own model runs on its CPU, and reading the prompt (who your agent
 is, its tools, the chat so far) is the slow part. The app keeps that prompt
 small and cached, so only the first reply is slow. If your phone was set up
 with an earlier version, it has DeepSeek R1, which thinks for a long time
-before every answer: run "Set up with Cael" again in the app and pick the free
+before every answer: run "Set up" again in the app and pick the free
 door to get the quick chat model. For fast answers every time, give your agent
 a provider key (the other door, or Settings on the dashboard): a cloud model
 answers in a second or two. You can always tap Stop while it is answering.

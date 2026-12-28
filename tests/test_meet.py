@@ -1,8 +1,7 @@
 """Cael on a device that has him (vision M10 §10, P0).
 
-The Android app still makes Cael at its first run, and older installs have
-him: a guide with no tools. The dashboard and the hub's script no longer make
-him (test_help_button.py). These pins keep `shape_agent` registered for him
+Earlier versions made Cael: a guide with no tools. Nothing makes him any more
+(test_help_button.py); a device that has him keeps him. These pins keep `shape_agent` registered for him
 alone and his profile without tools, and keep the docs saying the same thing.
 The tool's own behaviour is under `cargo test -p caelza-tools --
 shape_agent::`, the app's profile repair under its unit tests.
@@ -69,7 +68,8 @@ def test_the_patch_registers_it_for_cael_alone():
 
 def test_the_app_gives_cael_a_profile_with_no_tools():
     # Cael only explains (Hailey, 2026-12-03): read-only, every tool denied, nothing pre-approved.
-    # The app's first run.
+    # The app's first run, on a phone that has him already.
+    assert "fun hasCael(configDir: File): Boolean" in CLI
     assert '"risk_profiles.guide.level" to "readonly",' in FIRST_RUN
     assert '"risk_profiles.guide.deny_all_tools" to "true",' in FIRST_RUN
     assert '"risk_profiles.guide.allowed_tools" to "[]",' in FIRST_RUN
@@ -99,7 +99,7 @@ def test_the_soul_the_faq_the_readme_the_note_and_the_corpus_agree():
     entry = " ".join(FAQ.split("## Who is Cael?")[1].split("\n## ")[0].split())
     for phrase in ("no longer makes one", "stays in the agents list with his chats and files", "runs no tools and changes nothing himself"):
         assert phrase in entry, phrase
-    assert "the dashboard no longer makes him" in " ".join(README.split())
+    assert "nothing makes him any more" in " ".join(README.split())
     p0 = NOTE.split("**P0 · Cael meets the owner")[1].split("**P1 ·")[0]
     assert "Shipped 2026-11-21" in p0 and "`shape_agent`" in p0
     corpus = (REPO_ROOT / "guide" / "corpus.jsonl").read_text()

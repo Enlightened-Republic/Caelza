@@ -80,7 +80,7 @@ test("/setup?brain= picks the door", () => {
 });
 
 test("every brain card does something, except the one that is not offered yet", () => {
-  // The phone app: its own Set up with Cael at that door.
+  // The phone app: its own Set up at that door.
   assert.deepEqual(brainCardAction("key", false, true), { kind: "shell", door: "key" });
   assert.deepEqual(brainCardAction("local", false, true), { kind: "shell", door: "local" });
   // A computer, a phone's browser, or an older app: the web setup at that door.

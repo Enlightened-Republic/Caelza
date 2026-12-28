@@ -1,8 +1,8 @@
 # Cael
 
-> **Since the Ether Hollow rebuild, new installs have no Cael on the dashboard or a hub.** The
+> **Since the Ether Hollow rebuild, new installs have no Cael anywhere.** The
 > owner's agent is the only character; the **?** in the top bar explains screens. This page is
-> kept for devices that already have him, and for the Android app's first run until it changes too.
+> kept for devices that already have him.
 
 **Cael** (short for Caelza; he/him) is the Guide: the in-app helper who
 explains what an API key is, what a provider is, why an approval prompt

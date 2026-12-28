@@ -8,7 +8,7 @@ import tech.enlightenedrepublic.caelza.runtime.RuntimeStore
  * it: the steps in order, the two doors to a brain (design §5, vision §3.4),
  * the `caelza config set` entries each door writes (the same ones
  * `scripts/model-setup.sh` and `caelza quickstart` write on Termux), and
- * Cael's line about what this phone can run. The Activity renders it; the
+ * the line about what this phone can run. The Activity renders it; the
  * key door's providers and picks come from ModelCatalog (bundle/models.json).
  */
 object FirstRun {
@@ -54,7 +54,9 @@ object FirstRun {
         if (step == Step.SHIZUKU && ready && wentAway) next(step) ?: step else step
 
     /**
-     * Cael on the local guide model with the guide profile: read-only, every tool denied. He only
+     * Only for a phone where an earlier version made Cael: he follows the brain the owner picks, so his
+     * chat keeps answering. A new phone gets no Cael; the owner's agent is the only one here.
+     * He has the guide profile: read-only, every tool denied. He only
      * explains and shows the owner where to tap (`deny_all_tools` is what takes the tools away; an
      * empty allow-list alone would mean unrestricted).
      */
@@ -74,38 +76,39 @@ object FirstRun {
     const val LOCAL_TIMEOUT_S = 900
 
     /**
-     * The free, local door: the pick's model behind both llamacpp aliases (one server serves the
-     * agent and Cael), its context so the Runtime trims history before the server overflows, a
+     * The free, local door: the pick's model behind the llamacpp alias (and behind an earlier
+     * Cael's, [hasCael]; one server serves both), its context so the Runtime trims history before the server overflows, a
      * cap on the answer, room for a slow first prompt, and the agent on the local profiles (a
      * few tools, a short history: RuntimeStore.localRiskBlock).
      */
-    fun localConfig(pick: ModelLadder.Pick): List<Pair<String, String>> = listOf(
+    fun localConfig(pick: ModelLadder.Pick, hasCael: Boolean = false): List<Pair<String, String>> = listOf(
         "providers.models.llamacpp.local.model" to pick.agent.name,
         "providers.models.llamacpp.local.context_window" to pick.ctx.toString(),
         "providers.models.llamacpp.local.max_tokens" to LOCAL_MAX_TOKENS.toString(),
         "providers.models.llamacpp.local.timeout_secs" to LOCAL_TIMEOUT_S.toString(),
+        "agents.main.model_provider" to pick.providerAgent,
+        "agents.main.risk_profile" to RuntimeStore.LOCAL_PROFILE,
+        "agents.main.runtime_profile" to RuntimeStore.LOCAL_PROFILE,
+    ) + if (!hasCael) emptyList() else listOf(
         "providers.models.llamacpp.guide.model" to pick.guide.name,
         "providers.models.llamacpp.guide.context_window" to pick.ctx.toString(),
         "providers.models.llamacpp.guide.max_tokens" to LOCAL_MAX_TOKENS.toString(),
         "providers.models.llamacpp.guide.timeout_secs" to LOCAL_TIMEOUT_S.toString(),
-        "agents.main.model_provider" to pick.providerAgent,
-        "agents.main.risk_profile" to RuntimeStore.LOCAL_PROFILE,
-        "agents.main.runtime_profile" to RuntimeStore.LOCAL_PROFILE,
     ) + caelConfig(pick.providerGuide)
 
     /**
-     * Bring your own: the key and model under `<provider>.default`, the agent and Cael on it.
+     * Bring your own: the key and model under `<provider>.default`, the agent on it (and an earlier Cael, [hasCael]).
      * The provider comes from the curated catalog (ModelCatalog, bundle/models.json); an empty
      * model means its best pick.
      */
-    fun keyConfig(provider: ModelCatalog.Provider, model: String, key: String): List<Pair<String, String>> = listOf(
+    fun keyConfig(provider: ModelCatalog.Provider, model: String, key: String, hasCael: Boolean = false): List<Pair<String, String>> = listOf(
         "providers.models.${provider.id}.default.api_key" to key.trim(),
         "providers.models.${provider.id}.default.model" to model.trim().ifEmpty { provider.best.id },
         "agents.main.model_provider" to provider.alias,
         // A provider's model reads a full prompt in a moment: every tool and the Runtime's defaults again.
         "agents.main.risk_profile" to RuntimeStore.KEY_PROFILE,
         "agents.main.runtime_profile" to RuntimeStore.KEY_PROFILE,
-    ) + caelConfig(provider.alias)
+    ) + if (hasCael) caelConfig(provider.alias) else emptyList()
 
     /** A key is one word of some length; the provider says the rest when it is wrong. */
     fun keyLooksRight(key: String): Boolean {
@@ -113,12 +116,12 @@ object FirstRun {
         return k.length >= 16 && k.none { it.isWhitespace() }
     }
 
-    /** Cael's line about the pick, in his voice. */
+    /** The line about the pick. */
     fun pickLine(pick: ModelLadder.Pick): String {
         val gb = "%.1f".format(pick.ramMb / 1024.0)
-        val what = "one model, ${pick.agent.name} (${pick.agent.mib} MiB), for the agent and for me"
+        val what = "one model, ${pick.agent.name} (${pick.agent.mib} MiB), for your agent"
         val honest = if (!pick.thinker) {
-            "It answers in seconds once it has warmed up; the very first reply takes a minute while it reads who your agent is. " +
+            "It answers in seconds once it has warmed up; the very first reply takes a minute while it reads who it is. " +
                 "It is good at chat, less so at long tool-using jobs; for those, bring a key later."
         } else {
             "It thinks before it answers, so every reply takes minutes on a phone. Untick the thinker for quick answers."

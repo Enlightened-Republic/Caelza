@@ -44,7 +44,7 @@ town where AIs and people walk the same streets.
 
 1. On your phone, tap the **Install the Android app** button above (or [download the APK](https://github.com/Enlightened-Republic/Caelza/releases/download/v0.8.15/caelza-app-0.8.15.apk)).
 2. Open the downloaded file. If Android asks, allow your browser or Files app to **install unknown apps**, then tap **Install**.
-3. Open **Caelza** and follow Cael's first-run screens. The app downloads the runtime on first run, so connect to Wi-Fi first.
+3. Open **Caelza** and follow the first-run screens. The app downloads the runtime on first run, so connect to Wi-Fi first.
 4. Something broke? Use **Logs** in the app to share a bug report.
 
 ## Try it on your Windows PC
@@ -207,7 +207,7 @@ snapshots before any removal. [`body/caelza-body.example.toml`](body/caelza-body
 is the Runtime wiring, including a risk profile that auto-approves the reads
 and asks before anything irreversible; [`body/README.md`](body/README.md) has
 the details. The **Caelza Android app** ([`android/`](android/)) is the product
-people install instead of a Termux session: Cael leads the first run, it
+people install instead of a Termux session: it leads the first run,
 installs the Runtime from the releases, runs it as a foreground service, shows
 the dashboard, serves the Body's device tools and sensors to the Runtime
 (device control over Shizuku, without root or Termux), and runs the free local
@@ -234,7 +234,7 @@ DeepSeek R1 (the 7B from 6 GB of RAM, else the 1.5B) is the opt-in thinker
 (`--thinker`, or "Use the thinker" in the app), its thinking capped by the
 server. GGUFs are verified against pinned checksums. An older install may still
 have **Cael**, the guide agent earlier versions made (`agents.cael`, read-only,
-no tools, [`guide/CAEL.md`](guide/CAEL.md)); the dashboard no longer makes him,
+no tools, [`guide/CAEL.md`](guide/CAEL.md)); nothing makes him any more,
 and his chats and files are kept.
 The wiring in TOML: [`runtime/caelza.local-model.example.toml`](runtime/caelza.local-model.example.toml).
 

@@ -21,12 +21,12 @@ function shell(): SetupBridge | null {
   return (window as unknown as { caelzaShell?: SetupBridge }).caelzaShell ?? null;
 }
 
-/** Inside the phone app, with a bridge new enough to open its own Set up with Cael at a door (MainActivity's ShellBridge.openSetup). */
+/** Inside the phone app, with a bridge new enough to open its own Set up at a door (MainActivity's ShellBridge.openSetup). */
 export function shellCanOpenSetup(): boolean {
   return typeof shell()?.openSetup === "function";
 }
 
-/** The phone app's own Set up with Cael, straight at this door; false when there is no such app around this page. */
+/** The phone app's own Set up, straight at this door; false when there is no such app around this page. */
 export function shellOpenSetup(door: BrainDoor): boolean {
   const s = shell();
   if (!s || typeof s.openSetup !== "function") return false;

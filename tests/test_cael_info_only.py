@@ -5,7 +5,7 @@ answer: Cael read the question as a request to name the agent, called his
 shaping tool ten times on a slow phone model, leaked a stray `</think>` and
 stopped at the tool limit. Now:
 
-- Cael has no tools where he is still made (the app), and an existing install loses his old tool at the next start.
+- Cael has no tools where he still is, and an existing install loses his old tool at the next start.
 - His prompt is short and tells him to give steps with the real buttons and
   never act; the common questions are answered at once from written text with
   no model call, in the Help panel and in his chat.

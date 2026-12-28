@@ -6,14 +6,14 @@ import java.io.InputStream
 /**
  * The curated model catalog (bundle/models.json, bundled as `assets/models.json`
  * byte for byte): the providers most people bring a key for and, for each, the
- * picks Cael pins at the top of the model wheel. The first run's two wheels spin
+ * picks pinned at the top of the model wheel. The first run's two wheels spin
  * it; the dashboard's /setup spins the same file. `python3 scripts/model_catalog.py
  * sync` refreshes the copy, `ModelCatalogTest` and tests/test_setup_page.py pin it.
  */
 object ModelCatalog {
     const val ASSET = "models.json"
 
-    /** The tags a pick can carry, in wheel order (scripts/model_catalog.py TAGS), and Cael's word for each. */
+    /** The tags a pick can carry, in wheel order (scripts/model_catalog.py TAGS), and our word for each. */
     val TAGS: Map<String, String> = linkedMapOf(
         "best" to "best pick",
         "fast" to "fast and cheap",

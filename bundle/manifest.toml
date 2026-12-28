@@ -266,7 +266,7 @@ body = "android/app/src/main/java/tech/enlightenedrepublic/caelza/body"
 body_port = 42618
 body_tools = 25                                        # sensors 9 (4 reads, 5 neutral) + device 16 (10 reads, 5 destructive, 1 neutral)
 body_fixtures = "scripts/android_body_fixtures.py"    # writes android/app/src/test/fixtures/{body-tools,debloat-tables,model-ladder}.json; both suites pin them
-# M7d: the Cael-led first run (the two doors, Shizuku, permissions with reasons, the battery exemption, a hub)
+# M7d: the first run (the two doors, Shizuku, permissions with reasons, the battery exemption, a hub)
 # and the local model runner: llama.cpp's own prebuilt Android arm64 release, pinned by tag and sha256, run as
 # `llama-server -m <gguf> --host 127.0.0.1 --port 8080 -c 4096` beside the Runtime, the GGUFs from the ladder's pins
 # under .caelza/models (where ~/.caelza/models is on Termux), the config written with `caelza config set`.
@@ -325,7 +325,7 @@ guide_name = "Cael"               # the Guide persona (guide/CAEL.md); same Cael
 guide_soul = "guide/cael.system.md"   # becomes ~/.caelza/agents/cael/workspace/SOUL.md
 bigger = "download"               # 7B/14B offered as a download sized to RAM
 hub = "deepseek-r1:14b"           # 16 GB+ hosts (8b on 8–12 GB), via Ollama
-phone = "Qwen3-1.7B-Q4_0"           # every phone's default, the agent's and Cael's: thinking off, 1.15 GiB (Apache-2.0)
+phone = "Qwen3-1.7B-Q4_0"           # every phone's default, the agent's: thinking off, 1.15 GiB (Apache-2.0)
 phone_gguf_sha256 = "c470091d31c4ada174ee5c2547daa020e930593cbca5ca8ca385ce8ff59a2fdf"   # bartowski Qwen3 1.7B Q4_0
 phone_8gb = "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M"   # the opt-in thinker from 6 GB, via llama.cpp (Termux package llama-cpp)
 phone_5gb = "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M" # the opt-in thinker under 6 GB; chat + explain only

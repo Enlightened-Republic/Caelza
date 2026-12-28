@@ -100,6 +100,17 @@ def test_manifest_points_at_the_help_button():
     assert (REPO_ROOT / rt["guide_button"]).is_file() and (REPO_ROOT / rt["guide_patch"]).is_file()
 
 
+def test_the_app_makes_no_cael_on_a_new_phone():
+    app = REPO_ROOT / "android" / "app" / "src" / "main"
+    kt = app / "java" / "tech" / "enlightenedrepublic" / "caelza"
+    activity = (kt / "firstrun" / "FirstRunActivity.kt").read_text(encoding="utf-8")
+    assert "writeCaelPersona" not in activity and activity.count("CaelzaCli.hasCael(store.configDir)") == 2
+    service = (kt / "RuntimeService.kt").read_text(encoding="utf-8")
+    assert service.count("if (!CaelzaCli.hasCael(store.configDir)) return") == 2, "his files and his manual, only where he is"
+    strings = (app / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    assert not re.search(r"\bcael\b", strings, re.I), "no screen of the app speaks as him or names him"
+
+
 def test_the_hub_setup_makes_no_cael_and_touches_none():
     setup = (REPO_ROOT / "scripts" / "model-setup.sh").read_text()
     for gone in ("agents.cael", "agents/cael", "risk_profiles.guide", "GUIDE_", ".guide."):
