@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # tests/test_mind_install_sh.py runs mind/install.sh itself, which needs node >= 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - run: pip install -e ".[dev]"
       - run: python -m pytest -q
 
