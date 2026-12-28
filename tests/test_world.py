@@ -119,12 +119,14 @@ def test_the_tool_refuses_before_the_network_what_is_not_the_models():
 def test_the_gateway_keeps_the_key_and_the_presence():
     # Registration writes through the config API's own PATCH handler.
     assert "api_config::handle_patch(" in API
-    assert "Json(register_ops(&town.path, &key, &name))," in API
+    assert "save_resident(&state, principal, headers, &town.path, &alias, register_ops(&town.path, &key, &name)).await;" in API
+    assert "api_config::handle_patch(State(state.clone()), principal, headers, Json(ops)).await;" in API
     # The key and the name under the resident's own table; the switch is the town's.
     assert '"path": format!("{path}/key")' in API and '"path": format!("{path}/name")' in API
     assert '"path": "/ether_hollow/enabled"' in API
     # The key is in the answer only when the write failed.
-    assert "if !saved {" in API and 'out["key"] = Value::String(key);' in API
+    failed = API.split("if let Err(why) = written {", 1)[1].split("(StatusCode::INTERNAL_SERVER_ERROR, Json(out))", 1)[0]
+    assert 'out["key"] = Value::String(key);' in failed
     assert API.count('out["key"]') == 1
     # The passport is scrubbed of anything key-shaped before it reaches the page.
     assert "Ok((200, v)) => (Some(scrub(v)), None)," in API
@@ -140,6 +142,14 @@ def test_the_gateway_keeps_the_key_and_the_presence():
     # and the Shop's store items (patch 0036): wardrobe/buy, wardrobe/town.
     assert API.count("require_auth(&state, &headers)") == 12
     assert "caelza_log::record!" not in API
+
+
+def test_moving_into_the_new_town_keeps_the_same_guards():
+    living = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
+    # Behind pairing, saved through the same handlers as a registration, and the key never logged or answered.
+    assert living.count("require_auth(&state, &headers)") == 1
+    assert "save_resident(&state, principal, headers, &town.path, &alias, ops).await" in living
+    assert "caelza_log::record!" not in living and 'out["key"]' not in living
 
 
 DOOR = (OVERLAY / "web" / "src" / "pages" / "connect" / "World.tsx").read_text()
@@ -338,7 +348,8 @@ def test_several_agents_can_live_in_town():
     assert "pub struct AgentQuery {" in API and "fn alias_of(state: &AppState, q: &AgentQuery) -> Result<String, Response>" in API
     assert API.count("Query(q): Query<AgentQuery>") == 12, "every route takes ?agent="
     assert "fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident" in API and "pub fn default_alias(cfg: &EtherHollowConfig) -> String" in API
-    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.clone()' in API
+    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.to_string()' in API
+    assert API.index("api_config::handle_map_key(") < API.index("api_config::handle_patch("), "the table is made before it is written"
     for per_alias in ("fn with_presence<T>(alias: &str", "fn with_wake<T>(alias: &str", "fn remember_me(alias: &str, me: Value)", "async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, WakeNews)>", "pub async fn wake_now(state: &AppState, alias: &str, reason: String)", "pub fn remember(state: &AppState, alias: &str, key: String, text: String)"):
         assert per_alias in API, per_alias
     assert '"spend_path": town.path,' in API and '"residents": residents_summary(&state),' in API
