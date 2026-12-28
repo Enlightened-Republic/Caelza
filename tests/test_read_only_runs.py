@@ -196,7 +196,13 @@ def test_the_box_says_what_the_agent_wants_and_keeps_the_detail_small():
     # The tool's name and its arguments are still there, folded under Details.
     assert '<summary className="cursor-pointer select-none py-1">Details</summary>' in banner
     assert '<span className="font-mono break-all">{pending.toolName}</span>' in banner
-    assert "{pending.argumentsSummary}" in banner
+    # What it would run is on screen before the tap on Allow, not folded under Details.
+    box = PATCH.split("+++ b/web/src/components/ApprovalBanner.tsx")[1].split("diff --git")[0]
+    assert " {pending.argumentsSummary}" in box
+    assert box.index(" {pending.argumentsSummary}") < box.index("<details ")
+    # Always allow is for the action on screen (approval/caelza_read_only.rs always_key).
+    assert "allowlist.insert(caelza_read_only::always_key(tool_name, args));" in banner
+    assert "allowlist.insert(tool_name.to_string());" in REMOVED
     # Plain buttons and title.
     assert "'agent.approval_title': 'Asking you first'," in ADDED
     assert "'agent.approval_approve': 'Allow'," in ADDED

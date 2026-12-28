@@ -3,8 +3,8 @@
 // summary of its arguments ("action: post, text: hello"). The box used to show
 // just that ("Tool: memory_recall / Arguments: limit: 10, query: Hailey").
 // This file turns the pair into a sentence a person can answer: "Lio wants to
-// post on the town feed." The tool's name and arguments stay available as
-// small print under "Details".
+// post on the town feed." What the tool was given stays on screen under
+// the sentence; its name is small print under "Details".
 // Pure, so the test runner can import it without React.
 
 /** One value out of the Runtime's summary ("key: value, key: value"); null when the key is not there. */

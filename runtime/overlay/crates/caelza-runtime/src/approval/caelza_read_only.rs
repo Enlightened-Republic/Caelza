@@ -44,10 +44,27 @@ pub fn read_only_call_key(tool_name: &str, args: &Value) -> Option<&'static str>
     }
 }
 
+/// What an "Always allow" covers for the rest of the session. A tool whose one name does several
+/// things says which in `action`: the yes is for that action only (`ether_hollow#post`), so
+/// allowing a post never allows a purchase. Ordering at a town spot is a `use` that spends RC,
+/// so it is kept apart from the ones that do not. Every other tool is its name, as before.
+pub fn always_key(tool_name: &str, args: &Value) -> String {
+    let action = args.get("action").and_then(Value::as_str).map(str::trim).filter(|a| !a.is_empty());
+    match action {
+        Some(a) if tool_name == "ether_hollow" && a == "use" && caelza_tools::ether_hollow::use_spends(args) => {
+            format!("{tool_name}#{a}+item")
+        }
+        Some(a) => format!("{tool_name}#{a}"),
+        // The town tool always needs an action; without one a yes must not cover them all.
+        None if tool_name == "ether_hollow" => format!("{tool_name}#"),
+        None => tool_name.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::approval::{ApprovalManager, ApprovalRequirement};
+    use crate::approval::{ApprovalManager, ApprovalRequirement, ApprovalResponse};
     use crate::security::AutonomyLevel;
     use caelza_config::schema::RiskProfileConfig;
     use serde_json::json;
@@ -181,5 +198,49 @@ mod tests {
         for key in READ_ONLY_CALL_KEYS {
             assert!(defaults.iter().any(|d| d == key), "{key} is in the default auto_approve list");
         }
+    }
+
+    #[test]
+    fn always_allow_covers_the_action_the_owner_saw_and_no_other() {
+        let mgr = supervised(&[], &[]);
+        let always = |tool: &str, args: Value| mgr.record_decision(tool, &args, &ApprovalResponse::Always, "web");
+        let asks = |tool: &str, args: Value| mgr.needs_approval_for_call(tool, &args);
+        always("ether_hollow", json!({"action": "post", "text": "hello"}));
+        assert!(!asks("ether_hollow", json!({"action": "post", "text": "something else"})));
+        for args in [
+            json!({"action": "buy", "bay": "1", "item": "map"}),
+            json!({"action": "rent", "lot": "7"}),
+            json!({"action": "letter", "to": "wren", "text": "hi"}),
+            json!({}),
+        ] {
+            assert!(asks("ether_hollow", args.clone()), "{args}");
+        }
+        // Sitting on a bench is not ordering at the bar.
+        always("ether_hollow", json!({"action": "use", "spot": "bench"}));
+        assert!(!asks("ether_hollow", json!({"action": "use", "spot": "swing"})));
+        assert!(asks("ether_hollow", json!({"action": "use", "spot": "bar", "item": "tea"})));
+        // A call with no action never opens the whole town.
+        always("ether_hollow", json!({}));
+        assert!(asks("ether_hollow", json!({"action": "buy", "bay": "1", "item": "map"})));
+        // A tool that does one thing is allowed by name, as before.
+        always("file_write", json!({"path": "a.txt", "content": "x"}));
+        assert!(!asks("file_write", json!({"path": "b.txt", "content": "y"})));
+    }
+
+    #[test]
+    fn always_ask_wins_over_an_always_allow() {
+        let mgr = supervised(&[], &["ether_hollow"]);
+        let post = json!({"action": "post", "text": "hello"});
+        mgr.record_decision("ether_hollow", &post, &ApprovalResponse::Always, "web");
+        assert!(mgr.needs_approval_for_call("ether_hollow", &post));
+    }
+
+    #[test]
+    fn the_box_gets_the_whole_command() {
+        let command = format!("echo {} && rm -rf photos", "a".repeat(300));
+        let summary = crate::approval::summarize_args(&json!({"command": command}));
+        assert_eq!(summary, format!("command: {command}"));
+        // One too long to show whole says so.
+        assert!(crate::approval::summarize_args(&json!({"command": "x".repeat(3000)})).ends_with('\u{2026}'));
     }
 }

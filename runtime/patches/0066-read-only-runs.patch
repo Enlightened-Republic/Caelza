@@ -27,9 +27,12 @@ things the Runtime itself has to know are in this patch:
 The box itself: it said "Tool approval required / Tool: memory_recall /
 Arguments: limit: 10, query: Hailey / Auto-deny in: 104s". It now says what
 the agent wants in a sentence ("Lio wants to post on the town feed."), what
-no answer means ("No answer in 1:44 counts as no."), and keeps the tool's
-name and arguments under "Details" (overlay lib/approval.logic.ts and its
-test). The buttons read Allow, Always allow, Do not allow. When the box
+no answer means ("No answer in 1:44 counts as no."), and shows what the tool
+was given (the whole command, for a command). Only the tool's name is under
+"Details" (overlay lib/approval.logic.ts and its
+test). The buttons read Allow, Always allow, Do not allow. "Always allow"
+covers the action on screen, not every action of the tool: allowing a town
+post does not allow a purchase. When the box
 appears the conversation scrolls back to its end, so the box no longer hides
 the agent's last line.
 diff --git a/crates/caelza-config/src/schema.rs b/crates/caelza-config/src/schema.rs
@@ -93,7 +96,7 @@ index d9cfd00..8699010 100644
          let reentrant_agent_tool =
              crate::tools::REENTRANT_AGENT_TOOLS.contains(&tool_name.as_str());
 diff --git a/crates/caelza-runtime/src/approval/mod.rs b/crates/caelza-runtime/src/approval/mod.rs
-index be76d97..7cd5c95 100644
+index be76d97..5f9de43 100644
 --- a/crates/caelza-runtime/src/approval/mod.rs
 +++ b/crates/caelza-runtime/src/approval/mod.rs
 @@ -12,6 +12,9 @@ use std::io::BufReader;
@@ -106,7 +109,7 @@ index be76d97..7cd5c95 100644
  // ── Types ────────────────────────────────────────────────────────
  
  /// A request to approve a tool call before execution.
-@@ -275,6 +278,36 @@ impl ApprovalManager {
+@@ -275,6 +278,44 @@ impl ApprovalManager {
          ApprovalRequirement::Prompt
      }
  
@@ -129,6 +132,14 @@ index be76d97..7cd5c95 100644
 +        if self.always_ask.contains("*") || self.always_ask.contains(tool_name) {
 +            return requirement;
 +        }
++        // An "Always allow" given to this action of the tool (see `record_decision`).
++        if self
++            .session_allowlist
++            .lock()
++            .contains(&caelza_read_only::always_key(tool_name, args))
++        {
++            return ApprovalRequirement::Approved;
++        }
 +        match caelza_read_only::read_only_call_key(tool_name, args) {
 +            Some(key) if self.auto_approve.contains(key) => ApprovalRequirement::Approved,
 +            _ => requirement,
@@ -143,11 +154,42 @@ index be76d97..7cd5c95 100644
      /// Whether an approval channel that explicitly reports no approval support
      /// may hand a shell call back to the shell tool's own policy checks.
      ///
+@@ -300,7 +341,8 @@ impl ApprovalManager {
+         // If "Always", add to session allowlist.
+         if *decision == ApprovalResponse::Always {
+             let mut allowlist = self.session_allowlist.lock();
+-            allowlist.insert(tool_name.to_string());
++            // Caelza: for a tool with several actions, only the action the owner saw.
++            allowlist.insert(caelza_read_only::always_key(tool_name, args));
+         }
+ 
+         // Append to audit log.
+@@ -443,6 +485,10 @@ pub fn summarize_args(args: &serde_json::Value) -> String {
+                     "[redacted]".to_string()
+                 } else {
+                     match v {
++                        // Caelza: the owner must see the whole command they are asked to allow.
++                        serde_json::Value::String(s) if k == "command" => {
++                            truncate_for_summary(s, COMMAND_SUMMARY_CHARS)
++                        }
+                         serde_json::Value::String(s) => truncate_for_summary(s, 80),
+                         other => {
+                             let s = other.to_string();
+@@ -488,6 +534,9 @@ pub fn looks_like_secret_key(key: &str) -> bool {
+     .any(|needle| lower.contains(needle))
+ }
+ 
++/// Caelza: how much of a `command` an approval shows. Other values keep 80.
++const COMMAND_SUMMARY_CHARS: usize = 2000;
++
+ fn truncate_for_summary(input: &str, max_chars: usize) -> String {
+     let mut chars = input.chars();
+     let truncated: String = chars.by_ref().take(max_chars).collect();
 diff --git a/web/src/components/ApprovalBanner.tsx b/web/src/components/ApprovalBanner.tsx
-index c594bb1..4935782 100644
+index c594bb1..27b8d84 100644
 --- a/web/src/components/ApprovalBanner.tsx
 +++ b/web/src/components/ApprovalBanner.tsx
-@@ -1,74 +1,87 @@
+@@ -1,74 +1,88 @@
 -import { useEffect, useState } from 'react';
 +import { useEffect, useRef, useState } from 'react';
  import { AlertTriangle, Check, X, ShieldCheck } from 'lucide-react';
@@ -223,45 +265,35 @@ index c594bb1..4935782 100644
 +            >
 +              {askSentence(name, pending.toolName, pending.argumentsSummary)}
              </p>
--            {pending.argumentsSummary && (
--              <>
++            {/* Exactly what it would run or send: always on screen, never behind a tap. */}
+             {pending.argumentsSummary && (
+               <>
 -                <p
 -                  className="text-xs mt-1 text-pc-text-muted"
 -                  id="approval-banner-args-label"
 -                >
--                  {t('agent.approval_arguments')}:
--                </p>
--                <pre
++                <p className="text-xs mt-1 text-pc-text-muted" id="approval-banner-args-label">
+                   {t('agent.approval_arguments')}:
+                 </p>
+                 <pre
 -                  className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed p-2 rounded-[var(--radius-md)] max-h-40 overflow-auto bg-pc-code text-pc-text-secondary border border-pc-border"
--                  aria-labelledby="approval-banner-args-label"
--                >
--                  {pending.argumentsSummary}
--                </pre>
--              </>
--            )}
++                  className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed p-2 rounded-[var(--radius-md)] max-h-28 overflow-auto bg-pc-code text-pc-text-secondary border border-pc-border"
+                   aria-labelledby="approval-banner-args-label"
+                 >
+                   {pending.argumentsSummary}
+                 </pre>
+               </>
+             )}
 +            <p className="text-xs mt-1 text-pc-text-muted" aria-hidden="true">
 +              {waitLine(remainingSec)}
 +            </p>
-+            {/* The tool's name and what it was given: small print, one tap away. */}
++            {/* The tool's name: small print, one tap away. */}
 +            <details className="mt-1 text-xs text-pc-text-muted">
 +              <summary className="cursor-pointer select-none py-1">Details</summary>
 +              <p className="mt-1 text-pc-text-secondary">
 +                <span className="text-pc-text-muted">{t('agent.approval_tool')}:</span>{' '}
 +                <span className="font-mono break-all">{pending.toolName}</span>
 +              </p>
-+              {pending.argumentsSummary && (
-+                <>
-+                  <p className="mt-1 text-pc-text-muted" id="approval-banner-args-label">
-+                    {t('agent.approval_arguments')}:
-+                  </p>
-+                  <pre
-+                    className="text-xs mt-1 whitespace-pre-wrap break-words leading-relaxed p-2 rounded-[var(--radius-md)] max-h-28 overflow-auto bg-pc-code text-pc-text-secondary border border-pc-border"
-+                    aria-labelledby="approval-banner-args-label"
-+                  >
-+                    {pending.argumentsSummary}
-+                  </pre>
-+                </>
-+              )}
 +            </details>
            </div>
          </div>
@@ -272,7 +304,7 @@ index c594bb1..4935782 100644
              size="sm"
              variant="danger"
 diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
-index 114f174..d9fc9d9 100644
+index 114f174..f158ae1 100644
 --- a/web/src/lib/i18n.ts
 +++ b/web/src/lib/i18n.ts
 @@ -2315,14 +2315,14 @@ const translations: Record<Locale, Record<string, string>> = {
@@ -292,7 +324,7 @@ index 114f174..d9fc9d9 100644
 +    'agent.approval_approve': 'Allow',
 +    'agent.approval_deny': 'Do not allow',
 +    'agent.approval_always': 'Always allow',
-+    'agent.approval_always_hint': 'Allow this kind of action without asking again for the rest of this session',
++    'agent.approval_always_hint': 'Allow this action without asking again for the rest of this session',
      'agent.stop': 'Stop',
  
      // Agent drawer / card
