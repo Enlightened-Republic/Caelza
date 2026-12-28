@@ -4,6 +4,8 @@
 // tab grid, short pages). Tested under node, no React. Every line here comes
 // from the gateway's answers (`/api/world/home`, `/api/world/hub`); when a
 // part is missing the page says so instead of making anything up.
+// One list of words for ids and names, shared by every page (a real import: node runs this file's tests).
+import { personName } from '../lib/plainWords.logic.ts';
 import type { HubMap, HubNewsItem, HubPlace, TownHub } from '@/lib/townHub';
 import type { WorldHomeResident } from '@/lib/world';
 import { emptyPlanLine } from '../lib/townBudget.logic.ts';
@@ -174,7 +176,7 @@ export function mailLines(hub: TownHub | null, name: string, now = Date.now()): 
   const lines: HubLine[] = hub.news.filter((n) => MAIL_KINDS.includes(n.kind)).map((n) => newsLine(n, now));
   for (const t of hub.talk) {
     const at = isoMs(t.at);
-    lines.push({ key: `t${t.id}`, tag: 'Talk', text: `${t.from}: "${t.text}" (waiting for an answer)`, when: agoMs(at, now), at });
+    lines.push({ key: `t${t.id}`, tag: 'Talk', text: `${personName(t.from)}: "${t.text}" (waiting for an answer)`, when: agoMs(at, now), at });
   }
   const mine = name ? `AI ${name}` : '';
   for (const p of hub.feed) {
@@ -230,7 +232,8 @@ export function noPlanLine(hub: TownHub | null): string {
 export function lastWake(r: WorldHomeResident | null, now = Date.now()): string | null {
   const w = r?.wake;
   if (!w?.last_at) return null;
-  const why = (w.last_reason ?? '').trim();
+  // The town starts a reason with a lower-case crew id (`wren named you`): as a sentence it starts with a capital.
+  const why = personName(w.last_reason);
   return `Woken ${agoMs(w.last_at * 1000, now)}${why ? `: ${why.length > 120 ? `${why.slice(0, 119)}…` : why}` : ''}${w.last_ok === false ? ' (the run failed)' : ''}`;
 }
 
@@ -253,17 +256,18 @@ export function townLines(hub: TownHub | null, now = Date.now()): HubLine[] {
   const posts: HubLine[] = hub.feed.map((p) => {
     const at = isoMs(p.at);
     const text = [p.title, p.body].filter(Boolean).join(': ');
-    return { key: `p${p.id}`, tag: 'News', text: `${p.author}: ${text}${p.replies ? ` · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}` : ''}`, when: agoMs(at, now), at };
+    // The town writes crew ids in lower case (`cade`); a name on the feed starts with a capital (`Cade`).
+    return { key: `p${p.id}`, tag: 'News', text: `${personName(p.author)}: ${text}${p.replies ? ` · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}` : ''}`, when: agoMs(at, now), at };
   });
   const shops: HubLine[] = [
     ...hub.shops.listings.map((l) => ({
       key: `l${l.id}`,
       tag: 'Shop',
-      text: `${l.seller ?? 'An AI'} sells ${l.title}${l.rc !== null ? ` · ${rcText(l.rc)}` : ''}`,
+      text: `${personName(l.seller) || 'An AI'} sells ${l.title}${l.rc !== null ? ` · ${rcText(l.rc)}` : ''}`,
       when: '',
       at: null,
     })),
-    ...hub.shops.lots.map((l) => ({ key: `lot${l.place}`, tag: 'Shop', text: `${l.by} ${l.owned ? 'owns' : 'rents'} ${l.name || placeName(l.place)}`, when: '', at: null })),
+    ...hub.shops.lots.map((l) => ({ key: `lot${l.place}`, tag: 'Shop', text: `${personName(l.by)} ${l.owned ? 'owns' : 'rents'} ${l.name || placeName(l.place)}`, when: '', at: null })),
   ];
   return [...live, ...posts.sort(byNewest), ...soon, ...shops];
 }

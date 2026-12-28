@@ -1,0 +1,305 @@
+Plain words and a phone screen: no raw ids where a normal person reads the
+Simple layout, and nothing runs off the right edge of a phone.
+
+A hands-on QA pass on a phone (problems 15, 16, 17, 18 of the Caelza 0.8.15
+report) found three kinds of fault:
+
+- Raw ids and keys on screen in Simple: "anthropic.default" under each agent
+  and in its detail drawer, "claude sonnet 5 5", "Conversation 38986f7d",
+  "Lio on telegram.default", a wallet row called "job_pay", notification rows
+  named "org.telegram.messenger", a monospace "Context: 44,847 / 200,000"
+  meter under the message box, and (Advanced) two buttons labelled the
+  missing string "config.rename_alias_title", stale "v0.8.0" wording, and the
+  ACP console opening on a "session/new requires agentAlias" error because it
+  never picked the agent it had already found.
+- Developer wording in Simple: ADB wireless debugging, pm list packages, "its
+  risk profile's auto-approve", "Compact", "Relay address (for testing)",
+  "stored rows", and the Advanced-switch hint that did not mention the
+  Dashboard has the same switch.
+- Layout faults at 360 x 800: Home's Friends / Town events / Wallet / My Plot
+  / Jobs cards and the YOUR AGENTS row ran off the right edge and the page
+  scrolled sideways; text was cut mid-word with no way to open it; tables were
+  wider than the screen; the Settings sheet's fourth tab was cut off; chat
+  bubbles used about 60% of the width; "⌘K" and "↑↓ Navigate, esc Dismiss"
+  showed on a touch screen; the search palette was missing Town, Looks, Shop
+  and Make; feed names were lower case; the wake log line had no date; grey
+  helper text was low contrast.
+
+Fixed (cheap parts of 14 and 18 too): "On this device" instead of "Free" so
+it no longer means two different things from "Caelza Free"; "0 paired" says
+what it counts; friends are not "new" forever; Procedures stops offering
+"New procedure" and saying "Reading." once procedures are off; the Set up
+wizard's keyboard does not cover the name box and there is a way out at the
+top too.
+
+A new file, lib/plainWords.logic.ts, holds every rule that turns an id into
+words (a model's name, a brain's name, a channel's name, a wallet kind, an
+app's name, a chat's label, a friend's "new" tag, a log line's day, "a" or
+"an"), so every page says the same thing and one test file pins them all.
+Two small components, components/PlainWords.tsx, use those rules in the
+Simple layout and leave Advanced as it was. This patch is the upstream-file
+half of that: the pages and components under runtime/overlay carry the rest
+of the wiring and the CSS for the phone-width fixes.
+
+This patch touches: AgentCard.tsx and AgentDrawer.tsx (a model's name, not
+its id), CommandPalette.tsx (Town, Looks, Shop, Make in the search palette),
+SessionPicker.tsx (a chat's own name or its first words, not its id),
+SettingsModal.tsx (the Settings sheet's tabs wrap instead of cutting the
+fourth one off), AgentChat.tsx (the context meter in words, in Simple only),
+AcpConsole.tsx (the console picks the agent it already found instead of
+connecting with none), i18n.ts (the missing config.rename_alias_title
+string, added; four existing lines changed to plain words: the stale
+"Aliases can't be renamed in v0.8.0" notice, "stored rows" to "things
+remembered", "Compact" to "Smaller text", and "Paired Devices" to "Screens
+signed in to this dashboard" so it reads as a different count from the
+phones the Body reaches). The Caelza Dark and Light presets' helper-text
+colours come from runtime/lib/dashboard_theme.py (the theme-map build step
+writes web/src/contexts/themes.json from it), so that file needs no patch
+hunk of its own.
+
+diff --git a/web/src/components/AgentCard.tsx b/web/src/components/AgentCard.tsx
+index da4a704..e73df67 100644
+--- a/web/src/components/AgentCard.tsx
++++ b/web/src/components/AgentCard.tsx
+@@ -1 +1,2 @@
++import { BrainLine } from '@/components/PlainWords';
+ import {
+@@ -99,5 +100,4 @@ export default function AgentCard({ agent, onSelect, selected = false }: AgentCa
+         </div>
+-        <span className="block text-xs truncate font-mono text-pc-text-muted">
+-          {agent.modelProvider || t('agent.no_model_provider')}
+-        </span>
++        {/* Simple: "Anthropic" or "On this device"; Advanced: the provider's id, as before. */}
++        <BrainLine provider={agent.modelProvider} empty={t('agent.no_model_provider')} />
+       </div>
+diff --git a/web/src/components/AgentDrawer.tsx b/web/src/components/AgentDrawer.tsx
+index 0db81c5..4e02b84 100644
+--- a/web/src/components/AgentDrawer.tsx
++++ b/web/src/components/AgentDrawer.tsx
+@@ -1,6 +1,9 @@
+ import { useEffect, useRef } from 'react';
+ import type { ReactNode, ComponentType } from 'react';
+ import { Link } from 'react-router-dom';
++import { brainWords, type NameCatalog } from '@/lib/plainWords.logic';
++import { useSimple } from '@/lib/simple';
++import catalogJson from '@/pages/setup/models.json';
+ import {
+   useFocusTrap,
+   FOCUSABLE_SELECTOR_FORM,
+@@ -79,6 +82,9 @@ function DetailGroup({
+   );
+ }
+ 
++// The catalog's names for a brain, read once (lib/plainWords.logic.ts).
++const modelCatalog = catalogJson as unknown as NameCatalog;
++
+ export default function AgentDrawer({
+   agent,
+   onClose,
+@@ -87,6 +93,8 @@ export default function AgentDrawer({
+ }: AgentDrawerProps) {
+   const panelRef = useRef<HTMLDivElement>(null);
+   const closeBtnRef = useRef<HTMLButtonElement>(null);
++  // Simple: the brain in words ("Anthropic"), no link to config; Advanced keeps the id and the config link.
++  const simple = useSimple();
+ 
+   const open = agent !== null;
+ 
+@@ -149,7 +157,11 @@ export default function AgentDrawer({
+               >
+                 <AgentNameText alias={agent.alias} />
+               </EntityLink>
+-              {agent.modelProvider ? (
++              {agent.modelProvider && simple ? (
++                <p className="text-xs truncate text-pc-text-secondary" data-brain-line>
++                  {brainWords(agent.modelProvider, modelCatalog) || t('agent.no_model_provider')}
++                </p>
++              ) : agent.modelProvider ? (
+                 <EntityLink
+                   kind="model-provider"
+                   id={agent.modelProvider}
+diff --git a/web/src/components/CommandPalette.tsx b/web/src/components/CommandPalette.tsx
+index feda652..28b432e 100644
+--- a/web/src/components/CommandPalette.tsx
++++ b/web/src/components/CommandPalette.tsx
+@@ -10,11 +10,15 @@ import {
+   FolderTree,
+   House,
+   LayoutDashboard,
++  MapPin,
+   MessageSquare,
+   Monitor,
++  Palette,
+   Puzzle,
+   Search,
+   Settings,
++  Shirt,
++  ShoppingBag,
+   SlidersHorizontal,
+   Sparkles,
+   Stethoscope,
+@@ -38,10 +42,14 @@ interface Destination {
+ 
+ const DESTINATIONS: Destination[] = [
+   { to: '/', icon: House, labelKey: 'nav.home', groupKey: 'nav.group.home' },
++  { to: '/town', icon: MapPin, labelKey: 'nav.town', groupKey: 'nav.group.home' },
+   { to: '/bodies', icon: TabletSmartphone, labelKey: 'nav.bodies', groupKey: 'nav.group.home' },
+   { to: '/memory', icon: Brain, labelKey: 'nav.memory', groupKey: 'nav.group.home' },
+   { to: '/procedures', icon: ClipboardList, labelKey: 'nav.procedures', groupKey: 'nav.group.home' },
+   { to: '/agents', icon: MessageSquare, labelKey: 'nav.agents', groupKey: 'nav.group.chat' },
++  { to: '/looks', icon: Shirt, labelKey: 'nav.looks', groupKey: 'nav.group.chat' },
++  { to: '/shop', icon: ShoppingBag, labelKey: 'nav.shop', groupKey: 'nav.group.chat' },
++  { to: '/make', icon: Palette, labelKey: 'nav.make', groupKey: 'nav.group.chat' },
+   { to: '/config', icon: Settings, labelKey: 'nav.config', groupKey: 'nav.group.configure' },
+   { to: '/config/agents', icon: Bot, labelKey: 'nav.agent', groupKey: 'nav.group.configure' },
+   { to: '/tools', icon: Wrench, labelKey: 'nav.tools', groupKey: 'nav.group.configure' },
+diff --git a/web/src/components/SessionPicker.tsx b/web/src/components/SessionPicker.tsx
+index 60ed908..18ad7e3 100644
+--- a/web/src/components/SessionPicker.tsx
++++ b/web/src/components/SessionPicker.tsx
+@@ -4,6 +4,7 @@ import { useAgent } from '@/contexts/AgentContext';
+ import { getSessions } from '@/lib/api';
+ import { formatRelative } from '@/lib/format';
+ import { t } from '@/lib/i18n';
++import { chatLabel } from '@/lib/plainWords.logic';
+ 
+ /**
+  * One row of the picker. Deliberately not the API `Session` shape: the active
+@@ -21,8 +22,8 @@ interface SessionRow {
+ }
+ 
+ function rowLabel(row: SessionRow): string {
+-  if (row.name) return row.name;
+-  return `${t('agent.session_untitled')} ${row.id.slice(0, 8)}`;
++  // Its own name, else its date ("Chat from Dec 26"): never "Conversation 38986f7d".
++  return chatLabel({ name: row.name, at: row.lastActivity });
+ }
+ 
+ /**
+@@ -252,7 +253,7 @@ export function SessionPicker({ agentAlias }: { agentAlias: string }) {
+   const activeRow = rows.find((row) => row.id === sessionId);
+   const activeLabel = activeRow
+     ? rowLabel(activeRow)
+-    : `${t('agent.session_untitled')} ${sessionId.slice(0, 8)}`;
++    : chatLabel({});
+ 
+   return (
+     <div className="relative" ref={containerRef}>
+diff --git a/web/src/components/SettingsModal.tsx b/web/src/components/SettingsModal.tsx
+index 2192219..99722d2 100644
+--- a/web/src/components/SettingsModal.tsx
++++ b/web/src/components/SettingsModal.tsx
+@@ -246,8 +246,8 @@ export function SettingsModal({ open, onClose }: Props) {
+ 
+         {/* Body */}
+         <div className="flex-1 min-h-0 px-6 py-4 overflow-y-auto">
+-          {/* Tabs */}
+-          <div className="flex gap-2 mb-4">
++          {/* Tabs: they wrap on a phone, where four in a row cut the last one off. */}
++          <div className="flex flex-wrap gap-2 mb-4" data-settings-tabs>
+             {tabs.map(tTab => (
+               <button
+                 key={tTab.id}
+@@ -255,7 +255,7 @@ export function SettingsModal({ open, onClose }: Props) {
+                 onClick={() => setTab(tTab.id)}
+                 className={chip(
+                   tab === tTab.id,
+-                  'flex-1 rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium flex items-center justify-center gap-1.5',
++                  'flex-1 min-w-[6.5rem] rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium flex items-center justify-center gap-1.5',
+                 )}
+                 aria-pressed={tab === tTab.id}
+               >
+diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
+index 114f174..7205ea5 100644
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -579,7 +579,7 @@ const translations: Record<Locale, Record<string, string>> = {
+     'config.alias_help_examples_post': "one, for example.",
+     'config.alias_help_examples_pre': "). Aliases let you have several entries of the same type — a",
+     'config.alias_help_intro': "A short stable name you’ll use everywhere else in config to point at this entry (agents, routes, and per-channel bindings reference it as",
+-    'config.alias_help_no_rename': "Aliases can’t be renamed in v0.8.0",
++    'config.alias_help_no_rename': "Renaming an alias later can leave other settings pointing at the old name",
+     'config.alias_help_rename_advice': "— pick something you’ll keep, or delete and recreate.",
+     'config.alias_help_rules': "Rules: lowercase letters, digits, single underscores; 1–63 chars; no leading/trailing/double underscores, no dots, hyphens, or spaces.",
+     'config.alias_help_term': "Alias.",
+@@ -590,6 +590,7 @@ const translations: Record<Locale, Record<string, string>> = {
+     'config.confirm_delete_title': "Click again to confirm delete",
+     'config.create_new': "Create new →",
+     'config.delete_alias_title': "Delete this alias",
++    'config.rename_alias_title': "Rename this alias",
+     'config.empty_body': "Pick a section or entry from the navigator to view and edit it here.",
+     'config.empty_title': "Select a setting",
+     'config.load_items_error': "Couldn't load configured items: ",
+@@ -2134,7 +2135,7 @@ const translations: Record<Locale, Record<string, string>> = {
+     'dash.metric.sessions': 'Sessions',
+     'dash.metric.sessions.sub': 'across all agents',
+     'dash.metric.memories': 'Memories',
+-    'dash.metric.memories.sub': 'stored rows',
++    'dash.metric.memories.sub': 'things remembered',
+     'dash.metric.spend': 'Spend',
+     'dash.metric.spend.sub': 'this month',
+     'dash.metric.spend.untracked': 'per-agent tracking off',
+@@ -2310,7 +2311,7 @@ const translations: Record<Locale, Record<string, string>> = {
+     'agent.cmd_model_failed': 'Failed to switch to model: {model}.',
+     'agent.cmd_help_escape': 'Tip: to send a message starting with /, type // instead (e.g. //foo sends /foo).',
+     'agent.cmd_hint_title': 'Commands',
+-    'agent.compact_mode': 'Compact',
++    'agent.compact_mode': 'Smaller text',
+     'agent.tool_activity_show': 'Show tool activity',
+     'agent.tool_activity_hide': 'Hide tool activity',
+     'agent.running': 'Running…',
+@@ -2592,7 +2593,7 @@ const translations: Record<Locale, Record<string, string>> = {
+     'pairing.pair_new_device': 'Pair New Device',
+     'pairing.pairing_code': 'Pairing Code',
+     'pairing.code_hint': 'Enter this code on the new device',
+-    'pairing.paired_devices': 'Paired Devices',
++    'pairing.paired_devices': 'Screens signed in to this dashboard',
+     'pairing.no_devices': 'No paired devices.',
+     'pairing.name': 'Name',
+     'pairing.type': 'Type',
+diff --git a/web/src/pages/AcpConsole.tsx b/web/src/pages/AcpConsole.tsx
+index 46627f2..ce1d233 100644
+--- a/web/src/pages/AcpConsole.tsx
++++ b/web/src/pages/AcpConsole.tsx
+@@ -165,11 +165,13 @@ export default function AcpConsole() {
+         if (cancelled) return;
+         setAgents(loadedAgents);
+         const preferred = loadedAgents.find((agent) => agent.enabled);
++        // The console connects as soon as an enabled agent exists; without one picked here it opens
++        // with no agentAlias and session/new fails. Keep a still-valid pick, else default to the first enabled agent.
+         setSelectedAgentAlias((current) => {
+           if (current && loadedAgents.some((agent) => agent.alias === current && agent.enabled)) {
+             return current;
+           }
+-          return null;
++          return preferred?.alias ?? null;
+         });
+         if (loadedAgents.length === 0) {
+           setError(t('acp.error.no_agents'));
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+index 956dc6b..6410d5e 100644
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -56,6 +56,9 @@ function fmtTokens(n: number): string {
+   return n.toLocaleString();
+ }
+ 
++// Caelza: in the Simple layout the meter is said in words, and only once the chat is getting long.
++import { ContextMeter } from '@/components/PlainWords';
++
+ /** Context bar component showing context window usage. */
+ function ContextBar({ contextMaxTokens, contextModelWindow, contextInputTokens }: {
+   contextMaxTokens: number | null;
+@@ -72,10 +75,12 @@ function ContextBar({ contextMaxTokens, contextModelWindow, contextInputTokens }
+   const label = `${t('agent.context_usage')}: ${fmtTokens(state.used).padStart(7)} / ${fmtTokens(state.denominator).padStart(7)}  [${state.cells}]  ${state.percent.toFixed(0)}%`;
+ 
+   return (
++    <ContextMeter used={state.used} max={state.denominator}>
+     <div className="px-4 py-1.5 border-b text-[11px] font-mono flex items-center gap-2" style={{ borderColor: 'var(--pc-border)', background: 'var(--pc-bg-surface)' }}>
+       <BarChart2 className="h-3 w-3 shrink-0" style={{ color: 'var(--pc-text-muted)' }} />
+       <span style={{ color: 'var(--pc-text-secondary)' }}>{label}</span>
+     </div>
++    </ContextMeter>
+   );
+ }
+ 

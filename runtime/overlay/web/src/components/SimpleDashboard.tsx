@@ -7,7 +7,9 @@ import { Brain } from "lucide-react";
 
 import { Card } from "@/components/ui";
 import { LayoutSwitch } from "@/components/LayoutSwitch";
-import { BRAIN_CHOICES, brainKind, brainName } from "@/lib/simple.logic";
+import { BRAIN_CHOICES, brainKind } from "@/lib/simple.logic";
+import { friendlyModel, type NameCatalog } from "@/lib/plainWords.logic";
+import catalogJson from "@/pages/setup/models.json";
 import { brainCardAction } from "@/lib/brain.logic";
 import { shellCanOpenSetup, shellOpenSetup } from "@/lib/brain";
 
@@ -18,10 +20,13 @@ export interface SimpleDashboardProps {
   spendUsd?: number | null;
 }
 
+const catalog = catalogJson as unknown as NameCatalog;
+
 export function SimpleDashboard({ provider, model, spendUsd }: SimpleDashboardProps) {
   const navigate = useNavigate();
   const kind = brainKind(provider);
-  const name = brainName(model);
+  // The model by its name (`Claude Sonnet 5.5`), never its id or the id with its dashes taken out.
+  const name = friendlyModel(model, catalog);
   return (
     <div className="space-y-4" data-simple-dashboard>
       <Card>
@@ -33,7 +38,7 @@ export function SimpleDashboard({ provider, model, spendUsd }: SimpleDashboardPr
           {kind === null
             ? "No brain yet. Tap one below so your agent can think."
             : kind === "local"
-              ? `Thinking on this device${name ? ` with ${name}` : ""}. Free and private.`
+              ? `Thinking on this device${name ? ` with ${name}` : ""}. No cost, and private.`
               : kind === "plus"
                 ? `Thinking in the cloud${name ? ` with ${name}` : ""}, on Caelza Plus.`
                 : `Thinking in the cloud${name ? ` with ${name}` : ""}, with your own key.`}

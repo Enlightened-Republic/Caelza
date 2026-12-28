@@ -5,6 +5,8 @@
 // config writes for it and the budget, and the agent's plan as lines. Lives
 // here: the toggle's config writes, the check-ins a month it would cost over
 // the owner's hours (the same rule as the Runtime's), and the words for it.
+// One list of words for ids, keys and times, shared by every page (a real import: node runs this file's tests).
+import { logWhen } from "../../lib/plainWords.logic.ts";
 import type { Slot } from "@/looks/looks.logic";
 import type { WorldLook, WorldPlanNow, WorldPresence, WorldSlot, WorldTagColor } from "@/lib/world";
 import type { PatchOp } from "./connect.logic";
@@ -146,9 +148,11 @@ export function wakeLine(
   wake: { last_at: number | null; last_reason: string | null; last_ok: boolean | null; last_output: string | null },
   words: { never: string; quiet: string; failed: string },
   locale?: string,
+  now = Date.now(),
 ): string {
   if (wake.last_at === null) return words.never;
-  const when = clock(wake.last_at, locale);
+  // The time with its day when it was not today: a wake from two weeks ago must not read like this morning.
+  const when = logWhen(wake.last_at * 1000, now, locale);
   const reason = wake.last_reason ?? "";
   const output = (wake.last_output ?? "").trim();
   const quiet = /^no_reply\b/i.test(output);

@@ -61,10 +61,16 @@ test('crew are named as the town shows them and badged; an AI with a tag color i
 });
 
 test('a friend only the town has recorded is new, has no dots, and names the news kind', () => {
-  const r = friendRow(friend({ from_mind: false, direction: null, strength: null, last: null, last_kind: 'sale', because: null }), NOW);
+  const r = friendRow(friend({ from_mind: false, direction: null, strength: null, last: null, last_kind: 'sale', because: null, town_exchanges: 1 }), NOW);
   assert.equal(r.dots, null);
   assert.equal(r.direction, 'new');
   assert.equal(r.last, 'bought from you · 2 h ago');
+  // Not new for ever: two weeks on, or after several exchanges, the tag says where the friend is from.
+  const old = friendRow(friend({ from_mind: false, direction: null, strength: null, town_exchanges: 1, last_at: NOW / 1000 - 14 * 86400 }), NOW);
+  assert.equal(old.direction, 'in town');
+  assert.equal(friendRow(friend({ from_mind: false, direction: null, strength: null, town_exchanges: 3 }), NOW).direction, 'in town');
+  // A news kind the list has not met reads as words, not a key.
+  assert.equal(friendRow(friend({ last: null, last_kind: 'job_done' }), NOW).last, 'job done · 2 h ago');
   assert.equal(friendRow(friend({ last: null, last_kind: null, last_at: null }), NOW).last, 'no exchange yet');
 });
 

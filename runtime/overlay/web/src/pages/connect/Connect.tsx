@@ -22,6 +22,9 @@ import {
   patchConfig,
 } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { useAgentName } from "@/lib/agentName";
+import { SIMPLE_WORDS, forAgentWords } from "@/lib/plainWords.logic";
+import { useSimple } from "@/lib/simple";
 import { fill } from "../setup/setup.logic";
 import VoiceCard from "./Voice";
 import WorldCard from "./World";
@@ -177,6 +180,9 @@ export default function Connect() {
   }, [attempt]);
 
   const agent = known?.agent ?? "main";
+  // The agent by the name its owner gave it (`Lio`), not its alias (`main`).
+  const agentLabel = useAgentName(agent);
+  const simple = useSimple();
   // Before Set up there is no agent to grant anything to; a connect would make
   // one with no model and fail. The cards wait and point at Set up.
   const noAgent = known !== null && known.agents.length === 0;
@@ -297,7 +303,7 @@ export default function Connect() {
               </Link>
             </p>
           ) : (
-            <p className="cz-note">{known ? fill(t("connect.for_agent"), { agent }) : t("connect.loading")}</p>
+            <p className="cz-note" data-connect-for>{known ? forAgentWords(agentLabel) : t("connect.loading")}</p>
           )}
         </div>
       </section>
@@ -366,7 +372,7 @@ export default function Connect() {
           <p className="text-sm" style={MUTED}>
             {t("connect.home_body")}
           </p>
-          <p className="cz-note">{t("connect.home_unverified")}</p>
+          <p className="cz-note" data-connect-home-new>{simple ? SIMPLE_WORDS.home_new : t("connect.home_unverified")}</p>
           <label className="block" htmlFor="ha-address">
             <div className="cz-kicker">{t("connect.home_address")}</div>
             <input

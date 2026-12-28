@@ -41,10 +41,13 @@ import {
   type GroupInput,
   type ModelGroup,
 } from "@/lib/modelPicker.logic";
+import { friendlyModel, tidyKey, type NameCatalog } from "@/lib/plainWords.logic";
 import { providerById, type Catalog } from "../setup/setup.logic";
 import catalogJson from "../setup/models.json";
 
 const catalog = catalogJson as unknown as Catalog;
+/** A model by its name from the catalog (`Claude Sonnet 5.5`); "auto" keeps the picker's own words for it. */
+const optionName = (id: string, fallback: string) => (id === "auto" ? fallback : friendlyModel(id, catalogJson as unknown as NameCatalog) || fallback);
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 
 function onPhone(): boolean {
@@ -54,6 +57,11 @@ function onPhone(): boolean {
 function splitRef(ref: string): [string, string] {
   const dot = ref.indexOf(".");
   return [ref.slice(0, dot), ref.slice(dot + 1)];
+}
+
+/** A brain's heading when no saved key covers it: the company's name from the catalog, else its kind in words. */
+function brainTitle(ref: string, label: string | null | undefined): string {
+  return (label ?? "").trim() || tidyKey(ref.split(".")[0] ?? ref) || "Another brain";
 }
 
 async function liveIds(ref: string): Promise<string[]> {
@@ -139,7 +147,9 @@ async function readGroups(st: ConnectionsState, phone: boolean, freeOn: boolean)
     const cur = a.provider ? baseOf(a.provider) : null;
     if (cur && !st.keys.includes(cur) && cur !== FREE_REF && cur !== PLUS_REF && !locals.has(cur)) {
       const source = sourceFor(cur, FREE_REF) ?? "key";
-      inputs.push(Promise.resolve({ provider: cur, source, title: cur, ids: [], saved: st.models[cur] ?? null }));
+      // Its heading in words (the company's name, or where it runs), never the provider's id (`anthropic.default`).
+      const title = source === "local" ? (phone ? "On this phone" : "On this computer") : brainTitle(cur, providerById(catalog, splitRef(cur)[0])?.label);
+      inputs.push(Promise.resolve({ provider: cur, source, title, ids: [], saved: st.models[cur] ?? null }));
     }
   }
   return Promise.all(inputs);
@@ -212,7 +222,7 @@ function AgentModelRow({
                   const tags = [o.via, g.source === "free" ? labelLine(o.labels.filter((l) => l !== "free")) : labelLine(o.labels)].filter((t) => t);
                   return (
                     <option key={value} value={value}>
-                      {o.name}
+                      {optionName(o.id, o.name)}
                       {tags.length ? ` · ${tags.join(" · ")}` : ""}
                       {value === nowValue ? " (now)" : ""}
                     </option>
@@ -223,17 +233,18 @@ function AgentModelRow({
           </select>
         )}
       </label>
-      <div className="mt-1">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={busy || !plan || plan.kind === "same"}
-          onClick={() => void onPick(agent.name, agent.provider, picked)}
-          data-model-use
-        >
-          {busy ? "Switching…" : "Use this model"}
-        </Button>
-      </div>
+      {/* The button is only there once another model is picked: under the one in use it had nothing to do. */}
+      {plan && plan.kind !== "same" ? (
+        <div className="mt-1">
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => void onPick(agent.name, agent.provider, picked)} data-model-use>
+            {busy ? "Switching…" : "Use this model"}
+          </Button>
+        </div>
+      ) : total > 0 && nowValue !== "" ? (
+        <p className="mt-1 text-xs text-pc-text-secondary" data-model-in-use>
+          In use now. Pick another one above to switch.
+        </p>
+      ) : null}
     </div>
   );
 }

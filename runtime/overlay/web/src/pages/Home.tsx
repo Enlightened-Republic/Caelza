@@ -225,9 +225,10 @@ export default function Home() {
 
       {/* The agents, each with its look (vision M8): the ones you talked to last come first; a tap opens the chat. */}
       <Card>
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <div className="cz-eyebrow">Your agents</div>
-          <span className="flex items-center gap-3">
+        {/* On a phone the title sits on its own line and the two links wrap under it, each on one line. */}
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1" data-home-agents-head>
+          <div className="cz-eyebrow whitespace-nowrap">Your agents</div>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 [&>a]:whitespace-nowrap">
             {mine && (
               <Link to={meetPath(mine)} className="text-xs text-pc-accent hover:underline" data-home-meet>
                 Rename or re-look {mineName}

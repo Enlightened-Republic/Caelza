@@ -24,7 +24,8 @@ function Place({ group, title, description }: { group: "where" | "style"; title:
   const Page = PAGES[tab]!;
   return (
     <div>
-      <div className="space-y-3 px-6 pt-6">
+      {/* The same gutters as the page under the tabs (16 px on a phone), so the two titles' edges line up. */}
+      <div className="space-y-3 px-4 pt-4 sm:px-6 sm:pt-6">
         <PageHeader title={title} description={description} />
         <div role="tablist" aria-label={title} className="flex flex-wrap gap-2" data-place={group}>
           {PLACE_TABS[group].map((t) => {
@@ -48,9 +49,12 @@ function Place({ group, title, description }: { group: "where" | "style"; title:
           })}
         </div>
       </div>
-      <Suspense fallback={<p className="p-6 text-sm text-pc-text-muted">…</p>}>
-        <Page />
-      </Suspense>
+      {/* data-place-page: the page keeps its buttons but not a second title (caelza-brand.css). */}
+      <div data-place-page={tab}>
+        <Suspense fallback={<p className="p-6 text-sm text-pc-text-muted">…</p>}>
+          <Page />
+        </Suspense>
+      </div>
     </div>
   );
 }

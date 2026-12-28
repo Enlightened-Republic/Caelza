@@ -493,8 +493,9 @@ main .surface-panel {
      would otherwise put its near-black text on this background. */
   --pc-text-primary: #e8e4f0;
   --pc-text-secondary: #a8a8c0;
-  --pc-text-muted: #6e6e85;
-  --pc-text-faint: #4a4a5e;
+  /* The dashboard's readable helper greys (runtime/lib/dashboard_theme.py READABLE), not the brand's dim and faint. */
+  --pc-text-muted: #8a8aa4;
+  --pc-text-faint: #7f7f99;
   --pc-border: rgba(255, 255, 255, 0.08);
   --pc-border-strong: rgba(255, 255, 255, 0.15);
   --pc-bg-surface: #0c0918;
@@ -934,4 +935,55 @@ main .surface-panel {
   .cz-btn {
     transition: none;
   }
+}
+
+/* ---- Phone layout edges (a hands-on pass at 360 px, v0.8.15) -----------------
+   What a phone got wrong and markup did not need to change for. Like the
+   phone-first rules above, these sit outside Tailwind's layers and so cover
+   the upstream pages too. Measured at 360 x 800. */
+
+@media (max-width: 640px) {
+  /* Chat bubbles: with the avatar beside them, 75% of the row left a reply
+     about 60% of the screen and very tall. A phone gives them nearly all of it. */
+  main .max-w-\[75\%\] {
+    max-width: 94%;
+  }
+
+  /* The page under a place's tabs (Where I live, Style) gets the phone gutters
+     too: it sits one level deeper than the page-root rule above reaches. */
+  [data-place-page] > .p-6 {
+    padding: 1rem;
+  }
+
+  /* A table in its card scrolls sideways (the rule above). Its first column
+     keeps a readable width instead of being squeezed to one word a line, and a
+     soft edge on the right says there is more to the side. */
+  main table :is(th, td):first-child {
+    min-width: 9rem;
+  }
+  main table {
+    background:
+      linear-gradient(to right, var(--pc-bg-surface), transparent) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--pc-bg-surface), transparent) right center / 24px 100% no-repeat local,
+      linear-gradient(to left, rgba(127, 127, 160, 0.28), transparent) right center / 14px 100% no-repeat scroll;
+  }
+}
+
+/* Keys nobody has on a phone: the search button's "⌘K", the search box's
+   "↑↓ Navigate, esc Dismiss" row. Hidden where there is a finger, not a
+   keyboard, and on a narrow screen. */
+@media (pointer: coarse), (max-width: 640px) {
+  kbd {
+    display: none;
+  }
+  :is(div, footer):has(> span > kbd):not(:has(> :not(span))) {
+    display: none;
+  }
+}
+
+/* Where I live and Style (pages/Place.tsx): the place has the title; the page
+   under its tabs keeps its buttons, not a second title and description. */
+[data-place-page] .cz-page-title,
+[data-place-page] .cz-page-title + p {
+  display: none;
 }

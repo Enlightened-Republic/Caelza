@@ -617,7 +617,7 @@ pub fn is_simple(layout: Option<&str>) -> bool {
 
 /// What Simple says when it won't install a skill from an unverified maker.
 pub const SIMPLE_UNVERIFIED: &str =
-    "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (gear, Appearance) if you want to decide for yourself.";
+    "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (on the Dashboard, or the gear's Appearance tab) if you want to decide for yourself.";
 
 /// The gate as the owner's layout sees it: in Simple an unverified maker is
 /// blocked outright (no button, no tick); Advanced keeps "Be careful" and the
