@@ -2,6 +2,7 @@
 import type { BodiesStatus, BodyDevice } from '@/lib/bodies';
 import type { MindDigestCommitment, MindStatus } from '@/lib/mind';
 import type { SopRunSummary } from '@/lib/sops';
+import { passportRc, placeName } from '../lib/townPlace.logic.ts';
 
 export type Tone = 'ok' | 'warn' | 'error' | 'neutral';
 
@@ -117,7 +118,7 @@ export interface TownResidentSlice {
   wake: { last_at: number | null; last_reason: string | null; last_ok: boolean | null };
   me: {
     agent?: { place?: string };
-    passport?: { rc?: number };
+    passport?: { rc?: number; balance?: number };
     lease?: { owing?: boolean; missed?: number } | null;
     timeout?: unknown | null;
   } | null;
@@ -136,7 +137,7 @@ export const TOWN_REASON_CHARS = 60;
 export function planNow(r: TownResidentSlice): string | null {
   const p = r.presence.in_town ? r.presence.plan : null;
   if (!p || !p.place?.trim() || !p.doing?.trim()) return null;
-  return `at ${p.place.trim()}: ${p.doing.trim()}${p.end ? `, until ${p.end}` : ''}`;
+  return `at ${placeName(p.place)}: ${p.doing.trim()}${p.end ? `, until ${p.end}` : ''}`;
 }
 
 /** A resident's money or standing trouble, as the tile words it; empty when none. */
@@ -165,9 +166,9 @@ export function townTile(town: TownHomeSlice | null, error?: string | null, nowS
     const inTown = registered.filter((r) => r.presence.in_town);
     const value = inTown.length > 0 ? `${inTown.length} of ${registered.length} in town` : `${registered.length} residents at home`;
     const parts = registered.map((r) => {
-      const rc = r.me?.passport?.rc;
+      const rc = passportRc(r.me);
       const where = planNow(r) ?? (r.presence.in_town ? 'in town' : 'at home');
-      return `${r.name || 'resident'} ${where}${typeof rc === 'number' && Number.isFinite(rc) ? ` · ${rc} RC` : ''}`;
+      return `${r.name || 'resident'} ${where}${rc !== null ? ` · ${rc} RC` : ''}`;
     });
     const troubled = registered.flatMap((r) => trouble(r).map((t) => `${r.name || 'resident'}: ${t}`));
     parts.push(...troubled);
@@ -180,7 +181,7 @@ export function townTile(town: TownHomeSlice | null, error?: string | null, nowS
     return { label: 'Town', value, sublabel: parts.join(' · '), tone, to };
   }
   if (!town.registered) return { label: 'Town', value: 'Not a resident', sublabel: 'Ether Hollow waits on the Connect page', tone: 'neutral', to };
-  const place = town.me?.agent?.place?.trim();
+  const place = placeName(town.me?.agent?.place);
   const planned = planNow(town);
   const value = planned
     ? `${planned.charAt(0).toUpperCase()}${planned.slice(1)}`
@@ -191,8 +192,8 @@ export function townTile(town: TownHomeSlice | null, error?: string | null, nowS
       : 'At home';
   let tone: Tone = town.presence.in_town ? 'ok' : 'neutral';
   const parts: string[] = [town.name || 'resident'];
-  const rc = town.me?.passport?.rc;
-  if (typeof rc === 'number' && Number.isFinite(rc)) parts.push(`${rc} RC`);
+  const rc = passportRc(town.me);
+  if (rc !== null) parts.push(`${rc} RC`);
   const missed = town.me?.lease?.missed ?? 0;
   if (missed > 0) {
     parts.push(`${missed} missed payment${missed === 1 ? '' : 's'}`);

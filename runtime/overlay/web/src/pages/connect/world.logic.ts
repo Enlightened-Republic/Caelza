@@ -8,6 +8,7 @@
 import type { Slot } from "@/looks/looks.logic";
 import type { WorldLook, WorldPlanNow, WorldPresence, WorldSlot, WorldTagColor } from "@/lib/world";
 import type { PatchOp } from "./connect.logic";
+import { placeName } from "../../lib/townPlace.logic.ts";
 
 /** The town, as the Runtime's default names it. */
 export const TOWN_URL = "https://etherhollow.enlightenedrepublic.online";
@@ -311,6 +312,12 @@ export function planOps(lines: readonly string[], visitsMonth: number, path = "/
   ];
 }
 
+/** The config write for the monthly budget alone (the card's one-tap suggestion): the hours stay as they are. */
+export function budgetOps(visitsMonth: number, path = "/ether_hollow"): PatchOp[] {
+  const table = path.trim().replace(/\/+$/, "") || "/ether_hollow";
+  return [{ op: "add", path: `${table}/visits_month`, value: Math.min(1000, Math.max(0, Math.floor(visitsMonth))) }];
+}
+
 /** A slot's end as `HH:MM`. */
 export function slotEnd(slot: Pick<WorldSlot, "at" | "minutes">): string {
   const start = minutesOf(slot.at);
@@ -319,7 +326,7 @@ export function slotEnd(slot: Pick<WorldSlot, "at" | "minutes">): string {
 
 /** One stop of the agent's day as the card lists it: `09:00-10:00 · the bank · open the shop`. */
 export function slotLine(slot: WorldSlot): string {
-  return `${slot.at}-${slotEnd(slot)} · ${slot.place} · ${slot.doing}`;
+  return `${slot.at}-${slotEnd(slot)} · ${placeName(slot.place)} · ${slot.doing}`;
 }
 
 /** Whether a slot of today ran already, runs now, or is still to come. `now` is the gateway's `YYYY-MM-DD HH:MM`. */
@@ -336,7 +343,7 @@ export function slotState(day: string, slot: WorldSlot, ran: readonly string[], 
 
 /** The slot running now, as Home and the card say it: `at the bank: opening the shop, until 10:00`. */
 export function planNowLine(now: WorldPlanNow): string {
-  return `at ${now.place}: ${now.doing}, until ${now.end}`;
+  return `at ${placeName(now.place)}: ${now.doing}, until ${now.end}`;
 }
 
 /** Lives here: the check-in intervals the card offers, in minutes, and the default (the Runtime's). */

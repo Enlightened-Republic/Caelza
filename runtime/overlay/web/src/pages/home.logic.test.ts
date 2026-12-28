@@ -266,7 +266,7 @@ test('the Town tile says where the agent is, its RC and the last wake', () => {
   assert.equal(home.sublabel, 'Moss · 1240 RC · woke 2 h ago: Ana named you on the feed: "hi Moss"');
   assert.equal(home.tone, 'neutral');
   const away = townTile({ ...resident, presence: { in_town: true } }, null, nowSecs);
-  assert.equal(away.value, 'In town · bank');
+  assert.equal(away.value, 'In town · Bank');
   assert.equal(away.tone, 'ok');
   assert.equal(townTile({ ...resident, presence: { in_town: true }, me: { passport: { rc: 5 } } }, null, nowSecs).value, 'In town');
   // Money trouble, a timeout and a failed wake turn it amber.
@@ -304,7 +304,11 @@ test('the Town tile says where the agent is, its RC and the last wake', () => {
   assert.equal(planned.value, 'At the bank: opening the shop, until 10:00');
   assert.equal(planned.tone, 'ok');
   assert.equal(townTile({ ...resident, presence: { in_town: false, plan: slot } }, null, nowSecs).value, 'At home', 'a slot over is not shown');
-  assert.equal(townTile({ ...resident, presence: { in_town: true, plan: null } }, null, nowSecs).value, 'In town · bank');
+  assert.equal(townTile({ ...resident, presence: { in_town: true, plan: null } }, null, nowSecs).value, 'In town · Bank');
+  // A place is never shown by the town's id, and the RC is read from `balance` when the town sends that.
+  const pond = townTile({ ...resident, presence: { in_town: true }, me: { agent: { place: 'the_pond' }, passport: { balance: 76 }, lease: null } }, null, nowSecs);
+  assert.equal(pond.value, 'In town · The Pond');
+  assert.match(pond.sublabel ?? '', /^Moss · 76 RC/);
   const busy = townTile({ ...resident, residents: [resident, { ...pip, presence: { in_town: true, plan: slot } }] }, null, nowSecs);
   assert.match(busy.sublabel, /^Moss at home · 1240 RC · Pip at the bank: opening the shop, until 10:00 · 40 RC/);
 });
