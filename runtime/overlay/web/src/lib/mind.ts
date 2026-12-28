@@ -1,6 +1,14 @@
 // The Mind (xanima brain service) as the dashboard sees it: `/api/mind/*`,
 // proxied by the gateway so the per-agent bearer tokens stay on the host.
 import { apiFetch } from './api';
+import {
+  appMindShell,
+  appMindStarting,
+  moveGoesOn,
+  parseAppMind,
+  type AppMindShell,
+  type MindMove,
+} from '../pages/mind.install.logic';
 
 export interface MindBrainStats {
   brain: string;
@@ -282,6 +290,8 @@ export function probeMindCode(code: string): Promise<MindProbeResult> {
 
 /** `GET /api/mind/install`: whether this device can install, what is there, and the job. */
 export interface MindInstall {
+  /** `app` when the Android app answered (it installs the Mind it carries); absent from the gateway. */
+  via?: string;
   can_install: boolean;
   reason: string;
   installed: boolean;
@@ -307,12 +317,73 @@ export interface MindInstall {
   finished_at: string | null;
 }
 
+/** The app's own install, when this page runs inside an Android app that carries a Mind. */
+function appMind(): { shell: AppMindShell; report: MindInstall } | null {
+  const shell = appMindShell(typeof window === 'undefined' ? null : window);
+  const report = shell ? parseAppMind<MindInstall>(shell.mindStatus()) : null;
+  return shell && report ? { shell, report } : null;
+}
+
 export function getMindInstall(): Promise<MindInstall> {
+  const app = appMind();
+  if (app) return Promise.resolve(app.report);
   return apiFetch<MindInstall>('/api/mind/install');
 }
 
 export function startMindInstall(): Promise<MindInstall> {
+  const app = appMind();
+  if (app) {
+    if (!app.report.running) app.shell.mindInstall();
+    return Promise.resolve(appMindStarting(app.report));
+  }
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
+}
+
+/** What a turn of the agent opens with, and its inner life as the Mind has it (`/api/mind/turn`). */
+export interface MindTurn {
+  agent: string;
+  /** On for this agent in the Mind. */
+  enabled: boolean;
+  /** Whether the `[inner]` lines reach the agent's turn. */
+  in_turn: boolean;
+  /** The `[inner ...]` lines: mood, top need, top want. */
+  inner: string[];
+  /** Happy | Good | Okay | Low | Sad, or null. */
+  mood: string | null;
+  traits: string[];
+  /** The whole standing context a turn opens with. */
+  context: string;
+  status: string;
+  errors: string[];
+}
+
+export function getMindTurn(agent?: string): Promise<MindTurn> {
+  return apiFetch<MindTurn>(`/api/mind/turn${qs({ agent })}`);
+}
+
+/** Where each agent's move from the device's own memory stands (nothing is written). */
+export function getMindMove(): Promise<MindMove> {
+  return apiFetch<MindMove>('/api/mind/move');
+}
+
+/** Move one batch of the device's own memories into the Mind. */
+export function runMindMove(): Promise<MindMove> {
+  return apiFetch<MindMove>('/api/mind/move', { method: 'POST', body: JSON.stringify({}) });
+}
+
+/**
+ * Move everything that can be moved: a batch per call until it is done or a
+ * call moves nothing. Throws when the Mind is not answering (nothing was
+ * moved then, and the caller leaves the backend as it is).
+ */
+export async function moveMemories(onProgress?: (report: MindMove) => void): Promise<MindMove> {
+  let report = await runMindMove();
+  for (let rounds = 1; moveGoesOn(report, rounds); rounds++) {
+    onProgress?.(report);
+    report = await runMindMove();
+  }
+  onProgress?.(report);
+  return report;
 }
 
 /** One agent's traits as `POST /api/mind/traits` left them. */

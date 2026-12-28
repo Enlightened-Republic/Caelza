@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 import { getProp, patchConfig, reloadDaemon } from "@/lib/api";
-import { getMindInstall, startMindInstall, syncMindTraits } from "@/lib/mind";
+import { getMindInstall, moveMemories, startMindInstall, syncMindTraits } from "@/lib/mind";
 import { MIND_WISH, mayReload, mindStep } from "@/lib/mindKeeper.logic";
 import { getTownLink } from "@/lib/world";
 import { installBackendOps } from "@/pages/mind.install.logic";
@@ -78,6 +78,9 @@ export function MindKeeper() {
             again(asked);
             return;
           }
+          // What it remembers already comes along first. This throws when the Mind does not take the
+          // agents' keys, and then nothing is switched.
+          await moveMemories();
           await patchConfig(installBackendOps());
           await reloadDaemon();
         }

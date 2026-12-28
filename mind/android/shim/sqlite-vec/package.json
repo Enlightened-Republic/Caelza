@@ -1,0 +1,10 @@
+{
+  "name": "sqlite-vec",
+  "version": "0.0.0-caelza",
+  "private": true,
+  "description": "Caelza Mind on Android: sqlite-vec's load(), pointed at the vec0 the phone bundle carries",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": "./index.mjs",
+  "license": "MIT"
+}

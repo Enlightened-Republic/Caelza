@@ -93,7 +93,7 @@ def test_the_gateway_follows_the_services_own_rules():
     assert GATEWAY.count("require_auth(&state, &headers)") == 4
     # The health probe the module leans on lives in the memory backend.
     assert "pub async fn health_info(&self) -> Result<Value>" in XANIMA_RS
-    assert 'let url = format!("{}/health", self.settings.url);' in XANIMA_RS
+    assert 'let url = format!("{}/health", self.url());' in XANIMA_RS
     # Share and stop only from the device that hosts the Mind.
     assert "share from the device that runs it" in GATEWAY
     assert "pub(crate) fn mind_wiring" in API_MIND and "use super::api_mind::{MindWiring, mind_wiring};" in GATEWAY

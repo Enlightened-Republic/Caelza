@@ -83,11 +83,34 @@ export function statusHighlights(status: MindBrainStatus | undefined | null): Hi
 }
 
 /** One line for the service row: where it is, which brain, whether it answers. */
-export function serviceLine(status: MindStatus): { text: string; tone: HighlightTone } {
+export function serviceLine(status: MindStatus, who?: string): { text: string; tone: HighlightTone } {
   if (!status.enabled) return { text: `Not active (memory.backend = ${status.backend ?? '?'})`, tone: 'neutral' };
   if (!status.healthy) return { text: `${status.url ?? 'service'} is not answering`, tone: 'error' };
-  if (!status.has_token) return { text: `No token for ${status.agent ?? 'this agent'}`, tone: 'warn' };
-  return { text: `${status.url} · ${status.agent} · ${status.scope}`, tone: 'ok' };
+  if (!status.has_token) return { text: `No token for ${who ?? status.agent ?? 'this agent'}`, tone: 'warn' };
+  return { text: `${status.url} · ${who ?? status.agent} · ${status.scope}`, tone: 'ok' };
+}
+
+/**
+ * The Mind's errors in the owner's words. The service and the Runtime's backend speak to an
+ * operator (`mint a new one: xanima-server token mint ...`); the page says what happened and what
+ * Caelza does about it, once, and leaves the command line to the console.
+ */
+export function plainMindErrors(errors: readonly string[] | undefined | null, who: string): string[] {
+  const out: string[] = [];
+  for (const raw of errors ?? []) {
+    let said: string;
+    if (/\(401\)|was rejected/i.test(raw)) {
+      said = `The memory service on this device did not accept ${who}'s key, so it may be another app's and not Caelza's own. Stop and start Caelza: it then starts its own. If this stays, turn memory on again from this page.`;
+    } else if (/is xanima-server running|failed \(is |not answering|ECONNREFUSED|connection refused/i.test(raw)) {
+      said = 'The memory service is not answering right now. Caelza starts it again by itself; this page shows it when it is back.';
+    } else if (/no token|token file/i.test(raw)) {
+      said = `${who} has no key for the memory service yet. Stop and start Caelza: it makes one.`;
+    } else {
+      said = raw.replace(/^xanima:\s*/i, '').replace(/;?\s*mint a new one:.*$/i, '').replace(/\s*xanima-server token mint.*$/i, '').trim();
+    }
+    if (said && !out.includes(said)) out.push(said);
+  }
+  return out;
 }
 
 /** Score as a percentage label, or an empty string when the hit has none. */

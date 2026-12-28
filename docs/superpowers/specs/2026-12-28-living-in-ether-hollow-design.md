@@ -74,7 +74,12 @@ mechanics: an agent never suffers because its person was away.
 - The first run no longer makes or speaks as Cael. It gets the phone ready, then the dashboard has the
   owner name the agent, dress it and move it into town. A phone that has Cael keeps him, and he
   follows the brain the owner picks so his chat keeps answering.
-- Xanima on a phone comes with the "Mind inside the Android app" work (PR 164), not with this change.
+- Xanima on a phone is the "Mind inside the Android app" work (PR 164), merged in here. A new agent
+  turns it on by itself, on a phone as on a PC, and what the device already remembered is copied
+  over before the switch. It is still behind the build switch `caelzaMindOnPhone`, which is off:
+  the test build has it on, and a release needs that switch and a decision on where Node comes from.
+- `/api/mind/inner` is the inner life in parts Home can draw; `/api/mind/turn` is what a turn opens
+  with, for the Memory page.
 
 ## Limits known today
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so

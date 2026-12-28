@@ -14,6 +14,7 @@ PATCH_HOME = (REPO_ROOT / "runtime" / "patches" / "0005-home-procedures.patch").
 PATCH_SHARE = (REPO_ROOT / "runtime" / "patches" / "0016-mind-share.patch").read_text()
 PATCH_INSTALL = (REPO_ROOT / "runtime" / "patches" / "0017-mind-install.patch").read_text()
 PATCH_TRAITS = (REPO_ROOT / "runtime" / "patches" / "0033-mind-traits.patch").read_text()
+PATCH_MOVE = (REPO_ROOT / "runtime" / "patches" / "0065-mind-move.patch").read_text()
 PATCH_LIVING = (REPO_ROOT / "runtime" / "patches" / "0072-living-in-the-new-town.patch").read_text()
 API_MIND = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_mind.rs").read_text()
 CLIENT = (OVERLAY / "web" / "src" / "lib" / "mind.ts").read_text()
@@ -35,10 +36,10 @@ def test_patch_touches_only_the_files_it_claims():
 
 
 def test_the_page_calls_only_routes_the_gateway_mounts():
-    mounted = {route for patch in (PATCH, PATCH_HOME, PATCH_SHARE, PATCH_INSTALL, PATCH_TRAITS, PATCH_LIVING) for route in re.findall(r'"(/api/mind/[a-z]+)"', patch)}
+    mounted = {route for patch in (PATCH, PATCH_HOME, PATCH_SHARE, PATCH_INSTALL, PATCH_TRAITS, PATCH_MOVE, PATCH_LIVING) for route in re.findall(r'"(/api/mind/[a-z]+)"', patch)}
     called = set(re.findall(r"(/api/mind/[a-z]+)", CLIENT))
     assert mounted == called == {"/api/mind/status", "/api/mind/recall", "/api/mind/forget", "/api/mind/review", "/api/mind/digest",
-                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install", "/api/mind/traits", "/api/mind/inner"}
+                                 "/api/mind/share", "/api/mind/probe", "/api/mind/install", "/api/mind/traits", "/api/mind/move", "/api/mind/turn", "/api/mind/inner"}
     for handler in ("handle_mind_status", "handle_mind_recall", "handle_mind_forget",
                     "handle_mind_review_list", "handle_mind_review_decide"):
         assert f"pub async fn {handler}" in API_MIND, handler
@@ -60,7 +61,7 @@ def test_tokens_stay_on_the_host():
     assert "token" not in scrubbed.lower()
     assert "Authorization" not in CLIENT and "Bearer" not in CLIENT
     assert "require_auth(&state, &headers)" in API_MIND
-    assert API_MIND.count("require_auth(&state, &headers)") == 7, "every route (digest included) is behind the dashboard's auth"
+    assert API_MIND.count("require_auth(&state, &headers)") == 8, "every route (digest included) is behind the dashboard's auth"
     assert "XanimaMemory::new" in API_MIND and "has_token" in API_MIND
 
 

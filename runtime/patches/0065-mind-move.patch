@@ -1,0 +1,44 @@
+The memory mover: when the Mind is turned on for an agent that already
+remembers things in the Runtime's own store, those memories come along.
+
+Turning the Mind on switches `[memory] backend` to `xanima`; from then on
+what the Runtime kept in its own store is no longer read. The overlay holds
+the mover: crates/caelza-gateway/src/api_mind_move.rs reads each agent's own
+memory the way /api/memory does and writes it into that agent's brain through
+`XanimaMemory::import_entry` (crates/caelza-memory/src/xanima.rs), the calls
+the backend makes for a live turn, with the entry's own time and a
+`moved:device-memory` marker. A ledger per agent under
+`<data dir>/mind-move/` makes it safe to run twice and to resume. The source
+store is never changed. The Memory page calls it after the Mind answers and
+before it switches the backend (pages/Memory.tsx, pages/mind.install.logic.ts).
+
+Beside it, `GET /api/mind/turn` (api_mind.rs): what a turn of the agent
+opens with, read the way a turn reads it, for the Memory page.
+
+This patch registers the module and the routes (caelza-gateway lib.rs).
+
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -21,6 +21,7 @@ pub mod api_looks;
+ pub mod api_made;
+ pub mod api_mind;
+ pub mod api_mind_install;
++pub mod api_mind_move;
+ pub mod api_world;
+ pub mod api_voice;
+ pub mod api_mind_share;
+@@ -2395,6 +2396,14 @@ pub async fn run_gateway_with_plugin_webhooks(
+         )
+         // The agents' personalities as the Mind's traits (brain.innerLife.traitsByAgent).
+         .route("/api/mind/traits", post(api_mind_install::handle_traits_post))
++        // The memory mover: an agent's own memories copied into its brain when the Mind
++        // is turned on (once per agent, resumable; the source store is never changed).
++        .route(
++            "/api/mind/move",
++            get(api_mind_move::handle_move_get).post(api_mind_move::handle_move_post),
++        )
++        // What a turn of the agent opens with, for the Memory page.
++        .route("/api/mind/turn", get(api_mind::handle_mind_turn))
+         // Ether Hollow: the resident's key and presence are the gateway's,
+         // the model only acts through the ether_hollow tool.
+         .route("/api/world", get(api_world::handle_world_get))

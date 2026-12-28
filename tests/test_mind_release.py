@@ -57,7 +57,7 @@ def test_the_manifest_pins_one_commit_and_the_pack_script_reads_that_line():
 
 def test_release_yml_packs_the_mind_for_the_tag_and_attaches_it():
     assert "\n  mind:\n" in RELEASE
-    job = RELEASE[RELEASE.index("\n  mind:\n"):RELEASE.index("\n  release:\n")]
+    job = RELEASE[RELEASE.index("\n  mind:\n"):RELEASE.index("\n  mind_android:\n")]
     assert "continue-on-error: true" in job, "a broken pack never holds the Runtime's release back"
     assert 'if [ "$GITHUB_REF_TYPE" = tag ]; then ver="${GITHUB_REF_NAME#v}"; else ver="dev-${GITHUB_SHA::8}"; fi' in job, \
         "the asset is named for the tag's version like the Runtime tarballs"
@@ -71,7 +71,7 @@ def test_release_yml_packs_the_mind_for_the_tag_and_attaches_it():
     assert "name: caelza-mind\n" in job, "the artifact matches the release job's caelza-* pattern"
     assert "caelza-mind-*.tgz.sha256" in job
     release_job = RELEASE[RELEASE.index("\n  release:\n"):]
-    assert "needs: [build, windows, app, mind]" in release_job and "pattern: caelza-*" in release_job
+    assert "needs: [build, windows, app, mind, mind_android]" in release_job and "pattern: caelza-*" in release_job
     assert "caelza-mind-<version>.tgz" in release_job, "the release notes name the asset"
 
 

@@ -32,12 +32,19 @@ import tech.enlightenedrepublic.caelza.body.ShizukuShell
 import tech.enlightenedrepublic.caelza.checkin.CheckInNote
 import tech.enlightenedrepublic.caelza.checkin.CheckInWatcher
 import tech.enlightenedrepublic.caelza.guide.CaelCorpus
+import tech.enlightenedrepublic.caelza.mind.MindPort
+import tech.enlightenedrepublic.caelza.mind.MindProbe
+import tech.enlightenedrepublic.caelza.mind.MindRuntime
+import tech.enlightenedrepublic.caelza.mind.MindSetup
+import tech.enlightenedrepublic.caelza.mind.MindTraits
 import tech.enlightenedrepublic.caelza.runtime.CaelzaCli
 import tech.enlightenedrepublic.caelza.model.LlamaRuntime
 import tech.enlightenedrepublic.caelza.model.ModelServe
 import tech.enlightenedrepublic.caelza.model.ModelStore
+import tech.enlightenedrepublic.caelza.runtime.Bundled
 import tech.enlightenedrepublic.caelza.runtime.CrashLoop
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
+import tech.enlightenedrepublic.caelza.runtime.HttpFetch
 import tech.enlightenedrepublic.caelza.runtime.ProcessProber
 import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
 import tech.enlightenedrepublic.caelza.runtime.Gateway
@@ -86,6 +93,15 @@ class RuntimeService : Service() {
         val detail: String = "",
     )
 
+    /** The Mind inside the app (off unless the build allows it and the owner turned it on): whether the brain service answers on its port. */
+    data class MindState(
+        val enabled: Boolean = false,
+        val serving: Boolean = false,
+        val version: String? = null,
+        val port: Int = MindRuntime.PORT,
+        val detail: String = "",
+    )
+
     /** Nothing launched here may take the process down: an escaped exception is logged, not thrown at Android. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.e(TAG, "unhandled in the service", e) })
     private lateinit var store: RuntimeStore
@@ -101,6 +117,11 @@ class RuntimeService : Service() {
     private var modelJob: Job? = null
     private var modelProcess: Process? = null
     private val modelCrashes = CrashLoop(n = 3, windowMs = 10 * 60_000)
+    private var mindJob: Job? = null
+    private var mindProcess: Process? = null
+    @Volatile private var retiringMind: Process? = null
+    @Volatile private var mindStopping = false
+    private val mindCrashes = CrashLoop(n = 3, windowMs = 10 * 60_000)
     private val crashes = CrashLoop()
     private var lastGoodLooping = false
     @Volatile private var stopping = false
@@ -120,6 +141,7 @@ class RuntimeService : Service() {
                 rememberStartAtBoot(false)
                 stopRuntime()
                 stopModel()
+                stopMind()
                 stopBody()
                 _state.value = RuntimeState(Phase.STOPPED)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -132,6 +154,7 @@ class RuntimeService : Service() {
                 lastGoodLooping = false
                 startBody()
                 startModel()
+                startMind()
                 startRuntime()
             }
             else -> {
@@ -143,6 +166,7 @@ class RuntimeService : Service() {
                 }
                 startBody()
                 startModel()
+                startMind()
                 if (job?.isActive != true) startRuntime()
             }
         }
@@ -157,6 +181,7 @@ class RuntimeService : Service() {
     override fun onDestroy() {
         stopRuntime()
         stopModel()
+        stopMind()
         stopBody()
         scope.cancel()
         super.onDestroy()
@@ -246,6 +271,166 @@ class RuntimeService : Service() {
         }
         modelProcess = null
         _model.value = ModelState()
+    }
+
+    /**
+     * The Mind inside the app: xanima-server, the brain service, run from the app's own files
+     * beside the Runtime ([MindRuntime]). Off unless this build allows it (BuildConfig.MIND_ON_PHONE)
+     * and the owner turned memory on on this phone; then it starts before the daemon and is kept
+     * running ([superviseMind]). The daemon runs either way: without the Mind the Runtime's
+     * `xanima` backend says the service is not answering.
+     */
+    private fun startMind() {
+        if (!BuildConfig.MIND_ON_PHONE) return
+        if (mindJob?.isActive == true) return
+        val mind = MindRuntime(filesDir)
+        val version = mind.currentVersion
+        if (!mind.enabled || version == null) {
+            _mind.value = MindState(enabled = mind.enabled, detail = if (mind.enabled) "the Mind is not installed" else "")
+            return
+        }
+        mindStopping = false
+        mindCrashes.reset()
+        mindJob = scope.launch { superviseMind(mind, version) }
+    }
+
+    /**
+     * Keep the Mind running for as long as the service does.
+     *
+     * - **Whose port.** The Mind's usual port can be held by something else on the phone (a Mind
+     *   in Termux, another app's): that one answers `/health` and refuses this app's keys. The
+     *   port is ours only when our own key is accepted there ([MindProbe]). Taken by a stranger,
+     *   the Mind moves to a free port and writes where it is for the Runtime ([MindRuntime.publishUrl]);
+     *   taken by a Mind of ours that outlived a restart of the app, that one is used until it goes.
+     * - **Its keys.** Before every start the agents' keys are made sure of ([MindSetup.mintTokens]):
+     *   a new agent gets one, and an agent whose key could only read gets one that can write.
+     * - **When it exits.** It is started again. Three exits in ten minutes is a pause of a few
+     *   minutes, not the end: whatever was in the way may be gone by then.
+     */
+    private suspend fun superviseMind(mind: MindRuntime, version: String) {
+        retiringMind?.let { old ->
+            if (old.isAlive) old.waitFor(5, TimeUnit.SECONDS)
+            retiringMind = null
+        }
+        while (!mindStopping) {
+            try {
+                MindSetup(mind, HttpFetch(), cacheDir).mintTokens(version, MindSetup.agentsIn(store.configDir))
+            } catch (e: Exception) {
+                Log.w(TAG, "the Mind's keys were not checked: ${e.message}")
+            }
+            val key = mind.tokens()["main"] ?: mind.tokens().values.firstOrNull()
+            val choice = MindPort.choose(
+                saved = mind.port,
+                taken = { MindPort.taken(it) },
+                ours = { key != null && MindProbe.accepts(it, key) },
+                free = { MindPort.free() },
+            )
+            if (choice.moved) {
+                Log.w(TAG, "port ${mind.port} is held by something that is not this app's Mind; the Mind moves to ${choice.port}")
+                BugReport.append(File(store.logsDir, BugReport.INSTALL_LOG), "the Mind's port ${mind.port} is taken by another app; using ${choice.port}")
+            }
+            mind.port = choice.port
+            mind.publishUrl(choice.port)
+            if (choice.adopt) {
+                _mind.value = MindState(enabled = true, serving = true, version = version, port = choice.port, detail = "serving on :${choice.port} (already running)")
+                while (!mindStopping && key != null && MindProbe.accepts(choice.port, key)) delay(MIND_ADOPTED_POLL_MS)
+                continue
+            }
+            _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "starting")
+            val proc = try {
+                launchMind(mind, version, choice.port)
+            } catch (e: Exception) {
+                _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "could not start the Mind: ${e.message}")
+                delay(MIND_COOLDOWN_MS)
+                continue
+            }
+            mindProcess = proc
+            // Up means ours: our own key is accepted, not merely that something answers.
+            while (proc.isAlive && !(if (key != null) MindProbe.accepts(choice.port, key, 1_500) else Gateway.healthy(choice.port, 1_000))) delay(1_000)
+            if (proc.isAlive) _mind.value = MindState(enabled = true, serving = true, version = version, port = choice.port, detail = "serving on :${choice.port}")
+            val code = proc.waitFor()
+            mindProcess = null
+            if (mindStopping) return
+            val now = System.currentTimeMillis()
+            mindCrashes.recordExit(now)
+            if (mindCrashes.tripped(now)) {
+                _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "the Mind exited $code three times; trying again in ${MIND_COOLDOWN_MS / 60_000} minutes (logs/$MIND_LOG)")
+                delay(MIND_COOLDOWN_MS)
+                mindCrashes.reset()
+                continue
+            }
+            _mind.value = MindState(enabled = true, version = version, port = choice.port, detail = "exited $code; restarting")
+            delay(RESTART_DELAY_MS)
+        }
+    }
+
+    private fun launchMind(mind: MindRuntime, version: String, port: Int): Process {
+        store.logsDir.mkdirs()
+        val log = File(store.logsDir, MIND_LOG)
+        if (log.length() > LOG_ROTATE_BYTES) log.renameTo(File(store.logsDir, "$MIND_LOG.prev"))
+        val pb = ProcessBuilder(mind.serveCommand(version, port))
+            .directory(mind.dir(version))
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+        pb.environment().putAll(mind.environment(version, cacheDir))
+        return pb.start()
+    }
+
+    /**
+     * The agents' personalities as their traits in the Mind ([MindTraits]), once the gateway
+     * answers: the inner life follows who the agent is. The Mind reads its config when it starts,
+     * so when something new was written the Mind is started again, once.
+     */
+    private suspend fun syncMindTraits() {
+        if (!BuildConfig.MIND_ON_PHONE || !MindRuntime(filesDir).enabled) return
+        val port = Gateway.port(store.configDir)
+        repeat(CORPUS_HEALTH_TRIES) {
+            if (stopping) return
+            if (Gateway.healthy(port)) {
+                val token = when (val paired = GatewayPairing.forStore(store).ensureToken(port)) {
+                    is GatewayPairing.Outcome.Paired -> paired.token
+                    is GatewayPairing.Outcome.Off -> null
+                    is GatewayPairing.Outcome.Failed -> return
+                }
+                val result = MindTraits().sync(port, token)
+                Log.i(TAG, "the Mind's traits: ${result.detail}")
+                if (result.written) {
+                    BugReport.append(File(store.logsDir, BugReport.INSTALL_LOG), "${result.detail}; restarting the Mind so it reads them")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (!stopping) {
+                            stopMind()
+                            startMind()
+                        }
+                    }
+                }
+                return
+            }
+            delay(1_000)
+        }
+    }
+
+    private fun stopMind() {
+        mindStopping = true
+        mindJob?.cancel()
+        mindJob = null
+        mindProcess?.let { proc ->
+            retiringMind = proc
+            reap(proc)
+        }
+        mindProcess = null
+        _mind.value = MindState()
+    }
+
+    /**
+     * The daemon reads its memory backend when it starts: give a Mind that is on its way up a
+     * moment to answer first, so the first turn after a boot already has its memory.
+     */
+    private suspend fun awaitMind() {
+        if (mindJob?.isActive != true) return
+        repeat(MIND_WAIT_TRIES) {
+            if (stopping || _mind.value.serving || mindJob?.isActive != true) return
+            delay(500)
+        }
     }
 
     /**
@@ -436,7 +621,9 @@ class RuntimeService : Service() {
             retiring = null
         }
         val myGeneration = generation
+        installBundledRuntime()
         catchUpWithTheApp()
+        awaitMind()
         while (!stopping && myGeneration == generation) {
             val binary = store.currentBinary
             if (binary == null) {
@@ -460,6 +647,7 @@ class RuntimeService : Service() {
             refreshCaelPersona()
             corpusJob?.cancel()
             corpusJob = scope.launch { loadCaelCorpus() }
+            scope.launch { syncMindTraits() }
             scope.launch { promoteWhenStable(proc, version, myGeneration) }
             val code = withContextWait(proc)
             // A stop that happened while this waited has moved on: only this run's handle is ours to clear.
@@ -468,6 +656,46 @@ class RuntimeService : Service() {
             recordCrash("$version exited $code")
             if (_state.value.phase == Phase.HALTED) return
             delay(RESTART_DELAY_MS)
+        }
+    }
+
+    /** The bundled Runtime was looked at (and installed, or not) by this process already. */
+    @Volatile private var bundledChecked = false
+
+    /**
+     * A test build made from a branch has no release to take its Runtime from, so it carries one
+     * (`assets/bundled`, [Bundled]). Before the daemon starts, that Runtime replaces the installed
+     * one when it is another build of the same or an older release, through the guard's pipeline:
+     * its sha256 checked, a probe on a copy of the config, `last-good` kept. A released app
+     * carries nothing and this does nothing. The agent, its workspaces and the config are not touched.
+     */
+    private fun installBundledRuntime() {
+        if (bundledChecked) return
+        bundledChecked = true
+        val names = try {
+            assets.list(Bundled.DIR)?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val name = Bundled.runtimeAsset(names) ?: return
+        val version = Bundled.runtimeVersion(name) ?: return
+        if (!Bundled.shouldInstall(version, store.current.takeIf { store.currentBinary != null })) return
+        _state.value = RuntimeState(Phase.STARTING, store.current, getString(R.string.status_catching_up, version))
+        updateNotification(getString(R.string.status_catching_up, version))
+        val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
+        val dir = File(cacheDir, "bundled-runtime")
+        try {
+            synchronized(RuntimeSync.LOCK) {
+                BugReport.append(installLog, "== this build carries the Runtime $version: installing it over ${store.current ?: "nothing"}")
+                val archive = Bundled.extract(name, names, { assets.open(it) }, dir)
+                val r = ReleaseInstaller(store, prober = ProcessProber(home = filesDir), log = { BugReport.append(installLog, it) }).update(archive = archive)
+                BugReport.append(installLog, if (r.promoted) "installed ${r.version}" else "${r.version}: ${r.detail}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not install the bundled Runtime $version: ${e.message}")
+            BugReport.append(installLog, "failed: ${e.message ?: e.javaClass.simpleName}; ${store.current ?: "nothing"} starts")
+        } finally {
+            dir.deleteRecursively()
         }
     }
 
@@ -664,6 +892,14 @@ class RuntimeService : Service() {
         /** How long a version has to hold before it becomes `last-good` (the supervisor's RUNTIME_STABLE_AFTER, 600 s). */
         const val STABLE_AFTER_MS = 10 * 60_000L
         const val LOG_ROTATE_BYTES = 5L * 1024 * 1024
+        /** The Mind's log, beside daemon.log and llama-server.log. */
+        const val MIND_LOG = "mind.log"
+        /** How long the daemon's start waits for a starting Mind to answer, in half seconds. */
+        private const val MIND_WAIT_TRIES = 40
+        /** After three exits in ten minutes the Mind is tried again after this long. */
+        const val MIND_COOLDOWN_MS = 3 * 60_000L
+        /** How often a Mind of ours that was already running is looked at. */
+        private const val MIND_ADOPTED_POLL_MS = 5_000L
 
         private val _state = MutableStateFlow(RuntimeState())
         val state: StateFlow<RuntimeState> = _state
@@ -671,6 +907,8 @@ class RuntimeService : Service() {
         val body: StateFlow<BodyState> = _body
         private val _model = MutableStateFlow(ModelState())
         val model: StateFlow<ModelState> = _model
+        private val _mind = MutableStateFlow(MindState())
+        val mind: StateFlow<MindState> = _mind
 
         fun start(context: Context) = send(context, ACTION_START)
         fun stop(context: Context) = send(context, ACTION_STOP)

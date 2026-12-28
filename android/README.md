@@ -147,6 +147,143 @@ doors, and the contract against the Python server's `list-tools`
    it into Ether Hollow. No Cael is made; a phone an earlier version made
    him on keeps him, and he follows the brain the owner picks.
 
+## The Mind inside the app (off by default)
+
+A first step toward a phone that has long-term memory with no PC and no
+Termux. It is behind a build switch and no release turns it on, so the app
+people install still joins a Mind on another device.
+
+- **What runs.** One release asset, `caelza-mind-android-arm64-<version>.tar.gz`
+  ([`../mind/android/pack.py`](../mind/android/pack.py)): Node for Android arm64
+  (Termux's `nodejs-lts` build with the shared libraries it needs, started with
+  `LD_LIBRARY_PATH` so it runs from the app's files), the service from
+  `caelza-mind-<version>.tgz`, and a `better-sqlite3` answered by Node's own
+  `node:sqlite` ([`../mind/android/shim`](../mind/android/shim)), so nothing is
+  compiled on the phone. `vec0.so` is built with the NDK for 16 KB pages.
+- **Where it lives.** `files/runtime/mind/<version>/` with a `current` pointer,
+  beside the Runtime's versions and llama.cpp's (`mind/MindRuntime.kt`). The
+  brains, the tokens and the service's config are in `files/.xanima`, outside
+  the versioned directory.
+- **Who starts it.** `RuntimeService`, before the daemon, and it keeps it
+  running: an exit is a restart, three exits in ten minutes is a pause of a
+  few minutes and then another try. Its output is in `files/logs/mind.log`.
+- **Whose port.** The service's usual port is 18790, and a phone can have
+  something else on it (a Mind in Termux, another app's). That one answers
+  `/health` like ours and refuses our agents' keys, so the app does not go by
+  "something answers": a port is ours when a key this app minted is accepted
+  there (`mind/MindPort.kt`). If a stranger holds the port, the Mind moves to
+  a free one and writes where it is to `files/.xanima/caelza-mind-url`, which
+  the Runtime's memory backend reads on every call, so nothing is
+  reconfigured or restarted. *Turn on memory* finishes only when the Mind
+  serves and accepts every agent's key; otherwise it says so in plain words
+  and the backend is left alone. The gateway checks the same before it moves
+  a memory (`POST /api/mind/move` answers 409).
+- **Cael.** On a PC Cael's key for the Mind only reads, so with the Mind on
+  his manual has nowhere to live. In this build, on the phone, his key can
+  write (an older read-only key is replaced at the next start), and his
+  manual is moved into his own private brain like any other memory. He still
+  has no inner life. PC installs are unchanged.
+- **The inner life.** The agent's personality (the first run's pick) becomes
+  its traits in the Mind: the app asks the gateway's `POST /api/mind/traits`
+  before the Mind first starts, and again after a start for an install from
+  before, restarting the Mind once if something new was written. The Memory
+  page shows what the agent's turn opens with (`GET /api/mind/turn`, read
+  the way a turn reads it), and Home draws its mood, needs and wants
+  (`GET /api/mind/inner`).
+- **How it is turned on.** Making an agent turns it on by itself (the
+  dashboard's `MindKeeper`), and so does the Memory page's *Turn on memory*.
+  Both ask the app through `window.caelzaShell.mindInstall()`; `mind/MindSetup.kt` unpacks the
+  archive, mints one token per agent into `.xanima/tokens`, turns on the inner
+  life in the service's `config.json` and flips the switch file; the page then
+  sets `memory.backend = "xanima"` as it does on a PC.
+
+Build the app with the switch on (a debug build; it will not install over a
+release-signed app):
+
+```sh
+./gradlew assembleDebug -PcaelzaMindOnPhone=true
+```
+
+`.github/workflows/mind-android.yml` packs the archive on every change, runs it
+under Android's own linker on an arm64 runner, and keeps the archive and that
+debug APK as artifacts. To try the archive on a phone without the app:
+
+```sh
+adb push caelza-mind-android-arm64-<version>.tar.gz /data/local/tmp/mind.tar.gz
+adb push mind/android/smoke.mjs /data/local/tmp/smoke.mjs
+adb shell 'cd /data/local/tmp && rm -rf cm && mkdir cm && tar -xzf mind.tar.gz -C cm && \
+  R=/data/local/tmp/cm; HOME=/data/local/tmp TMPDIR=/data/local/tmp LD_LIBRARY_PATH=$R/lib \
+  OPENSSL_CONF=$R/etc/openssl.cnf SSL_CERT_FILE=$R/etc/cert.pem SSL_CERT_DIR=$R/etc/certs OPENSSL_MODULES=$R/lib/ossl-modules \
+  $R/bin/node smoke.mjs --cli $R/mind/node_modules/xanima-server/dist/cli.js --require-vec'
+```
+
+The environment matters. This Node is Termux's build and has Termux's paths
+compiled in. On a phone that has Termux installed, Termux's `openssl.cnf` is
+there but belongs to another app, and without `OPENSSL_CONF` node stops at
+startup with `OpenSSL configuration error ... Permission denied`. The bundle
+carries an `etc/openssl.cnf` that sets nothing; the app names it for every
+process it starts (`MindRuntime.environment`), and the workflow's smoke job
+runs beside an unreadable Termux `openssl.cnf` to keep it so.
+
+In the debug app, an archive pushed to `files/caelza-mind-android-arm64.tar.gz`
+(`adb shell run-as tech.enlightenedrepublic.caelza cp /data/local/tmp/mind.tar.gz files/caelza-mind-android-arm64.tar.gz`)
+is installed instead of a release's, so it can be tried before a release holds one.
+
+### The memories that were there before
+
+Turning the Mind on switches the Runtime's memory to it. What the agent
+already remembered is in the Runtime's own store (`files/.caelza`, SQLite)
+and would be left behind, so the gateway copies it first
+(`GET|POST /api/mind/move`, `runtime/overlay/crates/caelza-gateway/src/api_mind_move.rs`):
+
+- It reads each agent's own memory the way `/api/memory` does and writes each
+  entry into that agent's brain with the calls the `xanima` backend makes for
+  a live turn: a conversation turn as an episode, anything else as a node,
+  with its category, kind and importance.
+- A moved memory says where it came from (the tag `moved:device-memory`, or
+  `meta.source` on an episode) and when it was first written (the tag
+  `at:<time>`, or `meta.original_timestamp`). The Mind stamps its own time on
+  what it writes and takes none from a caller, so inside the Mind a moved
+  memory is as old as the move.
+- A ledger per agent, `files/.caelza/mind-move/<agent>.json`, records what was
+  moved. A second run sends nothing; a run that failed part-way carries on
+  from the ledger. The old store is never changed or deleted.
+- The Memory page runs it after the Mind answers and before it switches the
+  backend, and shows the counts. If the Mind is not answering, nothing is
+  switched.
+- A brain whose token is read-only takes nothing, and the page says so. That
+  is Cael: his token carries `read` alone, here as on a PC.
+
+### A test build that installs over the released app
+
+A phone that has the released app has an agent in it, and a debug-signed APK
+cannot replace that app. `release.yml` can build one that can, from a branch,
+without making a release:
+
+```sh
+gh workflow run release.yml --ref <branch> -f mind_test=true
+```
+
+That run builds the Runtime and the Mind from the branch and then the app
+(`app_mind_test`) with the Mind switched on, signed with the release key. The
+result is the workflow artifact `mind-test-app`, nothing else: no tag, no
+release, and the app's own Update never offers it.
+
+- **Version.** `<manifest version>-mind.<run number>`, with the versionCode of
+  the manifest's version (`0.8.15-mind.7` is 8015). Android installs an APK
+  over one with the same versionCode when the signing key is the same, and
+  refuses only a lower one. The next real release has a higher code, so the
+  app's Update offers it and it installs over the test build.
+- **What it carries.** The run's own Runtime and Mind are inside the APK
+  (`assets/bundled`, `runtime/Bundled.kt`), because a branch build has no
+  release to download them from. On its first start the app installs the
+  bundled Runtime over the installed one through the guard (checksum, probe,
+  `last-good` kept); *Turn on memory* installs the bundled Mind. The agent,
+  its workspaces and its config are not touched. The APK is about 90 MB.
+- **Going back.** Installing the released APK of the same version again is
+  not a downgrade and Android allows it; the Runtime the test build installed
+  stays until the next release replaces it.
+
 ## targetSdk 28, on purpose
 
 From API 29 on, Android refuses to execute a binary the app wrote into its own
