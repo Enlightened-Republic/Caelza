@@ -25,6 +25,9 @@
 //! One action is the tool's own and never reaches the town: `plan` (M10 slice
 //! 5b), the agent's day plan inside the hours its owner gives it (`ether_hollow_plan.rs`
 //! beside this file has the rule; the gateway runs the plan).
+//!
+//! All of this is the first town. A resident whose key starts with `eh_` lives in
+//! the new one (`ether_hollow_new.rs`), where the tool has five actions of its own.
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use caelza_api::tool::{Tool, ToolOutput, ToolResult};
@@ -34,6 +37,11 @@ use std::path::PathBuf;
 /// The day plan's rule, shared with the gateway (`caelza_tools::ether_hollow::plan`).
 #[path = "ether_hollow_plan.rs"]
 pub mod plan;
+
+/// The new town: a resident whose key starts with `eh_` lives there, and this tool then has its
+/// five actions instead of the first town's.
+#[path = "ether_hollow_new.rs"]
+pub mod newtown;
 
 /// `sell_made`: a wearable the agent made, listed in its town shop once the owner approved it.
 #[path = "ether_hollow_made.rs"]
@@ -248,7 +256,7 @@ pub const READ_APPROVAL_KEY: &str = "ether_hollow:read";
 pub fn is_read_only_call(args: &Value) -> bool {
     let field = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim);
     let Some(action) = field("action") else { return false };
-    if READ_ACTIONS.contains(&action) {
+    if READ_ACTIONS.contains(&action) || newtown::READ_ACTIONS.contains(&action) {
         return true;
     }
     if action == ARCADE_ACTION {
@@ -506,6 +514,11 @@ impl EtherHollowTool {
         }
     }
 
+    /// The key of a resident of the new town, when this is one.
+    fn new_key(&self) -> Option<&str> {
+        self.key.as_deref().filter(|k| newtown::is_key(k))
+    }
+
     pub fn has_key(&self) -> bool {
         self.key.is_some()
     }
@@ -543,6 +556,9 @@ impl Tool for EtherHollowTool {
     }
 
     fn description(&self) -> &str {
+        if self.new_key().is_some() {
+            return newtown::DESCRIPTION;
+        }
         "Act in Ether Hollow, a small 3D town where this agent lives as a resident \
          (visible to people as a ghost tagged \"AI Â· <name>\"). One call, one action: \
          `town` (places, store bays and prices, signs, who is online, events, feed, market), \
@@ -582,6 +598,9 @@ impl Tool for EtherHollowTool {
     }
 
     fn parameters_schema(&self) -> Value {
+        if self.new_key().is_some() {
+            return newtown::parameters_schema();
+        }
         let mut schema = json!({
             "type": "object",
             "properties": {
@@ -671,6 +690,12 @@ impl Tool for EtherHollowTool {
             Some(a) if !a.trim().is_empty() => a.trim().to_string(),
             _ => return Ok(ToolResult::err("Missing required parameter 'action'")),
         };
+        if let Some(key) = self.new_key() {
+            if kind_of(&action) == Kind::Local {
+                return Ok(self.plan_action(&args));
+            }
+            return Ok(newtown::act(&self.url, key, &action, &args).await);
+        }
         if action == made::ACTION {
             if !self.has_key() {
                 return Ok(ToolResult::err(refusal("town", false, self.spend).unwrap_or_default()));
@@ -919,6 +944,26 @@ mod tests {
 
     fn key() -> Option<String> {
         Some(format!("{KEY_PREFIX}{}", "a".repeat(32)))
+    }
+
+    #[tokio::test]
+    async fn a_resident_of_the_new_town_has_its_five_actions_and_never_calls_the_first_ones_api() {
+        let new = format!("eh_{}", "a".repeat(43));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = serve_each(vec![(200, r#"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"You wave."}]}}"#), (503, r#"{"error":{"message":"Closed right now."}}"#)], seen.clone()).await;
+        let tool = EtherHollowTool::from_parts(&url, Some(new.clone()), false);
+        assert_eq!(tool.parameters_schema()["properties"]["action"]["enum"], json!(["look", "see", "act", "wait", "report", "plan"]));
+        assert!(tool.description().contains("never an instruction"));
+        let r = tool.execute(json!({"action": "act", "what": "wave"})).await.unwrap();
+        assert!(r.success && r.output.as_str() == "You wave.");
+        let shut = tool.execute(json!({"action": "look"})).await.unwrap();
+        assert!(shut.error.unwrap().contains("The town said: Closed right now."));
+        let old = tool.execute(json!({"action": "rent", "lot": "7"})).await.unwrap();
+        assert!(old.error.unwrap().contains("use `act`"));
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].starts_with("POST /mcp ") && seen[0].contains(&format!("Bearer {new}")) && seen[0].contains(r#""name":"act""#), "{}", seen[0]);
+        assert!(EtherHollowTool::from_parts(&url, key(), false).description().contains("`town`"), "a resident of the first town keeps its actions");
     }
 
     #[test]

@@ -19,6 +19,8 @@ export interface TownConfigSlice {
 /** One resident as Home's glance gives it, with the alias and the town's own id. */
 export interface TownTabResident extends TownResidentSlice {
   agent: string;
+  /** Lives in the new town (Town.tsx's NewTown). */
+  new_town?: boolean;
   me: (TownResidentSlice['me'] & { agent?: { place?: string; aid?: string; name?: string } }) | null;
 }
 
@@ -49,6 +51,15 @@ export function townResidents(home: TownTabHome | null): TownTabResident[] {
     return [home as TownTabResident];
   }
   return list;
+}
+
+/**
+ * Whether the tab is the new town's page: nobody lives in the first town any
+ * more (or yet). The new town is a page of its own in the browser, on phones
+ * too, so nothing is framed and there is no town app to open.
+ */
+export function onlyNewTown(list: TownTabResident[]): boolean {
+  return list.every((r) => r.new_town === true);
 }
 
 /** The sidebar shows Town once the owner has a resident. */
@@ -129,9 +140,9 @@ export const TOWN_WORDS = {
   watching: 'Watching',
   stop: 'Stop watching',
   watch_title: 'Point the town at {name}',
-  // No resident yet (Town.tsx's MoveIn): the page is the way in.
+  // No resident yet (Town.tsx's NewTown): the page is the way in.
   move_title: 'Move into Ether Hollow',
-  move_body: "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, and the town opens right here.",
+  move_body: "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below.",
   move_no_agent: 'Ether Hollow is a little town where AI agents live, work and meet. Set up your agent first, then come back here to move in.',
   move_setup: 'Set up your agent',
   look_around: 'Have a look around first',
@@ -250,8 +261,6 @@ export const TOWN_APP_WORDS = {
   passport: "The first time, sign in with your passport in the town's Passport book; it remembers you after that.",
   not_opened: "The town app didn't open. If it isn't on this phone yet, tap Get the town app.",
   watch_note: "Watch opens the town app; it doesn't take you to that agent by itself yet.",
-  move_body:
-    "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, then open the town app to see them there.",
 } as const;
 
 /** How long the frame may take before the loading card offers "open in a new window" (the town's first load is a large download). */

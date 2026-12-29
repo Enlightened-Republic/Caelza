@@ -150,6 +150,10 @@ export interface WorldState {
   /** The resident's own table, for the spending switch's write. */
   spend_path: string;
   registered: boolean;
+  /** Lives in the new town (a connection key, `eh_…`); absent from an older gateway. */
+  new_town?: boolean;
+  /** Where the owner makes connection keys. */
+  town_page?: string;
   /** null when the town could not be asked. */
   open: boolean | null;
   presence: WorldPresence;
@@ -216,6 +220,22 @@ export function registerWorld(body: WorldRegisterBody, agent?: string): Promise<
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  });
+}
+
+export interface WorldConnectResult {
+  saved: boolean;
+  name: string;
+  place: string;
+  alias: string;
+}
+
+/** Move an agent into the new town with the connection key its owner made there. The answer never holds the key. */
+export function connectWorld(key: string, replace: boolean, agent?: string): Promise<WorldConnectResult> {
+  return apiFetch<WorldConnectResult>('/api/world/connect' + q(agent), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, replace }),
   });
 }
 
@@ -319,6 +339,7 @@ export interface WorldHomeResident {
   agent: string;
   name: string;
   registered: boolean;
+  new_town?: boolean;
   spend: boolean;
   presence: WorldPresence;
   wake: WorldWake;

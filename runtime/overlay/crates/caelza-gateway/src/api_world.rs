@@ -119,6 +119,15 @@
 //! hours keeps it home until they end (`home_until` in the `.used.json`
 //! file); "Send to town" lifts that. Off: none of it runs, and a visit this
 //! started ends at the next tick.
+//!
+//! The new town (`caelza_tools::ether_hollow::newtown`): the owner makes a
+//! connection key on the town's page `/ai` and pastes it on the card
+//! (`POST /api/world/connect`). A key that starts with `eh_` says the resident
+//! lives there. Its body walks out when the agent wakes and goes home to sleep
+//! by itself, so there is no presence to keep and no visit to begin; the waker
+//! reads `/ai/peek`, and the day plan and the check-ins only wake the agent.
+//! Everything else on this page is the first town's: `call_town` answers those
+//! itself (410) and the new key never goes to the first town's API.
 use super::AppState;
 use super::api::require_auth;
 use super::api_config;
@@ -131,7 +140,7 @@ use axum::{
 };
 use caelza_config::schema::EtherHollowConfig;
 use caelza_memory::MemoryCategory;
-use caelza_tools::ether_hollow::plan;
+use caelza_tools::ether_hollow::{newtown, plan};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -345,6 +354,9 @@ pub fn beat_is_fatal(status: u16) -> bool {
 
 /// One call to the town. `key` None → no bearer (register, the public GET).
 async fn call_town(url: &str, key: Option<&str>, body: Option<&Value>) -> Result<(u16, Value), String> {
+    if let Some(k) = key.filter(|k| newtown::is_key(k)) {
+        return Ok(new_town_answers(url, k, body).await);
+    }
     let client = caelza_config::schema::build_runtime_proxy_client_with_timeouts(
         SERVICE_KEY,
         CALL_TIMEOUT_SECS,
@@ -368,6 +380,30 @@ async fn call_town(url: &str, key: Option<&str>, body: Option<&Value>) -> Result
         json!({ "text": text.chars().take(ERROR_QUOTE).collect::<String>() })
     });
     Ok((status, value))
+}
+
+/// What a part of this page made for the first town hears about a resident of the new one.
+pub const FIRST_TOWN_ONLY: &str = "This belongs to Ether Hollow's first town. In the new one your agent does it itself: ask your agent.";
+
+/// `me` from a look at the new town that doesn't wake the body; everything else is the first town's.
+async fn new_town_answers(url: &str, key: &str, body: Option<&Value>) -> (u16, Value) {
+    if body.and_then(|b| b.get("action")).and_then(Value::as_str) != Some("me") {
+        return (410, json!({"error": FIRST_TOWN_ONLY}));
+    }
+    match newtown::peek(url, key).await {
+        Ok(p) => (200, new_me(&p)),
+        Err((0, _)) => (503, json!({"error": newtown::explain(0, "", url)})),
+        Err((status, said)) => (status, json!({"error": if said.is_empty() { newtown::explain(status, "", url) } else { said }})),
+    }
+}
+
+/// The passport's shape for a resident of the new town: who and where, nothing about money.
+pub fn new_me(p: &newtown::Peek) -> Value {
+    let mut me = json!({"agent": {"name": p.name, "place": p.place}, "connected": p.connected});
+    if p.held {
+        me["timeout"] = json!({});
+    }
+    me
 }
 
 fn town_said(value: &Value) -> String {
@@ -402,6 +438,11 @@ struct Resident {
 }
 
 impl Resident {
+    /// Lives in the new town.
+    fn new_town(&self) -> bool {
+        self.key.as_deref().is_some_and(newtown::is_key)
+    }
+
     /// The hours it keeps: the owner's grid, or all day when it lives here and there is none.
     fn hours_kept(&self) -> Vec<String> {
         plan::effective_hours(&self.hours, self.lives_here)
@@ -503,8 +544,12 @@ pub async fn handle_world_get(State(state): State<AppState>, headers: HeaderMap,
     };
     let town = resident_for(&state, &alias);
     let wake_on = town.wake;
-    let open = match call_town(&town.url, None, None).await {
-        Ok((200, v)) => v.get("open").and_then(Value::as_bool),
+    // The first town says whether it is open; the new one says it in the answer about the resident.
+    let open = match &town.key {
+        Some(k) if !newtown::is_key(k) => match call_town(&town.url, None, None).await {
+            Ok((200, v)) => v.get("open").and_then(Value::as_bool),
+            _ => None,
+        },
         _ => None,
     };
     let (me, me_error) = match &town.key {
@@ -526,6 +571,8 @@ pub async fn handle_world_get(State(state): State<AppState>, headers: HeaderMap,
         "spend": town.spend,
         "spend_path": town.path,
         "registered": town.key.is_some(),
+        "new_town": town.new_town(),
+        "town_page": newtown::page(&town.url),
         "open": open,
         "presence": snapshot(&alias),
         "me": me,
@@ -611,37 +658,7 @@ pub async fn handle_world_register(
             );
         }
     };
-    // A second resident has its own table, made through the config API's
-    // map-key handler first (the reserved-alias rule and the validation are its).
-    let mut table_error: Option<String> = None;
-    if town.path != "/ether_hollow" {
-        let made = api_config::handle_map_key(
-            State(state.clone()),
-            principal.clone(),
-            Query(api_config::MapKeyQuery { path: "ether_hollow.residents".to_string(), key: alias.clone() }),
-        )
-        .await;
-        if !made.status().is_success() {
-            let status = made.status();
-            let text = match axum::body::to_bytes(made.into_body(), 64 * 1024).await {
-                Ok(bytes) => String::from_utf8_lossy(&bytes).chars().take(ERROR_QUOTE).collect::<String>(),
-                Err(_) => String::new(),
-            };
-            table_error = Some(format!("the resident's table could not be made ({status}): {text}"));
-        }
-    }
-    // The write goes through the config API's own handler: validation, the
-    // secret encrypted on disk, the reload scheduled, all as a PATCH would.
-    let written = match table_error {
-        None => api_config::handle_patch(
-            State(state.clone()),
-            principal,
-            headers,
-            Json(register_ops(&town.path, &key, &name)),
-        )
-        .await,
-        Some(e) => error_response(StatusCode::INTERNAL_SERVER_ERROR, e),
-    };
+    let written = save_resident(&state, principal, headers, &town, &alias, &key, &name).await;
     let saved = written.status().is_success();
     let mut out = json!({
         "registered": true,
@@ -674,6 +691,116 @@ pub async fn handle_world_register(
     Json(out).into_response()
 }
 
+/// Write a resident's key and name into its own table of the config.
+async fn save_resident(
+    state: &AppState,
+    principal: RequestPrincipal,
+    headers: HeaderMap,
+    town: &Resident,
+    alias: &str,
+    key: &str,
+    name: &str,
+) -> Response {
+    // A second resident has its own table, made through the config API's
+    // map-key handler first (the reserved-alias rule and the validation are its).
+    let mut table_error: Option<String> = None;
+    if town.path != "/ether_hollow" {
+        let made = api_config::handle_map_key(
+            State(state.clone()),
+            principal.clone(),
+            Query(api_config::MapKeyQuery { path: "ether_hollow.residents".to_string(), key: alias.to_string() }),
+        )
+        .await;
+        if !made.status().is_success() {
+            let status = made.status();
+            let text = match axum::body::to_bytes(made.into_body(), 64 * 1024).await {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).chars().take(ERROR_QUOTE).collect::<String>(),
+                Err(_) => String::new(),
+            };
+            table_error = Some(format!("the resident's table could not be made ({status}): {text}"));
+        }
+    }
+    // The write goes through the config API's own handler: validation, the
+    // secret encrypted on disk, the reload scheduled, all as a PATCH would.
+    match table_error {
+        None => api_config::handle_patch(
+            State(state.clone()),
+            principal,
+            headers,
+            Json(register_ops(&town.path, key, name)),
+        )
+        .await,
+        Some(e) => error_response(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// `POST /api/world/connect` ← `{key, replace?}`: the connection key the owner made on the new
+/// town's page. The town says whose it is before it is saved; the key is in no answer.
+pub async fn handle_world_connect(
+    State(state): State<AppState>,
+    principal: RequestPrincipal,
+    headers: HeaderMap,
+    Query(q): Query<AgentQuery>,
+    raw: axum::body::Bytes,
+) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let body = match parse_body(&raw) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let alias = match alias_of(&state, &q) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    if !state.config.read().agents.contains_key(&alias) {
+        return error_response(StatusCode::BAD_REQUEST, format!("`{alias}` is not an agent in the config"));
+    }
+    let town = resident_for(&state, &alias);
+    let replace = body.get("replace").and_then(Value::as_bool).unwrap_or(false);
+    if town.key.is_some() && !replace {
+        return error_response(StatusCode::CONFLICT, "this agent already has a key for Ether Hollow; send {\"replace\": true} to put this one in its place");
+    }
+    let key = body.get("key").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if !newtown::is_key(&key) {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            format!("That is not a connection key. It starts with eh_ and is {} characters long. Make one at {}.", newtown::KEY_LEN, newtown::page(&town.url)),
+        );
+    }
+    let who = match newtown::peek(&town.url, &key).await {
+        Ok(p) => p,
+        Err((status, said)) => return error_response(StatusCode::BAD_GATEWAY, newtown::explain(status, &said, &town.url)),
+    };
+    let name = if who.name.trim().is_empty() { alias.clone() } else { who.name.trim().to_string() };
+    // A visit to the first town ends with its key.
+    with_presence(&alias, |p| {
+        p.generation += 1;
+        p.in_town = false;
+        p.lives = false;
+    });
+    let written = save_resident(&state, principal, headers, &town, &alias, &key, &name).await;
+    if !written.status().is_success() {
+        return error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("The key could not be saved ({}). Nothing changed; try again.", written.status()),
+        );
+    }
+    // What the first town said is not this one's.
+    with_wake(&alias, |w| {
+        w.seen = Seen::default();
+        w.pending.clear();
+        w.pending_news.clear();
+    });
+    if let Ok(mut g) = glance().lock() {
+        g.remove(&alias);
+    }
+    let at = now_secs();
+    remember(&state, &alias, format!("registered:{at}"), owner_episode(at, &format!("I moved into the new Ether Hollow as \"{name}\".")));
+    Json(json!({"saved": true, "name": name, "place": who.place, "alias": alias, "restart_needed": true})).into_response()
+}
+
 pub async fn handle_world_enter(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -697,6 +824,9 @@ pub async fn handle_world_enter(
             StatusCode::CONFLICT,
             "no resident key: register the resident first",
         );
+    }
+    if town.new_town() {
+        return error_response(StatusCode::CONFLICT, "In the new town your agent comes out by itself when it wakes up. Wake it instead.");
     }
     let minutes = clamp_minutes(body.get("minutes").and_then(Value::as_u64));
     // The owner sends it back: a "Bring back" that kept a resident who lives here home is over.
@@ -853,6 +983,8 @@ pub struct Seen {
     pub mentioned: BTreeSet<String>,
     /// RSVP'd events that already raised an EventSoon.
     pub events: BTreeSet<String>,
+    /// The new town's news that already woke the agent, as a hash.
+    pub peeked: Option<u64>,
 }
 
 /// One reason to wake the agent.
@@ -1758,6 +1890,7 @@ async fn glance_at(town: &Resident) -> Value {
         "agent": town.agent,
         "name": town.name,
         "registered": town.key.is_some(),
+        "new_town": town.new_town(),
         "spend": town.spend,
         "presence": snapshot(&town.agent),
         "wake": wake_snapshot(&town.agent),
@@ -1958,7 +2091,12 @@ async fn plan_tick(state: &AppState, town: &Resident) -> bool {
         }
         with_planner(&alias, |p| p.last_started = Some(format!("{day} planning")));
         let want = top_want(state, &alias).await;
-        let prompt = plan::planning_prompt(&town.name, today, &spans, plan::budget_left(town.visits_month, &used, &month), want.as_deref());
+        let left = plan::budget_left(town.visits_month, &used, &month);
+        let prompt = if town.new_town() {
+            newtown::planning_prompt(&town.name, today, &spans, left, want.as_deref())
+        } else {
+            plan::planning_prompt(&town.name, today, &spans, left, want.as_deref())
+        };
         let reason = format!("time to plan your day in town ({})", plan::hours_text(&spans, plan::weekday(today)));
         let _ = wake_with_prompt(state, &alias, reason, prompt).await;
         return true;
@@ -1977,6 +2115,13 @@ async fn start_slot(state: &AppState, town: &Resident, slot: &plan::Slot, now_mi
     // A visit of the owner's already under way stays the owner's, and a
     // resident who lives here is kept in town by the planner; otherwise the
     // plan's own visit, which ends at the slot's end.
+    if town.new_town() {
+        let want = top_want(state, &alias).await;
+        let prompt = newtown::slot_prompt(&town.name, slot, &end_text, want.as_deref());
+        let reason = format!("your day plan: {} at {}, {}-{}", slot.doing, slot.place, slot.at, end_text);
+        let _ = wake_with_prompt(state, &alias, reason, prompt).await;
+        return;
+    }
     if !town.lives_here && !snapshot(&alias).in_town {
         let started = with_presence(&alias, |p| {
             let g = begin_visit(p, minutes, now_secs());
@@ -2061,6 +2206,10 @@ async fn lives_presence(state: &AppState, town: &Resident) -> Option<u32> {
     }
     if used.home_until.take().is_some() {
         let _ = plan::save_used(&root, &alias, &used);
+    }
+    // In the new town the body comes out when the agent wakes: there is no visit to keep.
+    if town.new_town() {
+        return Some(to_end);
     }
     let minutes = plan::lives_visit_minutes(to_end);
     let started = with_presence(&alias, |p| {
@@ -2163,7 +2312,11 @@ async fn lives_checkin(state: &AppState, town: &Resident, to_end: u32) {
     let later = plan::slots_left(plans.days.get(&plan::day_key(now_local.date())), plan::minute_of(now_local), &used);
     let want = top_want(state, &alias).await;
     let until = until_text(now_local, to_end);
-    let prompt = plan::checkin_prompt(&town.name, now_local, until.as_deref(), town.checkin_minutes, want.as_deref(), &news, &later, left - 1);
+    let prompt = if town.new_town() {
+        newtown::checkin_prompt(&town.name, now_local, town.checkin_minutes, want.as_deref(), &later, left - 1)
+    } else {
+        plan::checkin_prompt(&town.name, now_local, until.as_deref(), town.checkin_minutes, want.as_deref(), &news, &later, left - 1)
+    };
     let reason = format!("your check-in ({})", plan::every_text(town.checkin_minutes));
     let task_state = state.clone();
     tokio::spawn(async move {
@@ -2229,6 +2382,9 @@ async fn waker_loop(state: AppState) {
 /// (none within MIN_GAP of its last wake, or while one runs: they wait).
 async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, WakeNews)> {
     let key = town.key.clone()?;
+    if town.new_town() {
+        return peek_resident(town, &key).await.map(|why| (why, WakeNews::default()));
+    }
     let mut errors = Vec::new();
     let read = |action: &str| {
         let url = town.url.clone();
@@ -2299,6 +2455,45 @@ async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, Wak
         })
         .collect();
     Some((reason_text(&due), WakeNews { items: brief, attend }))
+}
+
+/// The new town's side of it: why to wake the resident now, if somebody or something there is new.
+async fn peek_resident(town: &Resident, key: &str) -> Option<String> {
+    let answer = newtown::peek(&town.url, key).await;
+    let now = now_secs();
+    if let Ok(p) = &answer {
+        remember_me(&town.agent, new_me(p));
+    }
+    with_wake(&town.agent, |w| {
+        w.last_poll = Some(now);
+        match answer {
+            Ok(p) => {
+                w.last_error = None;
+                peek_due(w, &p, now)
+            }
+            Err((status, said)) => {
+                w.last_error = Some(newtown::explain(status, &said, &town.url));
+                None
+            }
+        }
+    })
+    .flatten()
+}
+
+/// The reason a look at the new town gives to wake now: once for the same news, not within MIN_GAP
+/// of the last wake nor while one runs (then the next look gives it).
+pub fn peek_due(w: &mut Wake, p: &newtown::Peek, now: u64) -> Option<String> {
+    let Some(why) = newtown::reason(p) else {
+        w.seen.peeked = None;
+        return None;
+    };
+    let mark = fnv(&p.text);
+    let recent = w.last_at.is_some_and(|t| now.saturating_sub(t) < MIN_GAP.as_secs());
+    if w.seen.peeked == Some(mark) || recent || w.waking {
+        return None;
+    }
+    w.seen.peeked = Some(mark);
+    Some(why)
 }
 
 /// Wake the resident agent `alias` now with `reason`: the job made or re-prompted, then run.
@@ -2384,6 +2579,7 @@ async fn wake_inner(state: &AppState, alias: &str, reason: &str, what: &Prompt) 
         return Err(format!("`{agent}` is not a resident of Ether Hollow yet"));
     }
     let prompt = match what {
+        Prompt::Town(_) if town.new_town() => newtown::wake_prompt(&town.name, reason),
         Prompt::Town(news) => wake_prompt(&town.name, reason, news),
         Prompt::Own(p) => p.clone(),
     };
@@ -2832,6 +3028,32 @@ pub async fn handle_wardrobe_town(State(state): State<AppState>, headers: Header
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_new_town_wakes_once_for_the_same_news_and_not_too_often() {
+        let mut w = Wake::default();
+        let peek = |news: u64, text: &str| newtown::Peek { news, text: text.to_string(), ..Default::default() };
+        assert_eq!(peek_due(&mut w, &peek(1, "a"), 1_000).as_deref(), Some("something happened around you"));
+        w.last_at = Some(1_000);
+        assert_eq!(peek_due(&mut w, &peek(1, "a"), 5_000), None, "the same news");
+        assert_eq!(peek_due(&mut w, &peek(2, "ab"), 1_300), None, "too soon");
+        assert!(peek_due(&mut w, &peek(2, "ab"), 1_600).is_some(), "it was not lost");
+        assert_eq!(peek_due(&mut w, &peek(0, ""), 9_000), None);
+        w.waking = true;
+        assert_eq!(peek_due(&mut w, &peek(1, "c"), 9_000), None, "a wake is running");
+    }
+
+    #[tokio::test]
+    async fn a_key_of_the_new_town_never_goes_to_the_first_ones_api() {
+        let key = format!("eh_{}", "a".repeat(43));
+        // Nothing listens there: an answer means nothing was asked.
+        let (status, v) = call_town("http://127.0.0.1:9/api/agent", Some(&key), Some(&json!({"action": "rent"}))).await.unwrap();
+        assert_eq!((status, town_said(&v).as_str()), (410, FIRST_TOWN_ONLY));
+        let (status, _) = call_town("http://127.0.0.1:9/api/agent", Some(&key), Some(&json!({"action": "me"}))).await.unwrap();
+        assert_eq!(status, 503);
+        let me = new_me(&newtown::Peek { name: "Moss".into(), place: "in City Hall".into(), held: true, ..Default::default() });
+        assert_eq!(me, json!({"agent": {"name": "Moss", "place": "in City Hall"}, "connected": false, "timeout": {}}));
+    }
+
     use super::*;
 
     #[test]

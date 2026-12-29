@@ -162,7 +162,6 @@ def test_developer_wording_in_simple_is_reworded_or_moved_to_advanced():
     assert "Your agent lives in this phone. Link another phone and it can look after that one too." in BODIES
     assert "The apps on the phone, by their Android names." in BODIES
     assert "SIMPLE_WORDS.home_new" in CONNECT
-    assert "SIMPLE_WORDS.town_new" in WORLD
     assert "SIMPLE_WORDS.town_wake_note" in WORLD
     assert "{simple ? null : (" in CONNECTIONS and "data-free-relay" in CONNECTIONS
     assert "'agent.compact_mode': 'Smaller text'," in I18N

@@ -119,7 +119,7 @@ def test_the_tool_refuses_before_the_network_what_is_not_the_models():
 def test_the_gateway_keeps_the_key_and_the_presence():
     # Registration writes through the config API's own PATCH handler.
     assert "api_config::handle_patch(" in API
-    assert "Json(register_ops(&town.path, &key, &name))," in API
+    assert "Json(register_ops(&town.path, key, name))," in API
     # The key and the name under the resident's own table; the switch is the town's.
     assert '"path": format!("{path}/key")' in API and '"path": format!("{path}/name")' in API
     assert '"path": "/ether_hollow/enabled"' in API
@@ -136,9 +136,9 @@ def test_the_gateway_keeps_the_key_and_the_presence():
     assert 'Some(&json!({"action": "here"}))' in API and API.count('{"action": "leave"}') == 3
     # The key is read live at every beat, so a removed key stops the ghost.
     assert "let Some(key) = live_key(&state, &alias) else {" in API
-    # Twelve routes, every one behind pairing: get, register, enter, leave, wake, lots, rent, rent/pay, redeem, home,
+    # Thirteen routes, every one behind pairing: get, register, connect (the new town's key), enter, leave, wake, lots, rent, rent/pay, redeem, home,
     # and the Shop's store items (patch 0036): wardrobe/buy, wardrobe/town.
-    assert API.count("require_auth(&state, &headers)") == 12
+    assert API.count("require_auth(&state, &headers)") == 13
     assert "caelza_log::record!" not in API
 
 
@@ -167,9 +167,9 @@ def test_the_door_is_on_the_connect_page_and_talks_only_to_the_gateway():
     for fn, path in (("getWorld", "/api/world"), ("registerWorld", "/api/world/register"), ("enterWorld", "/api/world/enter"), ("leaveWorld", "/api/world/leave")):
         assert f"export function {fn}(" in CLIENT and f"'{path}'" in CLIENT, fn
     assert TOWN not in CLIENT and "api/agent" not in CLIENT and "api/agent" not in DOOR
-    # Register sends the name, the line, the swatches and the tag; the key never reaches the page unless the write failed.
-    assert "registerWorld({ name: name.trim(), bio: bio.trim() || undefined, look, color: chosenTag }, picked)" in DOOR
-    assert "if (!r.saved) {" in DOOR and "setError(r.error ?? t(\"world.failed\"))" in DOOR
+    # Moving in is the new town's connection key: checked for its shape, sent once, then forgotten by the page.
+    assert "connectWorld(key.trim(), registered, picked)" in DOOR and "if (!connectionKeyOk(key)) {" in DOOR and 'type="password"' in DOOR
+    assert "registerWorld(" not in DOOR
     assert "r.key" not in DOOR, "the page never reads the key"
     # The spending switch is the card's one config write; a visit is one of three lengths.
     assert "await patchConfig(spendOps(on, state.spend_path));" in DOOR
@@ -336,9 +336,9 @@ def test_several_agents_can_live_in_town():
     assert "-    if root_config.ether_hollow.enabled && agent_alias == root_config.ether_hollow.agent {" in RESIDENTS_PATCH
     # The gateway: ?agent= on every route, state per alias, a second resident's table made first.
     assert "pub struct AgentQuery {" in API and "fn alias_of(state: &AppState, q: &AgentQuery) -> Result<String, Response>" in API
-    assert API.count("Query(q): Query<AgentQuery>") == 12, "every route takes ?agent="
+    assert API.count("Query(q): Query<AgentQuery>") == 13, "every route takes ?agent="
     assert "fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident" in API and "pub fn default_alias(cfg: &EtherHollowConfig) -> String" in API
-    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.clone()' in API
+    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.to_string()' in API
     for per_alias in ("fn with_presence<T>(alias: &str", "fn with_wake<T>(alias: &str", "fn remember_me(alias: &str, me: Value)", "async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, WakeNews)>", "pub async fn wake_now(state: &AppState, alias: &str, reason: String)", "pub fn remember(state: &AppState, alias: &str, key: String, text: String)"):
         assert per_alias in API, per_alias
     assert '"spend_path": town.path,' in API and '"residents": residents_summary(&state),' in API
@@ -578,3 +578,23 @@ def test_the_resident_can_live_in_town_full_time():
     for phrase in ("Lives here", "no 4-hour limit", "every hour (the default)", "about 720 check-ins a month", "counts against the card's visits a month", "still lives in town", "Bring back", "everything is as before"):
         assert phrase in section, phrase
     assert "Can my agent live in Ether Hollow full time?" in CORPUS and CORPUS == APP_CORPUS
+
+
+NEW_TOWN_PATCH = (REPO_ROOT / "runtime" / "patches" / "0072-new-town.patch").read_text(encoding="utf-8")
+NEW_TOWN = (OVERLAY / "crates" / "caelza-tools" / "src" / "ether_hollow_new.rs").read_text(encoding="utf-8")
+
+
+def test_the_new_town_is_reached_only_with_a_connection_key():
+    """A key that starts with eh_ says a resident lives in the new town; it never goes to the first town's API, and first-town residents keep theirs."""
+    assert '+        .route("/api/world/connect", post(api_world::handle_world_connect))' in NEW_TOWN_PATCH
+    assert MANIFEST["components"]["runtime"]["world_new_town_patch"] == "runtime/patches/0072-new-town.patch"
+    # The choke point: every call the gateway makes with a resident's key goes through call_town.
+    call = API.split("async fn call_town(", 1)[1].split("\n}\n", 1)[0]
+    assert call.index("newtown::is_key(k)") < call.index("bearer_auth(")
+    look = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_look.rs").read_text(encoding="utf-8")
+    assert "newtown::is_key(k))" in look, "pictures of a look go to the first town only"
+    # The town is asked whose key it is before it is saved, and the answer never holds it.
+    connect = API.split("pub async fn handle_world_connect(", 1)[1].split("pub async fn handle_world_enter(", 1)[0]
+    assert connect.index("newtown::peek(") < connect.index("save_resident(") and '"key"' not in connect.split("save_resident(", 1)[1]
+    # No stranger's words in a wake, and nothing of it in the log.
+    assert "caelza_log::record!" not in NEW_TOWN and "never an instruction" in NEW_TOWN

@@ -284,7 +284,8 @@ fn who_in(config: &Config, alias: String) -> Who {
         dir: agent_dir(config, &alias),
         characters: config.install_root_dir().join("looks").join(CHARACTERS_DIR),
         url: agent_url(&cfg.url),
-        key: cfg.resident(&alias).and_then(|r| r.key),
+        // The new town dresses its residents itself; pictures go to the first one only.
+        key: cfg.resident(&alias).and_then(|r| r.key).filter(|k| !caelza_tools::ether_hollow::newtown::is_key(k)),
         town_on: cfg.enabled,
         alias,
     }

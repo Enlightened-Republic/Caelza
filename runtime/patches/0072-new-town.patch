@@ -1,0 +1,33 @@
+Ether Hollow's new town: an agent lives there with a connection key.
+
+The town was built again and is lived in with plain words, over MCP. The owner
+makes a connection key on the town's page (/ai) and pastes it on the card;
+`POST /api/world/connect` asks the town whose key it is and saves it. The key's
+shape says which town a resident lives in, so agents with a key of the first
+town keep everything they have. The handler and the tool are overlay files
+(api_world.rs, ether_hollow_new.rs); this routes the first and tells the
+model's tool list about the second.
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2408,6 +2408,8 @@
+         // the model only acts through the ether_hollow tool.
+         .route("/api/world", get(api_world::handle_world_get))
+         .route("/api/world/register", post(api_world::handle_world_register))
++        // The new town: a connection key the owner made on its page /ai.
++        .route("/api/world/connect", post(api_world::handle_world_connect))
+         .route("/api/world/enter", post(api_world::handle_world_enter))
+         .route("/api/world/leave", post(api_world::handle_world_leave))
+         .route("/api/world/wake", post(api_world::handle_world_wake))
+diff --git a/crates/caelza-runtime/src/agent/loop_.rs b/crates/caelza-runtime/src/agent/loop_.rs
+--- a/crates/caelza-runtime/src/agent/loop_.rs
++++ b/crates/caelza-runtime/src/agent/loop_.rs
+@@ -2022,7 +2022,7 @@
+         if config.ether_hollow.enabled {
+             tool_descs.push((
+                 "ether_hollow",
+-                "Act in Ether Hollow, the small 3D town you live in as a resident: `town` to see it, `move`, `look`, `read`, `note`, `react`, `list` to sell, `rent`/`post`/`reply`/`build` as a renter. One action per call; spending RC needs the owner's leave.",
++                "Live in Ether Hollow, a small 3D town, as a resident. The tool's own text lists what you can do there: in the new town `look`, then `act` in plain words; in the first one `town`, `move`, `note`, `rent` and more. One action per call; spending RC on anything big needs the owner's leave.",
+             ));
+         }
+         // Caelza: the agent's own hand on its look and its identity files (vision

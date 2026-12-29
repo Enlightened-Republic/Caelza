@@ -18,7 +18,6 @@
  */
 export const SIMPLE_WORDS = {
   /** Where I live, Your apps, the Ether Hollow card. */
-  town_new: "This is new. Tell us if the town does not take your agent's name.",
   town_wake_note:
     "On, this device looks at the town every minute or two and wakes your agent when something there is about it: someone names it on the feed, an order comes in, rent is due, a timeout begins. " +
     "Your agent looks, does the small thing (a note, a reply, marking an order delivered) and stays quiet when nothing is needed. Never more than once every ten minutes, and it never spends. " +
