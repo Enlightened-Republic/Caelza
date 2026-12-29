@@ -24,6 +24,11 @@
 // is one tap away; the glance re-reads every WHERE_EVERY_MS and the town
 // takes over once the agent lives there.
 //
+// The new town: once nobody here holds a key of the first town (nobody lives
+// anywhere yet, or everybody moved), both views are one plain page, NewTown:
+// Open Ether Hollow in the browser (it runs in a phone's browser, and is not
+// framed), who lives there, and the card. What follows is the first town's.
+//
 // Phones (Android): the web town is more than a phone's WebView can hold
 // ("WebGL context lost"), so the tab never frames it there. It shows a card
 // instead: Ether Hollow is its own app on phones, Open Ether Hollow (the
@@ -32,7 +37,7 @@
 // open the app. The words and the bridge calls are town.logic.ts.
 //
 // Scrolling: Layout's main does not scroll on /town (the frame fills it), so
-// every page here that is not the frame (MoveIn, the phone card, the hub)
+// every page here that is not the frame (NewTown, the phone card, the hub)
 // scrolls in its own `flex-1 min-h-0 overflow-y-auto` box.
 //
 // The hub (pages/TownHub.tsx, hub.logic.ts): once the agent lives in town the
@@ -41,7 +46,7 @@
 // with Walk in. On phones Walk in is Open Ether Hollow (or Get the town app);
 // on a computer it shows the framed town, which loads only then, and Hub goes
 // back. `?visit=<lot>` skips the hub and walks straight in.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, ChevronDown, ChevronUp, Download, Eye, EyeOff, ExternalLink, MapPin, RotateCw, Smartphone } from 'lucide-react';
 
@@ -54,9 +59,11 @@ import { usePolling } from '@/hooks/usePolling';
 import { AgentLook } from '@/looks/Look';
 import {
   canFollow,
+  DEFAULT_TOWN_URL,
   followMessage,
   followValue,
   getTownApp,
+  onlyNewTown,
   openTownApp,
   pickResident,
   SLOW_LOAD_MS,
@@ -78,6 +85,7 @@ import {
 } from './town.logic';
 import { lotOk, visitMessage, withVisit } from './plot.logic';
 import { agentFor } from './connect/connect.logic';
+import { NEW_TOWN, newPlaceLine } from './connect/newTown.logic';
 import { TownHub } from './TownHub';
 import { HUB_WORDS } from './hub.logic';
 
@@ -232,9 +240,7 @@ function TownView({ active }: { active: boolean }) {
     setFrameKey((k) => k + 1);
   };
 
-  if (home && residents.length === 0) {
-    return <MoveIn look={() => window.open(townSrc(cfg, null, false), '_blank', 'noopener')} />;
-  }
+  if (home && onlyNewTown(residents)) return <NewTown residents={residents} url={townSrc(cfg, null, false)} />;
 
   const name = current?.name || current?.agent || '';
   const openWindow = () => window.open(townSrc(cfg, current, following), '_blank', 'noopener');
@@ -422,13 +428,7 @@ function TownAppView({ active }: { active: boolean }) {
   // Walk in: the 0.8.10 Open Ether Hollow (the app on this phone), else get the app.
   const walkIn = () => (installed ? open(null, visit) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'));
 
-  if (home && residents.length === 0) {
-    return (
-      <MoveIn look={() => (installed ? open(null, null) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'))} body={TOWN_APP_WORDS.move_body}>
-        {card}
-      </MoveIn>
-    );
-  }
+  if (home && onlyNewTown(residents)) return <NewTown residents={residents} url={DEFAULT_TOWN_URL} />;
 
   const agentsCard = residents.length > 0 && (
         <Card className="p-4 max-w-xl mx-auto w-full">
@@ -522,8 +522,11 @@ function TownAppCard({ installed, failed, onOpen }: { installed: boolean; failed
   );
 }
 
-/** No resident yet: why the town is not showing, and the move-in card right here. Scrolls by itself (Layout's main does not on /town). */
-function MoveIn({ look, body, children }: { look: () => void; body?: string; children?: ReactNode }) {
+/**
+ * The new town's page, and the way in while nobody lives there yet. Scrolls by
+ * itself (Layout's main does not on /town).
+ */
+function NewTown({ residents, url }: { residents: TownTabResident[]; url: string }) {
   const [agents, setAgents] = useState<string[] | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -538,25 +541,37 @@ function MoveIn({ look, body, children }: { look: () => void; body?: string; chi
       cancelled = true;
     };
   }, []);
-  const noAgent = agents !== null && agents.length === 0;
-  const agent = agentFor(agents ?? []);
+  const nobody = residents.length === 0;
+  const noAgent = nobody && agents !== null && agents.length === 0;
+  const agent = residents[0]?.agent ?? agentFor(agents ?? []);
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-move-in>
-      {children}
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-move-in={nobody || undefined} data-town-new>
       <Card className="p-5 max-w-xl">
         <h2 className="text-base font-semibold mb-1 flex items-center gap-2">
-          <MapPin size={18} /> {TOWN_WORDS.move_title}
+          <MapPin size={18} /> {nobody ? TOWN_WORDS.move_title : t('world.title')}
         </h2>
-        <p className="text-sm text-pc-text-secondary mb-3">{noAgent ? TOWN_WORDS.move_no_agent : (body ?? TOWN_WORDS.move_body)}</p>
+        <p className="text-sm text-pc-text-secondary mb-3">{noAgent ? TOWN_WORDS.move_no_agent : nobody ? TOWN_WORDS.move_body : NEW_TOWN.tab_body}</p>
+        {!nobody && (
+          <ul className="space-y-1 mb-3" data-town-agents>
+            {residents.map((r) => (
+              <li key={r.agent} className="flex items-center gap-2 py-1 min-w-0" data-town-agent={r.agent}>
+                <AgentLook alias={r.agent} size={28} decorative />
+                <span className="text-sm min-w-0" data-town-where>
+                  {newPlaceLine(r.me?.agent?.name || r.name || r.agent, r.me?.agent?.place, false)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {noAgent && (
             <Link to="/setup" className="text-pc-accent hover:underline">
               {TOWN_WORDS.move_setup}
             </Link>
           )}
-          <button type="button" onClick={look} className="text-pc-accent hover:underline flex items-center gap-1" data-town-look-around>
-            <ExternalLink size={13} /> {TOWN_WORDS.look_around}
-          </button>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="text-pc-accent hover:underline flex items-center gap-1" data-town-look-around>
+            <ExternalLink size={13} /> {nobody ? TOWN_WORDS.look_around : NEW_TOWN.open}
+          </a>
         </div>
       </Card>
       {agents !== null && !noAgent && (

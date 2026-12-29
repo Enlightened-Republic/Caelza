@@ -163,7 +163,7 @@ def test_the_logic_suite_passes():
 def test_ether_hollow_without_a_resident_is_the_way_in():
     town = (WEB / "pages" / "Town.tsx").read_text(encoding="utf-8")
     words = (WEB / "pages" / "town.logic.ts").read_text(encoding="utf-8")
-    assert "return <MoveIn look=" in town
+    assert "if (home && onlyNewTown(residents)) return <NewTown residents={residents}" in town
     assert "const WorldCard = lazy(() => import('./connect/World'));" in town
     assert "<WorldCard agent={agent} agents={agents} disabled={false} />" in town
     assert "move_title: 'Move into Ether Hollow'," in words

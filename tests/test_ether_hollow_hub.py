@@ -106,7 +106,7 @@ def test_walk_in_opens_the_town_the_way_the_town_tab_does():
     assert "if (goIn && frameSrc === null" in desktop
     assert "onClick={() => setInHub(true)}" in desktop and "data-town-hub-back" in desktop
     # Before the agent has joined, the move-in card stays the page.
-    assert "return <MoveIn look=" in desktop
+    assert "return <NewTown residents={residents}" in desktop
 
 
 def test_the_logic_is_in_the_web_suite():
