@@ -28,6 +28,11 @@ import {
   townAppInstalled,
   townBridge,
   townMode,
+  embedTownSrc,
+  isHollowHere,
+  originEmbedHash,
+  EMBED_WAIT_MS,
+  HOLLOW_HERE,
   type TownConfigSlice,
   type TownTabResident,
 } from './town.logic.ts';
@@ -172,6 +177,16 @@ test('the bridge opens the town app, or says it could not', () => {
   assert.equal(getTownApp({ open: () => true, getApp: () => { got += 1; } }), true);
   assert.equal(got, 1);
   assert.equal(getTownApp(null), false, 'no bridge: the link itself opens the download');
+});
+
+test('the live town embed carries around= and hears hollow:here', async () => {
+  assert.equal(embedTownSrc('https://etherhollow.enlightenedrepublic.online/', 'http://127.0.0.1:42617'), 'https://etherhollow.enlightenedrepublic.online/?around=http%3A%2F%2F127.0.0.1%3A42617');
+  assert.equal(isHollowHere(HOLLOW_HERE), true);
+  assert.equal(isHollowHere({ type: 'hollow:here' }), true);
+  assert.equal(isHollowHere('eh-town-ready'), false);
+  assert.equal(EMBED_WAIT_MS, 6000);
+  const hash = await originEmbedHash('http://127.0.0.1:42617', (d) => crypto.subtle.digest('SHA-256', d));
+  assert.match(hash, /^[0-9a-f]{64}$/);
 });
 
 test('the phone card says what to do in plain words', () => {

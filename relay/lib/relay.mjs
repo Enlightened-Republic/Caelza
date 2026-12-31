@@ -21,6 +21,7 @@ import * as stripeBilling from "./billing/stripe.mjs";
 import { pickMailer } from "./billing/email.mjs";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
+export const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1";
 export const NIM_URL = "https://integrate.api.nvidia.com/v1";
 
 /** Models offered when FREE_MODELS is not set. `nim/` ones go to NVIDIA NIM, the rest to OpenRouter. */
@@ -251,10 +252,39 @@ export function clientAddress(request) {
   return h.get("cf-connecting-ip") || h.get("x-real-ip") || fwd || "unknown";
 }
 
+/** Keep tool-calling fields on each message so Ether Hollow MCP tools can round-trip. */
+export function cleanMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((m) => {
+    if (!m || typeof m !== "object") return m;
+    const out = { role: m.role, content: m.content };
+    if (m.tool_calls !== undefined) out.tool_calls = m.tool_calls;
+    if (m.tool_call_id !== undefined) out.tool_call_id = m.tool_call_id;
+    if (m.name !== undefined) out.name = m.name;
+    if (m.refusal !== undefined) out.refusal = m.refusal;
+    if (m.function_call !== undefined) out.function_call = m.function_call;
+    return out;
+  });
+}
+
 /** The chat as we forward it: only the fields a chat needs, max_tokens capped, the model ours. */
 export function cleanChat(body, model, cfg) {
-  const out = { model, messages: body.messages };
-  for (const k of ["temperature", "top_p", "stop", "tools", "tool_choice", "response_format", "stream", "seed", "presence_penalty", "frequency_penalty"]) {
+  const out = { model, messages: cleanMessages(body.messages) };
+  for (const k of [
+    "temperature",
+    "top_p",
+    "stop",
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "functions",
+    "function_call",
+    "response_format",
+    "stream",
+    "seed",
+    "presence_penalty",
+    "frequency_penalty",
+  ]) {
     if (body[k] !== undefined) out[k] = body[k];
   }
   const asked = Number(body.max_tokens ?? body.max_completion_tokens);

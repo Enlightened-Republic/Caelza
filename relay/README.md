@@ -33,6 +33,7 @@ and `POST /v1/stripe/webhook`.
 | Name | What | Default |
 |---|---|---|
 | `OPENROUTER_API_KEY` | ER's OpenRouter key (secret) | none: OpenRouter models are not offered |
+| `VERCEL_AI_GATEWAY_API_KEY` | ER's Vercel AI Gateway key for paid credits (secret). `AI_GATEWAY_API_KEY` is accepted too | none: paid chats fall back to OpenRouter |
 | `NVIDIA_NIM_API_KEY` | ER's NVIDIA NIM key (secret) | none: `nim/` models are not offered |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The shared counter (secret token) | none: each server instance counts on its own, fine for a first try only |
 | `FREE_MODELS` | Comma list of model ids; `nim/…` go to NIM, the rest must end in `:free` | a few OpenRouter free models + two NIM ones (`nim/nvidia/nemotron-3.5-super-vl-120b-a12b`, `nim/nvidia/nemotron-3-ultra-550b-a55b`) |
@@ -217,7 +218,9 @@ itself is in the buyer's email, on the success page once, and in the app.
 2. **The key.** When Stripe says `checkout.session.completed`, the relay mints
    the key, emails it (the key, how to paste it into Caelza under Connections
    → Caelza Plus, and the manage-billing link) and seals it for the success
-   page. The success page (`STRIPE_SUCCESS_URL`, which gets
+   page. A credit pack can be bought with no key and no Plus subscription:
+   checkout creates a customer, the webhook mints a `cz_` credits key, and
+   that key spends the pack on Everyday, Balanced and Flagship models. The success page (`STRIPE_SUCCESS_URL`, which gets
    `?session_id=cs_…`) calls `GET /v1/stripe/key?session_id=cs_…`: `200 {key}`
    once, `202 {pending}` if the webhook hasn't landed yet (try again in a few
    seconds), `410` ever after. The sealed copy can only be opened with the
