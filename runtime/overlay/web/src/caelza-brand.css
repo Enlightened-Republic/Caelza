@@ -1052,6 +1052,8 @@ main .surface-panel {
   left: 12px;
   right: 12px;
   bottom: 10px;
+  max-width: 430px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -1259,6 +1261,12 @@ main .surface-panel {
   padding: 16px;
   margin-bottom: 12px;
   border: 1px solid var(--pc-border);
+}
+/* SHA-256 origin hash on the Town embed fallback: 64 hex chars wrap inside the card at 390 px. */
+[data-embed-hash],
+[data-embed-hash] code {
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .eh-credit-card { background: var(--cz-pet, #fff6e4); }
 .eh-kicker { font-size: 12px; font-weight: 600; color: var(--pc-text-secondary); }

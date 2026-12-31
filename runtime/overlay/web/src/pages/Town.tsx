@@ -371,8 +371,8 @@ function TownView({ active }: { active: boolean }) {
               <p className="eh-pet-role">{EMBED_WORDS.body}</p>
               <button type="button" className="eh-primary-btn" onClick={openWindow}>{EMBED_WORDS.open}</button>
               {embedHash && (
-                <p className="eh-pet-role" data-embed-hash>
-                  {EMBED_WORDS.hash_label}: <code>{embedHash}</code>
+                <p className="eh-pet-role" data-embed-hash style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
+                  {EMBED_WORDS.hash_label}: <code style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>{embedHash}</code>
                   <button type="button" className="eh-inline-link" onClick={() => void navigator.clipboard?.writeText(embedHash)}>{EMBED_WORDS.copy}</button>
                 </p>
               )}
