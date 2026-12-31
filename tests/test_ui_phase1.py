@@ -23,7 +23,7 @@ def test_manifest_is_an_installable_caelza():
     assert MANIFEST["display"] == "standalone"
     # Relative to /_app/manifest.webmanifest, so a path prefix still resolves.
     assert MANIFEST["start_url"] == MANIFEST["scope"] == "../"
-    assert MANIFEST["theme_color"] == MANIFEST["background_color"] == TOKENS["color"]["void"]
+    assert MANIFEST["theme_color"] == MANIFEST["background_color"] == TOKENS["color"]["light"]["base"]
     sizes = {(i["sizes"], i.get("purpose", "any")) for i in MANIFEST["icons"]}
     assert {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")} <= sizes
     for icon in MANIFEST["icons"]:
@@ -42,12 +42,14 @@ def test_brand_css_covers_every_vendored_font():
     vendored = sorted(p.name for p in (REPO_ROOT / "brand" / "fonts").glob("*.ttf"))
     referenced = sorted(set(re.findall(r"/fonts/([A-Za-z0-9-]+\.ttf)", BRAND_CSS)))
     assert referenced == vendored == [
+        "Figtree-Variable.ttf",
+        "Fredoka-Variable.ttf",
         "InterTight-400.ttf",
         "InterTight-700.ttf",
         "JetBrainsMono-500.ttf",
         "Orbitron-900.ttf",
     ]
-    assert "font-family: 'Orbitron'" in BRAND_CSS and ".cz-wordmark" in BRAND_CSS
+    assert "font-family: 'Fredoka'" in BRAND_CSS and "font-family: 'Figtree'" in BRAND_CSS and ".cz-wordmark" in BRAND_CSS
     assert "ENLIGHTENED REPUBLIC" in (OVERLAY / "src" / "components" / "brand" / "CaelzaLockup.tsx").read_text()
 
 
@@ -83,9 +85,12 @@ def test_asset_renderer_writes_fonts_and_pwa_icons(tmp_path):
     for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "logo.png"):
         assert (public / name).is_file(), name
     assert sorted(p.name for p in (public / "fonts").glob("*.ttf")) == [
+        "Figtree-Variable.ttf",
+        "Fredoka-Variable.ttf",
         "InterTight-400.ttf",
         "InterTight-700.ttf",
         "JetBrainsMono-500.ttf",
         "Orbitron-900.ttf",
     ]
-    assert (public / "fonts" / "OFL-Orbitron.txt").is_file(), "the licences travel with the fonts"
+    assert (public / "fonts" / "OFL-Fredoka.txt").is_file(), "the licences travel with the fonts"
+    assert (public / "fonts" / "OFL-Figtree.txt").is_file()

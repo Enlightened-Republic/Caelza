@@ -66,11 +66,8 @@ def test_the_renderer_shares_one_composed_frame_per_look_and_can_be_decorative()
 
 def test_home_shows_the_agents_with_their_looks_the_last_talked_to_first():
     assert "getMapKeys('agents')" in HOME, "the agents come from the Runtime's config map, like the picker's"
-    assert "agentTiles(agents.data ?? [], sessions.data ?? [])" in HOME
-    assert "Your agents" in HOME and "Tap one to talk to it." in HOME
-    assert '<AgentLook alias={tile.alias} size={40} decorative />' in HOME, "the tile's look is alive, like the agents list"
-    assert 'to="/looks"' in HOME and 'to="/setup"' in HOME, "a way to dress them, and a way to make one when there is none"
-    assert '<AgentLook alias={s.agent_alias} size={18} frame="closed" decorative className="shrink-0" />' in HOME, "the conversations that moved"
+    assert "data-home-face" in HOME and "<AgentLook alias={mine}" in HOME
+    assert 'to="/setup"' in HOME, "a way to make one when there is none"
     assert "export function agentTiles(" in HOME_LOGIC and "export function agoLabel(" in HOME_LOGIC
     assert "if (a.last && b.last) return b.last.at.localeCompare(a.last.at) || a.i - b.i;" in HOME_LOGIC, "most recent first, config order after"
     assert "`/agent/${encodeURIComponent(alias)}`" in HOME_LOGIC

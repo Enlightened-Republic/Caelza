@@ -64,7 +64,7 @@ def test_sidebar_and_palette_follow_the_information_architecture():
 def test_the_digest_route_is_mounted_called_and_guarded():
     assert '+        .route("/api/mind/digest", get(api_mind::handle_mind_digest))' in PATCH
     assert "pub async fn handle_mind_digest" in API_MIND
-    assert "/api/mind/digest" in MIND_CLIENT and "getMindDigest" in HOME
+    assert "/api/mind/digest" in MIND_CLIENT
     # Status, review, recall, forget, review-decide and digest: six handlers, six auth checks.
     assert API_MIND.count("require_auth(&state, &headers)") == 6
     # The digest reads only; the three brain tools it calls are read-scope.
@@ -75,16 +75,16 @@ def test_the_digest_route_is_mounted_called_and_guarded():
 def test_pages_share_the_approval_queue_and_the_primitives():
     assert "export default function ApprovalQueue" in QUEUE
     assert "decideSop(" in QUEUE and "'approve' : { deny: {} }" in QUEUE
-    for page in (HOME, PROCEDURES):
-        assert "import ApprovalQueue from '@/components/ApprovalQueue'" in page
-        assert "<ApprovalQueue" in page
-        assert "cz-eyebrow" in page
-        for primitive in ("PageHeader", "Card", "Badge", "Button"):
-            assert primitive in page, primitive
-    assert "StatCard" in HOME
-    # Home links to every top-level section the vision names.
-    for to in ("/agents", "/bodies", "/memory", "/procedures", "/dashboard"):
-        assert f'to="{to}"' in HOME, to
+    assert "import ApprovalQueue from '@/components/ApprovalQueue'" in HOME
+    assert "<ApprovalQueue" in HOME
+    assert "import ApprovalQueue from '@/components/ApprovalQueue'" in PROCEDURES
+    assert "<ApprovalQueue" in PROCEDURES
+    assert "cz-eyebrow" in PROCEDURES
+    for primitive in ("PageHeader", "Card", "Badge", "Button"):
+        assert primitive in PROCEDURES, primitive
+    # Home is the phone grid: Messages, Diary, Town, Settings and the rest.
+    for to in ("/agent", "/memory", "/town", "/settings", "/jobs"):
+        assert to in HOME or to in (REPO_ROOT / "runtime" / "overlay" / "web" / "src" / "lib" / "phone.logic.ts").read_text(), to
     # Procedures reaches the SOP engine only through the existing client.
     assert "cancelSop(" in PROCEDURES and "listSops()" in PROCEDURES and "listRuns()" in PROCEDURES
     assert "apiFetch(" not in PROCEDURES and "apiFetch(" not in HOME

@@ -1,0 +1,206 @@
+Ether Hollow Phone OS shell (Option A, Phase 1).
+
+The dashboard opens as one warm phone: Simple layout hides the rail and top
+bar, PhoneChrome draws the Home grid chrome and a back header on every app,
+and the new routes (Bank, Phone, Mail, Calendar, Stores, Settings) land on
+the existing pages. Light is the default theme. Overlay files carry the
+pages; this patch is the Layout, router, theme defaults and index.html.
+
+--- a/web/src/components/layout/Layout.tsx
++++ b/web/src/components/layout/Layout.tsx
+@@ -11,6 +11,8 @@
+ import { chatAgentFor, chatDocumentTitle } from '@/lib/activeChat.logic';
+ import { useAgentName } from '@/lib/agentName';
+ import TownKeeper, { isTownPath } from '@/pages/Town';
++import { PhoneChrome } from '@/components/phone/PhoneChrome';
++import { useSimple } from '@/lib/simple';
+ 
+ // First-path-segment → i18n title key, so the browser tab/history/bookmark
+ // reflects the current page instead of a constant "Caelza".
+@@ -48,6 +50,7 @@
+   const { pathname } = useLocation();
+   const { open: paletteOpen, openPalette, closePalette } = useCommandPalette();
+   const [sidebarOpen, setSidebarOpen] = useState(false);
++  const simple = useSimple();
+ 
+   // Close the mobile drawer on route change.
+   useEffect(() => {
+@@ -76,6 +79,28 @@
+     document.title = name ? `${name} — Caelza` : 'Caelza';
+   }, [pathname, chatAlias, chatName]);
+ 
++  const page = (
++    <>
++      <ReloadBanner />
++      <UnsavedChangesBanner />
++      <main className={`flex-1 min-h-0 ${isTownPath(pathname) ? 'overflow-hidden' : 'overflow-y-auto'}`}>
++        <ErrorBoundary key={pathname.split('/')[1] ?? ''}>
++          <Outlet />
++        </ErrorBoundary>
++        <TownKeeper />
++      </main>
++    </>
++  );
++
++  if (simple) {
++    return (
++      <div className="cz-space eh-phone-shell min-h-screen bg-pc-base text-pc-text">
++        <PhoneChrome>{page}</PhoneChrome>
++        <CommandPalette open={paletteOpen} onClose={closePalette} />
++      </div>
++    );
++  }
++
+   return (
+     <div className="cz-space min-h-screen bg-pc-base text-pc-text">
+       {/* Fixed slim icon rail (desktop) + drawer (mobile). */}
+@@ -88,23 +113,7 @@
+           onMenuToggle={() => setSidebarOpen((v) => !v)}
+           onOpenPalette={openPalette}
+         />
+-        <ReloadBanner />
+-        <UnsavedChangesBanner />
+-
+-        {/* Page content — ErrorBoundary keyed by the first path segment
+-            so the boundary resets when the user navigates between pages
+-            (e.g. /agent → /config), but stays mounted across param-only
+-            changes within a page (e.g. /config/providers → /config/browser).
+-            Keying on the full pathname remounted the entire route tree
+-            on every section click and reset scroll/state. */}
+-        <main className={`flex-1 min-h-0 ${isTownPath(pathname) ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+-          <ErrorBoundary key={pathname.split('/')[1] ?? ''}>
+-            <Outlet />
+-          </ErrorBoundary>
+-          {/* The Town tab: mounted on the first visit to /town, then kept
+-              (hidden) across tabs so the town is still there on return. */}
+-          <TownKeeper />
+-        </main>
++        {page}
+       </div>
+ 
+       {/* Command palette — mounted once for the whole app. Toggled globally
+
+--- a/web/src/router/lazyPages.tsx
++++ b/web/src/router/lazyPages.tsx
+@@ -39,3 +39,9 @@
+ export const Style = lazy(() => import('../pages/Place').then((m) => ({ default: m.Style })));
+ // Connections: every key in one spot (overlay pages/connections/Connections.tsx).
+ export const Connections = lazy(() => import('../pages/connections/Connections'));
++export const Bank = lazy(() => import('../pages/Bank'));
++export const PhoneApp = lazy(() => import('../pages/PhoneApp'));
++export const Mail = lazy(() => import('../pages/Mail'));
++export const Calendar = lazy(() => import('../pages/Calendar'));
++export const Stores = lazy(() => import('../pages/Stores'));
++export const PhoneSettings = lazy(() => import('../pages/PhoneSettings'));
+
+--- a/web/src/router/router.tsx
++++ b/web/src/router/router.tsx
+@@ -38,6 +38,12 @@
+   WhereILive,
+   Style,
+   Connections,
++  Bank,
++  PhoneApp,
++  Mail,
++  Calendar,
++  Stores,
++  PhoneSettings,
+ } from './lazyPages';
+ 
+ function RouteFallback() {
+@@ -86,6 +92,12 @@
+         <Route path="/style" element={<Style />} />
+         {/* Connections: every key in one spot, Caelza Free and the model picker. */}
+         <Route path="/connections" element={<Connections />} />
++        <Route path="/bank" element={<Bank />} />
++        <Route path="/phone" element={<PhoneApp />} />
++        <Route path="/mail" element={<Mail />} />
++        <Route path="/calendar" element={<Calendar />} />
++        <Route path="/stores" element={<Stores />} />
++        <Route path="/settings" element={<PhoneSettings />} />
+         <Route path="/tools" element={<Tools />} />
+         <Route path="/cron" element={<Cron />} />
+         <Route path="/skills" element={<Skills />} />
+
+--- a/web/src/contexts/ThemeContext.tsx
++++ b/web/src/contexts/ThemeContext.tsx
+@@ -10,7 +10,7 @@
+ 
+ export const uiFontStacks: Record<UiFont, string> = {
+   // The brand face, self-hosted from web/public/fonts (src/caelza-brand.css).
+-  'inter-tight': '"Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
++  'inter-tight': '"Figtree", "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
+   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+   inter: '"Inter", system-ui, sans-serif',
+   segoe: '"Segoe UI", system-ui, sans-serif',
+@@ -43,14 +43,14 @@
+ }
+ 
+ export const ThemeContext = createContext<ThemeContextValue>({
+-  theme: 'dark',
++  theme: 'light',
+   accent: 'cyan',
+-  colorTheme: 'operator-dark',
++  colorTheme: 'caelza-light',
+   uiFont: 'system',
+   monoFont: 'jetbrains',
+   uiFontSize: 15,
+   monoFontSize: 14,
+-  resolvedTheme: 'dark',
++  resolvedTheme: 'light',
+   setTheme: () => {},
+   setAccent: () => {},
+   setColorTheme: () => {},
+@@ -115,9 +115,9 @@
+ }
+ 
+ const DEFAULTS: StoredTheme = {
+-  theme: 'dark',
++  theme: 'light',
+   accent: 'cyan',
+-  colorTheme: 'operator-dark',
++  colorTheme: 'caelza-light',
+   uiFont: 'inter-tight',
+   monoFont: 'jetbrains',
+   uiFontSize: 15,
+@@ -248,12 +248,13 @@
+   const applyAll = useCallback((s: StoredTheme) => {
+     const resolvedId = resolveColorTheme(s.theme, s.colorTheme);
+     const ct = colorThemeMap[resolvedId];
+-    const themeVars = ct?.vars ?? colorThemeMap[DEFAULT_DARK_THEME].vars;
++    const themeVars = ct?.vars ?? colorThemeMap[DEFAULT_LIGHT_THEME].vars;
+     applyVars({
+       ...themeVars,
+       ...accents[s.accent],
+       ...fontVars(s.uiFont, s.monoFont, s.uiFontSize, s.monoFontSize),
+     });
++    document.documentElement.setAttribute('data-theme', ct?.scheme ?? 'light');
+   }, []);
+ 
+   const setTheme = useCallback((t: ThemeMode) => {
+
+--- a/web/index.html
++++ b/web/index.html
+@@ -3,8 +3,8 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <meta name="color-scheme" content="dark" />
+-    <meta name="theme-color" content="#06040f" />
++    <meta name="color-scheme" content="light" />
++    <meta name="theme-color" content="#fbf9f6" />
+     <meta name="application-name" content="Caelza" />
+     <meta name="apple-mobile-web-app-capable" content="yes" />
+     <meta name="apple-mobile-web-app-title" content="Caelza" />
+
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/lib/ownBrain.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/phone.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/lib/ownBrain.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",

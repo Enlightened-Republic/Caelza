@@ -74,7 +74,7 @@ def test_the_agent_is_called_by_its_name():
     for alias in ("session.agent_alias", "inspect.session.agent_alias", "entry.agent_alias"):
         assert f"<AgentNameText alias={{{alias}}} />" in dash, alias
     home = (WEB / "pages" / "Home.tsx").read_text(encoding="utf-8")
-    assert "<SessionLabel session={s} />" in home and "sessionLabel(session, name)" in home
+    assert "useAgentName(mine" in home
     assert "export function useAgentNames(" in (WEB / "lib" / "agentName.tsx").read_text(encoding="utf-8")
 
 
