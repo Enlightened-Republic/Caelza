@@ -224,9 +224,9 @@ def test_home_cards_do_not_run_off_the_right_edge_of_a_phone():
     assert 'className="grid grid-cols-1 gap-3 lg:grid-cols-3"' in HOME_TOWN_TSX
     assert HOME_TOWN_TSX.count('className="min-w-0') + HOME_TOWN_TSX.count('Card className="min-w-0') >= 4
     assert "break-words" in HOME_TOWN_TSX
-    # The YOUR AGENTS row, crammed into three two-line pieces.
-    assert 'data-home-agents-head' in HOME_TSX
-    assert "flex-wrap items-center justify-between gap-x-3 gap-y-1" in HOME_TSX
+    # The phone Home grid stays inside the 390 px column.
+    assert "data-phone-home" in HOME_TSX
+    assert "eh-grid" in HOME_TSX
 
 
 def test_chat_bubbles_tables_and_keyboard_hints_are_fixed_in_css_not_markup():
@@ -242,9 +242,9 @@ def test_chat_bubbles_tables_and_keyboard_hints_are_fixed_in_css_not_markup():
 
 def test_helper_text_meets_contrast_from_one_source_for_every_surface():
     assert "READABLE = {" in THEME_PY
-    assert '"dark": {"muted": "#8a8aa4", "faint": "#7f7f99"}' in THEME_PY.replace("'", '"')
-    assert "--pc-text-muted: #8a8aa4;" in CSS
-    assert "--pc-text-faint: #7f7f99;" in CSS
+    assert '"dark": {"muted": "#c9c2d4", "faint": "#b7afc4"}' in THEME_PY.replace("'", '"')
+    assert "--pc-text-muted: #5c564e;" in CSS
+    assert "--pc-text-faint: #6a635b;" in CSS
 
 
 def test_no_raw_provider_id_is_hardcoded_as_simple_display_text():

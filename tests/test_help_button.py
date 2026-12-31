@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = REPO_ROOT / "runtime" / "overlay" / "web" / "src"
 LOGIC = (OVERLAY / "guide" / "guide.logic.ts").read_text()
 BUTTON = (OVERLAY / "guide" / "HelpButton.tsx").read_text()
-PATCH = (REPO_ROOT / "runtime" / "patches" / "0072-living-in-the-new-town.patch").read_text()
+PATCH = (REPO_ROOT / "runtime" / "patches" / "0074-living-in-the-new-town.patch").read_text()
 # A later page brings its own screen words in its own patch (0015's Connect, for one).
 ALL_PATCHES = "".join(p.read_text() for p in sorted((REPO_ROOT / "runtime" / "patches").glob("*.patch")))
 BRAND_CSS = (OVERLAY / "caelza-brand.css").read_text()
@@ -29,7 +29,7 @@ SCREENS = re.findall(r'^  \| "([a-z-]+)"$', LOGIC.split("export type Screen =")[
 
 def test_every_screen_has_its_words_and_a_next_step():
     assert len(SCREENS) >= 25 and "home" in SCREENS and "other" in SCREENS
-    # Later patches win; a string 0072 only removes is gone.
+    # Later patches win; a string 0074 only removes is gone.
     dropped = set(re.findall(r"^-    '(guide\.[a-z_]+)': ", PATCH, re.M)) - set(re.findall(r"^\+    '(guide\.[a-z_]+)': ", PATCH, re.M))
     added = dict(re.findall(r"^\+    '(guide\.[a-z_]+)': (.*),$", ALL_PATCHES, re.M))
     added = {k: v for k, v in added.items() if k not in dropped}

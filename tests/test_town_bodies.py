@@ -18,7 +18,7 @@ from scripts import town_body
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "runtime/overlay/web/src"
 CRATES = ROOT / "runtime/overlay/crates"
-PATCH = (ROOT / "runtime/patches/0073-town-bodies.patch").read_text(encoding="utf-8")
+PATCH = (ROOT / "runtime/patches/0075-town-bodies.patch").read_text(encoding="utf-8")
 FEATURES = json.loads(town_body.RUST.read_text(encoding="utf-8"))
 
 

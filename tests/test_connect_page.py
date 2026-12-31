@@ -26,7 +26,7 @@ LOGIC_TEST = (PAGE_DIR / "connect.logic.test.ts").read_text()
 GATEWAY = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_connect.rs").read_text()
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0015-connect.patch").read_text()
 # The page's opening words are rewritten by a later patch.
-WORDS = PATCH + (REPO_ROOT / "runtime" / "patches" / "0072-living-in-the-new-town.patch").read_text()
+WORDS = PATCH + (REPO_ROOT / "runtime" / "patches" / "0074-living-in-the-new-town.patch").read_text()
 BUILD_SH = (REPO_ROOT / "runtime" / "build.sh").read_text()
 GUIDE = (OVERLAY / "web" / "src" / "guide" / "guide.logic.ts").read_text()
 HELP_BUTTON = (OVERLAY / "web" / "src" / "guide" / "HelpButton.tsx").read_text()

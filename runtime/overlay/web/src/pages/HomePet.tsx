@@ -2,7 +2,7 @@
 // where it is in Ether Hollow and what it sees there, its last diary page, and what the owner can
 // do with it. The words are pet.logic.ts; the look is HomePet.css. An agent that does not live in
 // the new town yet has everything but the town.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, MessageSquare, Moon, Eye } from 'lucide-react';
 
@@ -20,7 +20,7 @@ import './HomePet.css';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export default function HomePet({ alias, name, inner, living, sessions, reload }: { alias: string; name: string; inner: MindInner | null; living: boolean; sessions: Session[]; reload: number }) {
+export default function HomePet({ alias, name, inner, living, sessions, reload, children }: { alias: string; name: string; inner: MindInner | null; living: boolean; sessions: Session[]; reload: number; children?: ReactNode }) {
   const [world, setWorld] = useState<WorldState | null>(null);
   const [card, setCard] = useState<WorldPostcard | null>(null);
   const [page, setPage] = useState<string | null>(null);
@@ -94,11 +94,12 @@ export default function HomePet({ alias, name, inner, living, sessions, reload }
   const awake = busy !== null || world?.wake.waking === true;
 
   return (
+    <>
     <section className="cz-pet" data-home-pet={living ? 'town' : 'mind'} aria-label={name}>
       <div className="cz-pet-scene">
         <Scene sky={skyAt(new Date().getHours())} />
         <span className="cz-pet-body">
-          <AgentLook alias={alias} size={214} decorative />
+          <AgentLook alias={alias} size={190} decorative />
         </span>
         <div className="cz-pet-name">
           <h2>{name}</h2>
@@ -182,6 +183,13 @@ export default function HomePet({ alias, name, inner, living, sessions, reload }
           {awake ? <p>{name} is up and about. This can take a minute.</p> : answer ? <p className={answer.bad ? 'cz-pet-bad' : undefined}>{answer.bad ? answer.text : `“${answer.text}”`}</p> : null}
         </div>
 
+      </div>
+    </section>
+
+    {children}
+
+    <section className="cz-pet cz-pet-more" aria-label={`${name}'s day`}>
+      <div className="cz-pet-panel">
         {living ? (
           <div className="cz-pet-card" data-pet-place>
             {card?.src && <img src={card.src} alt={`What ${name} sees`} />}
@@ -224,6 +232,7 @@ export default function HomePet({ alias, name, inner, living, sessions, reload }
         )}
       </div>
     </section>
+    </>
   );
 }
 

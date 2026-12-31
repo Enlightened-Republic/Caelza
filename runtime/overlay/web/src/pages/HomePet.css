@@ -1,4 +1,4 @@
-/* The agent on Home (HomePet.tsx): a warm little scene in Caelza's dark page. Its own colors,
+/* The agent on Home (HomePet.tsx): a warm little scene, on a light or a dark page. Its own colors,
    the same in every theme, all dark ink on light paper. */
 .cz-pet {
   --ink: #1b1424;
@@ -42,10 +42,15 @@
 .cz-pet p { margin: 0; overflow-wrap: anywhere; }
 .cz-pet a.cz-pet-link { color: #7a340c; text-decoration: underline; }
 .cz-pet-bad { color: #9c1c2e; }
-/* On a wide screen the scene stands beside the rest, so it keeps its shape. */
-@media (min-width: 900px) {
-  .cz-pet { display: grid; grid-template-columns: 380px minmax(0, 1fr); }
-  .cz-pet-scene { height: auto; min-height: 400px; }
-  .cz-pet-panel { justify-content: center; padding: 20px 24px; border-top: 0; border-left: 3px solid var(--ink); }
-}
+/* On the phone Home: the apps come between its card and its day, so the card stays short. */
+.eh-home .cz-pet { margin-bottom: 12px; border-width: 2px; border-radius: 24px; }
+.eh-home .cz-pet-scene { height: 230px; }
+.eh-home .cz-pet-panel { gap: 12px; padding: 12px; border-top-width: 2px; }
+.eh-home .cz-pet-meters { gap: 8px 10px; }
+.eh-home .cz-pet-meters dd { height: 10px; margin-top: 3px; }
+.eh-home .cz-pet-btn { min-height: 52px; border-width: 2px; border-radius: 16px; box-shadow: 0 3px 0 var(--ink); font-size: 13px; }
+.eh-home .cz-pet-status:empty { margin-top: -12px; }
+.eh-home .cz-pet-name h2, .eh-home .cz-pet h3 { font-family: var(--cz-font-display); font-weight: 600; }
+.eh-home .cz-pet-more > .cz-pet-panel { border-top: 0; }
+.eh-home-tools { display: flex; align-items: center; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .cz-pet-body { animation: none; } }

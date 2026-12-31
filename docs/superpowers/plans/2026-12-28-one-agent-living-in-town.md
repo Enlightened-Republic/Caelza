@@ -13,7 +13,7 @@ stores what happened, and wakes the agent through the existing wake job.
 **Spec:** docs/superpowers/specs/2026-12-28-living-in-ether-hollow-design.md
 
 ## Global Constraints
-- Edit `runtime/overlay/` or add `runtime/patches/0072-*.patch`; never edit `runtime/.build/src` as the source.
+- Edit `runtime/overlay/` or add `runtime/patches/0074-*.patch`; never edit `runtime/.build/src` as the source.
 - A key is never logged, returned to the browser, or put in a prompt or a memory.
 - `eh_` keys go only to `<town>/mcp`; `ehk_` keys only to `<town>/api/agent`.
 - Existing old-town residents behave exactly as before.
@@ -35,7 +35,7 @@ stores what happened, and wakes the agent through the existing wake job.
 - [ ] Tests: key shapes; SSE and plain JSON answers; 401, 429, 503 and `isError`; `[visitor n]` marks resolved to the words and speaker; spending words ("buy the bread" yes, "say I might buy bread" no); then implement and commit.
 
 ### Task 2: The tool's living mode
-**Files:** Modify `ether_hollow.rs`, `caelza_read_only.rs`; create patch 0072 (prompt line).
+**Files:** Modify `ether_hollow.rs`, `caelza_read_only.rs`; create patch 0074 (prompt line).
 **Consumes:** Task 1.
 - [ ] Tests: an `eh_` key gives `look`/`act`/`wait` only and calls `/mcp`; an old action is refused with the new ones named; spending off refuses "buy the bread" without a call; `act` notes a moment; "Always allow" for `act` does not cover a spending `act`; then implement and commit.
 
@@ -45,7 +45,7 @@ stores what happened, and wakes the agent through the existing wake job.
 - [ ] Tests: the gap, the day's share, held speech, the prompt, `call_town` refusing an `eh_` key, old loops skipping living residents; then implement and commit.
 
 ### Task 4: Moving in
-**Files:** Modify `api_world_living.rs`, `World.tsx`, `lib/world.ts`, `world.logic.ts` and its test, patch 0072 (route), `.github/workflows/ci.yml`.
+**Files:** Modify `api_world_living.rs`, `World.tsx`, `lib/world.ts`, `world.logic.ts` and its test, patch 0074 (route), `.github/workflows/ci.yml`.
 **Produces:** `POST /api/world/living {key, name?, replace?}`.
 - [ ] Tests: key shape checked before any call; the key never in the answer; a held old key needs `replace`; then the World card part, and commit.
 

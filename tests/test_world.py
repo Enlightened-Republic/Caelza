@@ -308,8 +308,8 @@ def test_the_town_lives_in_the_mind_on_home_and_on_the_phone():
     # Home: the client, the tile, the fourth column.
     assert "export function getWorldHome(): Promise<WorldHome> {" in CLIENT and "'/api/world/home'" in CLIENT
     assert "export function townTile(" in HOME_LOGIC and "export const TOWN_REASON_CHARS = 60;" in HOME_LOGIC
-    assert "townTile(town.data, town.error)" in HOME_PAGE and "getWorldHome()," in HOME_PAGE
-    assert 'className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" data-testid="home-tiles"' in HOME_PAGE
+    assert "getWorldHome()," in HOME_PAGE
+    assert "data-phone-home" in HOME_PAGE
     assert "townTile(" in HOME_LOGIC_TEST and "TOWN_REASON_CHARS" in HOME_LOGIC_TEST
     # The phone: the file watched, its own channel, the strings, the test.
     assert 'const val DIR = "world"' in TOWN_WAKE_KT and 'const val FILE = "last-wake.json"' in TOWN_WAKE_KT

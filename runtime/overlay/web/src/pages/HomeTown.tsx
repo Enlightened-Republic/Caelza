@@ -97,7 +97,7 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
           {picker}
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">
-          {friends.error ? `Could not be read: ${friends.error}` : friends.data ? friendsNote(friends.data.friends, friends.data.mind_error, friends.data.registered) : '…'}
+          {friends.error ? `Could not be read: ${friends.error}` : friends.data ? friendsNote(friends.data.friends ?? [], friends.data.mind_error, friends.data.registered) : '…'}
         </p>
         {pal.length > 0 && (
           <ul className="space-y-2" data-testid="home-friends">

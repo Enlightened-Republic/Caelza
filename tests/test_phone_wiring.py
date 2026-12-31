@@ -57,7 +57,7 @@ def test_the_setup_adopts_the_devices_agent_instead_of_making_a_second():
     assert "if (!mayCreate(mode, addAnother)" in SETUP
     assert 'title: "Add another agent?"' in SETUP and "await askConfirm({" in SETUP
     # Home sends the owner to meet the one agent the phone made, and offers a rename later.
-    assert "meetRedirect(" in HOME and "Rename or re-look {mineName}" in HOME
+    assert "meetRedirect(" in HOME and "data-home-face" in HOME
     # Both paths give the agent a USER.md of its own, so it never calls the owner "User".
     assert SETUP.count("userTemplate()") == 2
     assert 'export const USER_FILE = "USER.md";' in LOGIC and "export function userTemplate(" in LOGIC

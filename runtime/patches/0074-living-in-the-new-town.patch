@@ -260,7 +260,7 @@ diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
      'guide.screen_dashboard': "This is the upstream dashboard: uptime, sessions, channels, health and cost, in tabs. Home is the friendlier view of the same Runtime.",
      'guide.screen_doctor': "Doctor checks the Runtime over: the config, the providers, the connections. A red line names what to fix.",
 -    'guide.screen_home': "This is Home: is the Runtime alive, is the Mind remembering, is the Body reachable, and what waits on you. The tiles are the three parts of Caelza; the lists under them are what happened while you were away.",
-+    'guide.screen_home': "Home is your agent: how it feels, what it needs, where it is in Ether Hollow and what it wrote in its diary. Talk to it, send it out or tuck it in. The lists below say what waits on you and whether everything runs.",
++    'guide.screen_home': "Home is your agent: how it feels, what it needs, where it is in Ether Hollow and what it wrote in its diary. Talk to it, send it out or tuck it in. The apps are below its card, and what waits on you shows above them.",
      'guide.screen_integrations': "Integrations are the outside services an agent can reach, each with its own key or login. Add one here and the agent's tools can use it.",
      'guide.screen_logs': "Logs are what the Runtime wrote as it worked. Useful when something went wrong; the lines near the end usually say why.",
      'guide.screen_looks': "Looks is where you dress your agents. Pick a piece per layer and a colour per slot; it blinks, and it talks in the chat while the agent answers. Saved on the Runtime, so every device shows the same.",

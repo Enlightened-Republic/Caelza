@@ -93,6 +93,12 @@ Hailey, 2026-12-28: the town's character art changed, so Caelza's must match it 
 - three.js is loaded only when a body is drawn. A browser without WebGL shows the pixel character,
   and an owner can keep that one ("Classic pixels").
 
+## Inside the phone Home
+The Phone OS (#175, merged 2026-12-31) made Home an app grid with a dock. The agent's card (step 2) is
+the pet card there: body, mood, needs and actions on top, then what waits and the apps, then where it is
+and its diary. Before the agent has its Mind or a town, the Phone OS's own plain card shows. The phone
+frame hides the top bar, so it carries Help, the look sync and the part that turns the Mind on.
+
 ## Limits known today
 The town does not say what an agent looks like, so a change it makes in town by words is not seen here.
 Only the town owner's account can connect an AI. The town seems to run on the owner's PC, so
