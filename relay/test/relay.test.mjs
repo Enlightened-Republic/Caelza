@@ -403,13 +403,13 @@ test("paid: one key works on up to 3 devices; a 4th is refused; no device header
   assert.equal((await handle(paidReq(PRO_KEY, undefined, { "X-Caelza-Device": "friend's phone" }), PAID_ENV, opts)).status, 200);
 });
 
-test("paid: each tier has its own models; Pro gets Sonnet, Plus doesn't; free models aren't paid ones", async () => {
+test("paid: every credit key can use Everyday, Balanced and Flagship; free models stay free", async () => {
   const opts = paidOpts();
   const sonnet = { model: "anthropic/claude-sonnet-5.5", messages: [{ role: "user", content: "hi" }] };
-  const plus = await handle(paidReq(PLUS_KEY, sonnet), PAID_ENV, opts);
-  assert.equal(plus.status, 403);
-  assert.match((await plus.json()).error.message, /isn't part of Caelza Plus/);
+  assert.equal((await handle(paidReq(PLUS_KEY, sonnet), PAID_ENV, opts)).status, 200);
   assert.equal((await handle(paidReq(PRO_KEY, sonnet), PAID_ENV, opts)).status, 200);
+  const grok = { model: "x-ai/grok-4.7", messages: [{ role: "user", content: "hi" }] };
+  assert.equal((await handle(paidReq(PLUS_KEY, grok), PAID_ENV, opts)).status, 200);
   const free = { model: "meta-llama/llama-3.3-70b-instruct:free", messages: [{ role: "user", content: "hi" }] };
   assert.equal((await handle(paidReq(PLUS_KEY, free), PAID_ENV, opts)).status, 403);
 
@@ -417,16 +417,15 @@ test("paid: each tier has its own models; Pro gets Sonnet, Plus doesn't; free mo
   const plusIds = await list(PLUS_KEY);
   const proIds = await list(PRO_KEY);
   assert.equal(plusIds[0], "auto");
-  assert.ok(!plusIds.includes("anthropic/claude-sonnet-5.5"));
-  assert.ok(proIds.includes("anthropic/claude-sonnet-5.5"));
-  for (const id of plusIds) assert.ok(proIds.includes(id), `Pro includes ${id}`);
-  // The priciest flagships aren't in Pro by default (Hailey 2026-12-17).
+  for (const id of ["deepseek/deepseek-v4.1-flash", "anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "anthropic/claude-sonnet-5.5", "x-ai/grok-4.7", "openai/gpt-6.1-sol"]) {
+    assert.ok(plusIds.includes(id), id);
+    assert.ok(proIds.includes(id), id);
+  }
   for (const id of ["openai/gpt-6.3-astra", "google/gemini-4-argon"]) assert.ok(!proIds.includes(id), id);
-  // Env overrides; Pro's max_tokens is its own.
   const env = { ...PAID_ENV, PLUS_MODELS: "x/one,x/two", PRO_MAX_TOKENS: "777" };
   assert.deepEqual(await (async () => (await (await handle(new Request("https://relay.example/v1/models", { headers: { Authorization: `Bearer ${PLUS_KEY}` } }), env, opts)).json()).data.map((m) => m.id))(), ["auto", "x/one", "x/two"]);
   const seen = [];
-  await handle(paidReq(PRO_KEY, { ...sonnet, max_tokens: 5000 }), env, { ...opts, fetch: fakeOpenRouter(0.001, seen) });
+  await handle(paidReq(PRO_KEY, { model: "x/one", max_tokens: 5000, messages: [{ role: "user", content: "hi" }] }), env, { ...opts, fetch: fakeOpenRouter(0.001, seen) });
   assert.equal(JSON.parse(seen[0].init.body).max_tokens, 777);
 });
 
@@ -898,14 +897,18 @@ test("stripe checkout: plans are subscriptions with a 3-day trial; packs are one
   await handle(post("/v1/stripe/checkout", { kind: "plus" }), { ...STRIPE_ENV, STRIPE_TRIAL_DAYS: "0" }, opts);
   assert.equal(opts.stripe.calls[1][1].subscription_data.trial_period_days, undefined);
 
-  // A pack needs the buyer's key (never an email: that would say whether an email has a plan).
-  const noKey = await handle(post("/v1/stripe/checkout", { kind: "pack_small", email: "a@example.com" }), STRIPE_ENV, opts);
-  assert.equal(noKey.status, 400);
-  assert.equal((await noKey.json()).error.code, "key_needed");
+  // A pack can be bought with no key and no subscription; a pasted bad key is refused.
+  const standalone = await handle(post("/v1/stripe/checkout", { kind: "pack_small", email: "a@example.com" }), STRIPE_ENV, opts);
+  assert.equal(standalone.status, 200);
+  const standaloneParams = opts.stripe.calls.find(([k, x]) => k === "checkout" && x.mode === "payment" && x.customer_creation === "always")[1];
+  assert.equal(standaloneParams.customer, undefined);
+  assert.equal(standaloneParams.customer_email, "a@example.com");
+  const badKey = await handle(post("/v1/stripe/checkout", { kind: "pack_small", key: "cz_not_a_real_key_value_xxxxx" }), STRIPE_ENV, opts);
+  assert.equal(badKey.status, 400);
   const { key } = await buyPlan(opts);
   const pack = await handle(post("/v1/stripe/checkout", { kind: "pack_large", key }), STRIPE_ENV, opts);
   assert.equal(pack.status, 200);
-  const pp = opts.stripe.calls.find(([k, x]) => k === "checkout" && x.mode === "payment")[1];
+  const pp = opts.stripe.calls.find(([k, x]) => k === "checkout" && x.mode === "payment" && x.customer === "cus_1")[1];
   assert.equal(pp.customer, "cus_1");
   assert.deepEqual(pp.line_items, [{ price: "price_large", quantity: 1 }]);
   assert.equal(pp.payment_intent_data.metadata.kind, "pack_large");
@@ -1290,4 +1293,96 @@ test("AgentMail mailer: the request it sends, picked over Resend, and failures t
   assert.equal(pickMailer({}).configured, false);
   assert.equal(agentMailMailer({ AGENTMAIL_API_KEY: "am_x" }).configured, false, "needs an inbox too");
   await assert.rejects(agentMailMailer({}).send({ to: "a@example.com", subject: "x", text: "y" }));
+});
+
+const TOOL_CHAT = {
+  model: "auto",
+  messages: [
+    { role: "user", content: "look around" },
+    { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "look", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "call_1", content: "the square" },
+  ],
+  tools: [{ type: "function", function: { name: "look", description: "Look around", parameters: { type: "object", properties: {} } } }],
+  tool_choice: "auto",
+};
+
+test("cleanChat keeps tools, tool_choice and tool-role messages", () => {
+  const cfg = settings(ENV);
+  const out = cleanChat(TOOL_CHAT, "m:free", cfg);
+  assert.deepEqual(out.tools, TOOL_CHAT.tools);
+  assert.equal(out.tool_choice, "auto");
+  assert.equal(out.messages[1].tool_calls[0].function.name, "look");
+  assert.equal(out.messages[2].role, "tool");
+  assert.equal(out.messages[2].tool_call_id, "call_1");
+});
+
+test("free chat forwards tool-calling requests to the upstream", async () => {
+  const seen = [];
+  const res = await handle(chatReq(TOOL_CHAT), ENV, { store: memoryStore(), fetch: fakeUpstream(200, seen), now: NOW });
+  assert.equal(res.status, 200);
+  const sent = JSON.parse(seen[0].init.body);
+  assert.equal(sent.tools[0].function.name, "look");
+  assert.equal(sent.tool_choice, "auto");
+  assert.equal(sent.messages[2].role, "tool");
+});
+
+test("paid chat forwards tool-calling requests to the upstream", async () => {
+  const seen = [];
+  const opts = paidOpts({ fetch: fakeOpenRouter(0.001, seen) });
+  const res = await handle(paidReq(PLUS_KEY, { ...TOOL_CHAT, model: "deepseek/deepseek-v4.1-flash" }), PAID_ENV, opts);
+  assert.equal(res.status, 200);
+  const sent = JSON.parse(seen[0].init.body);
+  assert.equal(sent.tools[0].function.name, "look");
+  assert.equal(sent.messages[2].role, "tool");
+  assert.equal(sent.tool_choice, "auto");
+});
+
+test("paid: Vercel AI Gateway is the primary upstream, OpenRouter is the fallback", async () => {
+  const seen = [];
+  const env = { ...PAID_ENV, VERCEL_AI_GATEWAY_API_KEY: "test-gateway" };
+  const opts = paidOpts({
+    fetch: async (url, init) => {
+      seen.push({ url, init });
+      if (String(url).includes("ai-gateway.vercel.sh")) {
+        return new Response('{"error":{"message":"gateway busy"}}', { status: 503 });
+      }
+      return fakeOpenRouter(0.002, [])(url, init);
+    },
+  });
+  const res = await handle(paidReq(PLUS_KEY, { model: "deepseek/deepseek-v4.1-flash", messages: [{ role: "user", content: "hi" }] }), env, opts);
+  assert.equal(res.status, 200);
+  assert.match(seen[0].url, /ai-gateway\.vercel\.sh\/v1\/chat\/completions$/);
+  assert.equal(seen[0].init.headers.Authorization, "Bearer test-gateway");
+  assert.match(seen[1].url, /openrouter\.ai\/api\/v1\/chat\/completions$/);
+  assert.equal(paidSettings({ VERCEL_AI_GATEWAY_API_KEY: "g", STRIPE_SECRET_KEY: "sk" }).on, true);
+  assert.equal(paidSettings({ STRIPE_SECRET_KEY: "sk" }).on, false);
+});
+
+test("stripe standalone pack: checkout without a key mints a cz_ credits key that can chat", async () => {
+  const opts = stripeOpts({ fetch: fakeOpenRouter(0.01) });
+  const session = {
+    id: "cs_test_packonly",
+    mode: "payment",
+    customer: "cus_pack",
+    payment_intent: "pi_packonly",
+    payment_status: "paid",
+    customer_details: { email: "packs@example.com" },
+    metadata: { kind: "pack_medium" },
+  };
+  const done = await handle(await stripeHook("checkout.session.completed", session), STRIPE_ENV, opts);
+  assert.equal(done.status, 200);
+  assert.equal((await done.json()).credited, 5.5);
+  const shown = await handle(reveal(session.id), STRIPE_ENV, opts);
+  assert.equal(shown.status, 200);
+  const { key, tier } = await shown.json();
+  assert.match(key, KEY_PATTERN);
+  assert.equal(tier, "credits");
+  const info = await me(key, opts, STRIPE_ENV);
+  assert.equal(info.status, 200);
+  assert.equal(info.body.tier, "credits");
+  assert.equal(info.body.credits.plan, 0);
+  assert.equal(info.body.credits.pack, 5.5);
+  assert.ok(info.body.models.includes("x-ai/grok-4.7"));
+  assert.equal((await handle(paidReq(key, { model: "anthropic/claude-sonnet-5.5", messages: [{ role: "user", content: "hi" }] }), STRIPE_ENV, opts)).status, 200);
+  assert.equal((await me(key, opts, STRIPE_ENV)).body.credits.pack, 5.49);
 });

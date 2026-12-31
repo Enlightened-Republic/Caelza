@@ -256,3 +256,41 @@ export const TOWN_APP_WORDS = {
 
 /** How long the frame may take before the loading card offers "open in a new window" (the town's first load is a large download). */
 export const SLOW_LOAD_MS = 20_000;
+
+/** How long to wait for EtherHollowFront's `hollow:here` before showing the fallback card. */
+export const EMBED_WAIT_MS = 6_000;
+
+export const HOLLOW_HERE = "hollow:here";
+
+/** The live town framed inside Caelza: `?around=<parent origin>` is EtherHollowFront's embed handshake. */
+export function embedTownSrc(townUrl: string, parentOrigin: string): string {
+  const base = townUrl.trim() || DEFAULT_TOWN_URL;
+  const hashAt = base.indexOf("#");
+  const head = hashAt >= 0 ? base.slice(0, hashAt) : base;
+  const hash = hashAt >= 0 ? base.slice(hashAt) : "";
+  const origin = parentOrigin.trim();
+  if (!origin) return base;
+  const sep = head.includes("?") ? (head.endsWith("?") || head.endsWith("&") ? "" : "&") : "?";
+  return `${head}${sep}around=${encodeURIComponent(origin)}${hash}`;
+}
+
+/** True when the framed town says the embed succeeded. */
+export function isHollowHere(data: unknown): boolean {
+  if (data === HOLLOW_HERE) return true;
+  if (data && typeof data === "object" && (data as { type?: unknown }).type === HOLLOW_HERE) return true;
+  return false;
+}
+
+/** SHA-256 hex of this page's origin, for EtherHollowFront's `-Embed` whitelist. */
+export async function originEmbedHash(origin: string, digest: (data: Uint8Array) => Promise<ArrayBuffer> = (d) => crypto.subtle.digest("SHA-256", d)): Promise<string> {
+  const hash = await digest(new TextEncoder().encode(origin));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export const EMBED_WORDS = {
+  title: "Ether Hollow couldn't open inside Caelza",
+  body: "The town didn't confirm the embed. It may still be starting, offline, or this Caelza address may not be on the town's -Embed list yet.",
+  open: "Open Ether Hollow in a new tab",
+  hash_label: "Origin hash for -Embed",
+  copy: "Copy hash",
+} as const;

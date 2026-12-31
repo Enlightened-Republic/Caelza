@@ -26,30 +26,22 @@
 // Money in the store is whole micro-dollars (1 = $0.000001), so every count
 // is an integer and Upstash's INCRBY does the sums.
 
-import { cleanChat, fail, json, CORS, OPENROUTER_URL } from "./relay.mjs";
+import { cleanChat, fail, json, CORS, OPENROUTER_URL, GATEWAY_URL } from "./relay.mjs";
 import { sha256Hex } from "./crypto.mjs";
 import { whopProvider } from "./billing/whop.mjs";
 import { stripeProvider } from "./billing/stripe.mjs";
 
 export const MICRO = 1_000_000;
 
-/** Caelza Plus when PLUS_MODELS is not set: fast, good and cheap (checked against openrouter.ai/api/v1/models, 2026-12-17). */
-export const DEFAULT_PLUS_MODELS = [
-  "deepseek/deepseek-v4.1-flash",
-  "google/gemini-3.8-flash",
-  "openai/gpt-6-luna",
-  "minimax/minimax-m3.1-flash",
-  "anthropic/claude-haiku-5.5",
-];
+/** Everyday / Balanced / Flagship: every paid credit key may spend on all three. */
+export const DEFAULT_EVERYDAY_MODELS = ["deepseek/deepseek-v4.1-flash"];
+export const DEFAULT_BALANCED_MODELS = ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"];
+export const DEFAULT_FLAGSHIP_MODELS = ["anthropic/claude-sonnet-5.5", "x-ai/grok-4.7", "openai/gpt-6.1-sol"];
+export const DEFAULT_PAID_MODELS = [...DEFAULT_EVERYDAY_MODELS, ...DEFAULT_BALANCED_MODELS, ...DEFAULT_FLAGSHIP_MODELS];
 
-/**
- * What Pro adds on top of Plus when PRO_MODELS is not set: Claude Sonnet plus
- * mid-priced models. Nothing above ~$3/M input or ~$15/M output except Sonnet,
- * so the flagships (GPT Astra, Gemini Argon/Carbon/Neon) stay out.
- * Prices per M tokens, in/out, from openrouter.ai/api/v1/models on 2026-12-17:
- * claude-sonnet-5.5 $2/$10, gpt-6.2-sol $2/$10, gemini-4-hydrogen $1.50/$7.50.
- */
-export const DEFAULT_PRO_EXTRA = ["anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen"];
+/** Legacy names kept so older env overrides and tests still resolve. */
+export const DEFAULT_PLUS_MODELS = DEFAULT_PAID_MODELS;
+export const DEFAULT_PRO_EXTRA = DEFAULT_FLAGSHIP_MODELS;
 
 /** Credit pack sizes by name, for WHOP_PACK_PLANS entries like `plan_x:small` and the Stripe pack prices. */
 export const PACK_SIZES = { small: 2.5, medium: 5.5, large: 12 };
@@ -113,27 +105,34 @@ export function paidSettings(env) {
   const whopKey = str(e.WHOP_API_KEY);
   const stripeKey = str(e.STRIPE_SECRET_KEY);
   const openrouterKey = str(e.OPENROUTER_API_KEY);
-  const plusModels = list(e.PLUS_MODELS).length ? list(e.PLUS_MODELS) : DEFAULT_PLUS_MODELS;
-  const proModels = list(e.PRO_MODELS).length ? list(e.PRO_MODELS) : [...new Set([...plusModels, ...DEFAULT_PRO_EXTRA])];
+  const gatewayKey = str(e.VERCEL_AI_GATEWAY_API_KEY) || str(e.AI_GATEWAY_API_KEY);
+  const upstreamOn = gatewayKey !== "" || openrouterKey !== "";
+  const paidModels = list(e.PAID_MODELS).length
+    ? list(e.PAID_MODELS)
+    : list(e.PLUS_MODELS).length || list(e.PRO_MODELS).length
+      ? [...new Set([...list(e.PLUS_MODELS), ...list(e.PRO_MODELS)])]
+      : DEFAULT_PAID_MODELS;
   const packPrices = {
     pack_small: str(e.STRIPE_PRICE_PACK_SMALL),
     pack_medium: str(e.STRIPE_PRICE_PACK_MEDIUM),
     pack_large: str(e.STRIPE_PRICE_PACK_LARGE),
   };
+  const paidMax = int(e.PAID_MAX_TOKENS, 8192);
   return {
-    on: openrouterKey !== "" && (whopKey !== "" || stripeKey !== ""),
+    on: upstreamOn && (whopKey !== "" || stripeKey !== ""),
     sharedStore: Boolean(e.UPSTASH_REDIS_REST_URL && e.UPSTASH_REDIS_REST_TOKEN),
     openrouterKey,
+    gatewayKey,
     referer: str(e.FREE_REFERER, "https://enlightenedrepublic.tech"),
     whop: {
-      on: whopKey !== "" && openrouterKey !== "",
+      on: whopKey !== "" && upstreamOn,
       plans: { plus: list(e.WHOP_PLAN_PLUS), pro: list(e.WHOP_PLAN_PRO) },
       packs: parsePacks(e.WHOP_PACK_PLANS),
       webhookSecret: str(e.WHOP_WEBHOOK_SECRET),
       cacheSeconds: int(e.WHOP_CACHE_SECONDS, 600),
     },
     stripe: {
-      on: stripeKey !== "" && openrouterKey !== "",
+      on: stripeKey !== "" && upstreamOn,
       configured: stripeKey !== "",
       webhookSecret: str(e.STRIPE_WEBHOOK_SECRET),
       prices: { plus: list(e.STRIPE_PRICE_PLUS), pro: list(e.STRIPE_PRICE_PRO) },
@@ -148,8 +147,9 @@ export function paidSettings(env) {
       revealSeconds: int(e.STRIPE_REVEAL_SECONDS, 86400),
     },
     tiers: {
-      plus: { id: "plus", name: "Caelza Plus", models: plusModels, credits: dollars(e.PLUS_MONTHLY_CREDITS, 4), maxTokens: int(e.PLUS_MAX_TOKENS, 4096) },
-      pro: { id: "pro", name: "Caelza Pro", models: proModels, credits: dollars(e.PRO_MONTHLY_CREDITS, 12), maxTokens: int(e.PRO_MAX_TOKENS, 8192) },
+      plus: { id: "plus", name: "Caelza Plus", models: paidModels, credits: dollars(e.PLUS_MONTHLY_CREDITS, 4), maxTokens: int(e.PLUS_MAX_TOKENS, 4096) },
+      pro: { id: "pro", name: "Caelza Pro", models: paidModels, credits: dollars(e.PRO_MONTHLY_CREDITS, 12), maxTokens: int(e.PRO_MAX_TOKENS, 8192) },
+      credits: { id: "credits", name: "Caelza AI Credits", models: paidModels, credits: 0, maxTokens: paidMax },
     },
     trialCredits: dollars(e.TRIAL_CREDITS, 0.5),
     perMinute: int(e.PAID_PER_MINUTE, 30),
@@ -208,7 +208,7 @@ export async function resolve(ctx) {
   const r = await provider.lookupKey(licenseKey, ctx);
   if (r.error) return { error: r.error };
   const info = r.info;
-  const tier = pcfg.tiers[info.tier];
+  const tier = pcfg.tiers[info.tier] ?? (info.tier === "credits" ? pcfg.tiers.credits : null);
   if (!tier) return { error: fail(403, "That key isn't for Caelza Plus or Pro.", "not_a_caelza_plan") };
   const hash = await sha256Hex(licenseKey);
   const period = periodOf(info, nowMs);
@@ -219,7 +219,7 @@ export async function resolve(ctx) {
     info,
     tier,
     period,
-    allowance: micro(info.status === "trialing" ? pcfg.trialCredits : tier.credits),
+    allowance: info.packOnly ? 0 : micro(info.status === "trialing" ? pcfg.trialCredits : tier.credits),
     packKey: `paid:pack:${p}:${info.userId}`,
     usedKey: `paid:used:${p}:${info.accountId}:${period.id}`,
     devKey: `paid:dev:${p}:${hash}`,
@@ -394,10 +394,27 @@ export async function clawBack(store, { packKey, provider, paymentId, credits, s
   }
 }
 
-/** OpenRouter's `usage.cost` (dollars) as micro-dollars, or null when it isn't there. */
+/** Upstream `usage.cost` (dollars) as micro-dollars, or null when it isn't there. */
 export function costOf(obj) {
-  const c = obj?.usage?.cost;
-  return typeof c === "number" && Number.isFinite(c) && c >= 0 ? micro(c) : null;
+  const candidates = [
+    obj?.usage?.cost,
+    obj?.usage?.total_cost,
+    obj?.usage?.cost_usd,
+    obj?.providerMetadata?.gateway?.cost,
+    obj?.gateway?.cost,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "number" && Number.isFinite(c) && c >= 0) return micro(c);
+  }
+  return null;
+}
+
+/** Paid chats go to Vercel AI Gateway when its key is set, else OpenRouter. */
+export function paidUpstreams(pcfg) {
+  const out = [];
+  if (pcfg.gatewayKey) out.push({ kind: "gateway", url: GATEWAY_URL, key: pcfg.gatewayKey });
+  if (pcfg.openrouterKey) out.push({ kind: "openrouter", url: OPENROUTER_URL, key: pcfg.openrouterKey });
+  return out;
 }
 
 /**
@@ -472,7 +489,7 @@ export function meteredStream(body, settle) {
 }
 
 function modelList(tier) {
-  return [{ id: "auto", object: "model", owned_by: tier.id }].concat(tier.models.map((id) => ({ id, object: "model", owned_by: "openrouter" })));
+  return [{ id: "auto", object: "model", owned_by: tier.id }].concat(tier.models.map((id) => ({ id, object: "model", owned_by: "caelza" })));
 }
 
 function notOn(pcfg) {
@@ -564,49 +581,56 @@ export async function chat(ctx) {
   if (b.total <= 0) return fail(402, outOfCreditsMessage(acct), "out_of_credits");
 
   const settle = (cost) => charge(store, acct, cost ?? micro(pcfg.fallbackCost), nowMs);
-  const headers = {
-    Authorization: `Bearer ${pcfg.openrouterKey}`,
-    "Content-Type": "application/json",
-    "HTTP-Referer": pcfg.referer,
-    "X-Title": acct.tier.name,
-  };
+  const upstreams = paidUpstreams(pcfg);
   let last = null;
   for (const m of candidates) {
-    const payload = cleanChat(body, m, { maxTokens: acct.tier.maxTokens });
-    payload.usage = { include: true };
-    let res;
-    try {
-      res = await fetchImpl(`${OPENROUTER_URL}/chat/completions`, { method: "POST", headers, body: JSON.stringify(payload) });
-    } catch {
-      last = 502;
-      continue;
+    for (const up of upstreams) {
+      const payload = cleanChat(body, m, { maxTokens: acct.tier.maxTokens });
+      if (up.kind === "openrouter") payload.usage = { include: true };
+      const headers = {
+        Authorization: `Bearer ${up.key}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": pcfg.referer,
+        "X-Title": acct.tier.name,
+      };
+      let res;
+      try {
+        res = await fetchImpl(`${up.url}/chat/completions`, { method: "POST", headers, body: JSON.stringify(payload) });
+      } catch {
+        last = 502;
+        continue;
+      }
+      if (res.status === 429 || res.status >= 500) {
+        last = res.status;
+        continue;
+      }
+      if (!res.ok) {
+        // Gateway refused this model: try OpenRouter if we have it, else a plain refusal.
+        if (up.kind === "gateway" && pcfg.openrouterKey) {
+          last = res.status;
+          continue;
+        }
+        return fail(502, "The model turned that request down. Try another model.", "upstream_refused");
+      }
+      const type = res.headers.get("content-type") ?? "application/json";
+      const out = { ...CORS, "Cache-Control": "no-store", "Content-Type": type };
+      if (payload.stream && res.body && /event-stream/i.test(type)) {
+        return new Response(meteredStream(res.body, settle), { status: 200, headers: out });
+      }
+      const answer = await res.text();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(answer);
+      } catch {
+        /* charged the fallback below */
+      }
+      try {
+        await settle(costOf(parsed));
+      } catch {
+        /* the answer still reaches the caller */
+      }
+      return new Response(answer, { status: 200, headers: out });
     }
-    if (res.status === 429 || res.status >= 500) {
-      last = res.status;
-      continue;
-    }
-    if (!res.ok) {
-      // Never pass the upstream's words along: they can name our account.
-      return fail(502, "The model turned that request down. Try another model.", "upstream_refused");
-    }
-    const type = res.headers.get("content-type") ?? "application/json";
-    const out = { ...CORS, "Cache-Control": "no-store", "Content-Type": type };
-    if (payload.stream && res.body && /event-stream/i.test(type)) {
-      return new Response(meteredStream(res.body, settle), { status: 200, headers: out });
-    }
-    const answer = await res.text();
-    let parsed = null;
-    try {
-      parsed = JSON.parse(answer);
-    } catch {
-      /* charged the fallback below */
-    }
-    try {
-      await settle(costOf(parsed));
-    } catch {
-      /* the answer still reaches the caller */
-    }
-    return new Response(answer, { status: 200, headers: out });
   }
   return fail(last === 429 ? 429 : 502, "That model is busy right now. Try again in a minute or pick another.", "upstream_busy");
 }

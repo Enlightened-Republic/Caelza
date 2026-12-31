@@ -1296,6 +1296,75 @@ main .surface-panel {
   border-color: var(--pc-accent);
   background: color-mix(in srgb, var(--pc-accent) 12%, var(--pc-bg-elevated));
 }
+.eh-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.eh-pack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  border: 1px solid var(--pc-border);
+  background: var(--pc-bg-surface);
+  color: var(--pc-text-primary);
+  border-radius: 16px;
+  padding: 12px 8px;
+  min-height: 96px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.eh-pack-price {
+  font-family: var(--cz-font-display);
+  font-size: 22px;
+  font-weight: 600;
+}
+.eh-plus-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.eh-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.eh-pill {
+  border-radius: 999px;
+  border: 1px solid var(--pc-border);
+  background: var(--pc-bg-elevated);
+  color: var(--pc-text-primary);
+  padding: 8px 12px;
+  min-height: 36px;
+  font: inherit;
+}
+.eh-pill.is-on {
+  border-color: var(--pc-accent);
+  background: color-mix(in srgb, var(--pc-accent) 14%, var(--pc-bg-elevated));
+}
+.eh-input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--pc-border);
+  background: var(--pc-bg-elevated);
+  color: var(--pc-text-primary);
+  padding: 8px 12px;
+  font: inherit;
+  margin: 8px 0;
+}
+.eh-collapse {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--pc-text-primary);
+  font: inherit;
+  font-weight: 600;
+  min-height: 36px;
+}
+.eh-own { margin-top: 8px; }
 .eh-call { text-align: center; }
 .eh-call-face { display: grid; place-items: center; margin: 12px 0; }
 .eh-mail-list { list-style: none; padding: 0; margin: 0; }
@@ -1306,4 +1375,6 @@ main .surface-panel {
 .eh-phone-shell aside { display: none !important; }
 .eh-phone-shell .md\:ml-14 { margin-left: 0 !important; }
 .eh-phone-shell main { overflow: visible; }
+.eh-phone-shell [data-town-tab] { min-height: calc(100vh - 148px); }
+.eh-phone-shell [data-town-walked] { min-height: 62vh; }
 

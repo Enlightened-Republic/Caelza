@@ -143,7 +143,7 @@ export function plusSaved(entries: ReadonlyArray<{ path: string; populated?: boo
 
 // ---- The card's numbers (GET /v1/me) ---------------------------------------
 
-export type Tier = "plus" | "pro";
+export type Tier = "plus" | "pro" | "credits";
 
 export interface PlusMe {
   tier: Tier;
@@ -172,7 +172,7 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !
 export function parseMe(body: unknown): PlusMe | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
-  const tier = b.tier === "plus" || b.tier === "pro" ? b.tier : null;
+  const tier = b.tier === "plus" || b.tier === "pro" || b.tier === "credits" ? b.tier : null;
   if (!tier) return null;
   // The relay nests the dollars under `credits`; the snapshot kept here has them flat.
   const c = (b.credits && typeof b.credits === "object" ? b.credits : b) as Record<string, unknown>;
@@ -180,7 +180,7 @@ export function parseMe(body: unknown): PlusMe | null {
   const models = Array.isArray(b.models) ? b.models.filter((m): m is string => typeof m === "string" && m.trim() !== "").map((m) => m.trim()) : [];
   return {
     tier,
-    name: text(b.name) ?? (tier === "pro" ? "Caelza Pro" : "Caelza Plus"),
+    name: text(b.name) ?? (tier === "pro" ? "Caelza Pro" : tier === "credits" ? "Caelza AI Credits" : "Caelza Plus"),
     billing,
     status: text(b.status) ?? "active",
     active: b.active !== false,
@@ -251,7 +251,7 @@ export function readSnapshot(raw: string | null | undefined): { at: number; me: 
 
 /** The plan's name for the Model list's group: `Caelza Pro` once we know it's Pro, else `Caelza Plus`. */
 export function groupTitle(me: PlusMe | null | undefined): string {
-  return me?.tier === "pro" ? "Caelza Pro" : "Caelza Plus";
+  return me?.tier === "pro" ? "Caelza Pro" : me?.tier === "credits" ? "Caelza AI Credits" : "Caelza Plus";
 }
 
 // ---- Errors in plain words ----------------------------------------------------
