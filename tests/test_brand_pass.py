@@ -56,12 +56,11 @@ def test_titles_buttons_and_the_backdrop_take_the_brand():
     assert "var(--cz-glow-1, transparent)" in BRAND_CSS and "var(--cz-glow-2, transparent)" in BRAND_CSS
     # The glows on a fixed layer of their own: background-attachment: fixed is ignored by iOS Safari.
     assert ".cz-space::before {" in BRAND_CSS and "background-attachment: fixed" not in BRAND_CSS
-    # Cael's bubble takes the theme's surface in the dashboard; the setup page (Space in every theme) keeps the dark glass.
+    # Cael's bubble takes the theme's surface in the dashboard; setup is the warm light phone canvas.
     bubble = BRAND_CSS.split(".cz-bubble {")[1].split("}")[0]
     assert "background: var(--pc-bg-elevated);" in bubble and ".cz-setup .cz-bubble {" in BRAND_CSS
-    # ... and so pins the dark palette's text and surfaces for its subtree, whatever theme the dashboard wears.
     setup = BRAND_CSS.split("\n.cz-setup {")[1].split("}")[0]
-    for var in ("--pc-text-primary: #e8e4f0;", "--pc-text-secondary: #a8a8c0;", "--pc-border: rgba(255, 255, 255, 0.08);", "--pc-bg-input: #06040f;"):
+    for var in ("--pc-text-primary: #1c1a22;", "--pc-text-secondary: #5c564e;", "--pc-border: rgba(28, 26, 34, 0.10);", "--pc-bg-input: #ffffff;"):
         assert var in setup, var
     # Text the owner acts on is never the muted grey (4.1:1 on Space, under AA at 13-14 px).
     for rule in (".cz-btn-text {", ".cz-setup-foot a {", ".cz-kicker {"):
@@ -72,17 +71,16 @@ def test_titles_buttons_and_the_backdrop_take_the_brand():
 
 def test_the_theme_carries_the_glow_colours():
     dark, light = dashboard_theme.theme_entries(TOKENS)
-    purple = TOKENS["color"]["purple"]
-    r, g, b = int(purple[1:3], 16), int(purple[3:5], 16), int(purple[5:7], 16)
-    assert dark["vars"]["--cz-glow-1"] == f"rgba({r},{g},{b},0.22)"
-    assert dark["vars"]["--cz-glow-2"].startswith("rgba(34,230,255,")
+    assert dark["vars"]["--cz-glow-1"].startswith("rgba(226,75,104,")
+    assert dark["vars"]["--cz-glow-2"].startswith("rgba(226,75,104,")
     # Faint on the light base: a tint, not a glow.
     assert float(light["vars"]["--cz-glow-1"].rsplit(",", 1)[1].rstrip(")")) < 0.1
     assert float(light["vars"]["--cz-glow-2"].rsplit(",", 1)[1].rstrip(")")) < 0.1
-    # The title gradient per theme: the mark's on dark; on light it starts from the light primary (the mark's
-    # cyan is 1.4:1 on the light base). The theme vars go inline on :root, so they win over the stylesheet's default.
-    assert dark["vars"]["--cz-gradient-mark"] == "linear-gradient(90deg, #22e6ff 0%, #7b6bff 50%, #b44fff 100%)"
-    assert light["vars"]["--cz-gradient-mark"].startswith("linear-gradient(90deg, #0a8fb0 0%,")
+    # Warm phone titles: rose → gold → green on both themes.
+    assert dark["vars"]["--cz-gradient-mark"] == "linear-gradient(90deg, #e24b68 0%, #e0a23a 50%, #3d9a5f 100%)"
+    assert light["vars"]["--cz-gradient-mark"].startswith("linear-gradient(90deg, #c42a49 0%,")
+    assert light["vars"]["--pc-bg-base"] == "#fbf9f6"
+    assert dark["vars"]["--pc-bg-base"] == "#26232e"
 
 
 def test_manifest_points_at_the_pass():

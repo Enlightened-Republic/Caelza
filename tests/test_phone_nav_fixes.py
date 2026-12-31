@@ -197,8 +197,8 @@ def test_chat_in_the_simple_menu_opens_the_owners_agents_chat():
     # The door reads the agents and goes on, replacing itself so Back does not loop.
     assert "getMapKeys('agents')" in DOOR and ".then((r) => chatDoorPath(r.keys))" in DOOR
     assert "if (to) return <Navigate to={to} replace />;" in DOOR
-    # Home's own Chat tile goes the same way.
-    assert '<GoLink to="/agent" icon={<MessageSquare size={16} />} label="Chat" hint="talk together" />' in HOME
+    # Home's Messages app goes the same way.
+    assert 'to: "/agent"' in (ROOT / "runtime" / "overlay" / "web" / "src" / "lib" / "phone.logic.ts").read_text()
 
 
 def test_the_agents_list_is_still_reachable():
