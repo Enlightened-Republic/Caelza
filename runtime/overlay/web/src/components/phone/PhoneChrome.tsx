@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import { isPhoneHome, phoneTitle, PHONE_DOCK } from "@/lib/phone.logic";
+import { ChatAskPrefill } from "@/components/ChatAskPrefill";
 import { PhoneIcon } from "./PhoneIcons";
 
 export function PhoneChrome({ children }: { children: ReactNode }) {
@@ -11,6 +12,7 @@ export function PhoneChrome({ children }: { children: ReactNode }) {
   const home = isPhoneHome(pathname);
   return (
     <div className="eh-phone" data-phone-os={home ? "home" : "app"}>
+      <ChatAskPrefill />
       {!home && (
         <header className="eh-appbar">
           <Link to="/" className="eh-back" aria-label="Back to Home">

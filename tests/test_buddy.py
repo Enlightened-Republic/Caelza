@@ -133,7 +133,7 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
 
 
 def test_the_looks_page_tells_the_agent_how_it_looks_except_cael():
-    assert "withLookSection(current.content, describeLook(l, catalog))" in LOOKS
+    assert "withLookSection(current.content, drawnBody(l) ? lookInWords(l, catalog) : describeLook(l, catalog))" in LOOKS
     assert 'if (alias === "cael") return true;' in LOOKS
     assert LOOKS.count("await tellAgent(l);") == 2, "save and reset"
     assert 'export const LOOK_HEADING = "## How I look";' in LOGIC

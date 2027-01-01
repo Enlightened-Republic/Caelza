@@ -497,6 +497,56 @@ pub async fn handle_looks_list(State(state): State<AppState>, headers: HeaderMap
 }
 
 /// GET /api/world/look/sheet: the sheet last kept.
+/// What the town said to a new look: None when the agent is getting changed, else why not.
+fn look_refused(answer: &str) -> Option<String> {
+    answer
+        .lines()
+        .map(str::trim)
+        .find(|l| ["you don't have it yet", " RC and you have ", "isn't a look the town knows", "stand-in keeps its look"].iter().any(|r| l.contains(r)))
+        .map(|l| l.chars().take(240).collect())
+}
+
+#[derive(Deserialize)]
+pub struct LookBody {
+    look: String,
+}
+
+/// `POST /api/world/look/body {look}`: the 3D body picked here is put on in the new town.
+/// `sent` is false with a `why` when it is not: `refused` when the town will not have it,
+/// else the town could not be reached. An agent that does not live there gets `living: false`.
+pub async fn handle_look_body(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<LookQuery>, Json(body): Json<LookBody>) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let w = match who(&state, q.agent.as_deref()) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    if let Err(why) = caelza_tools::look::town::read_line(&body.look) {
+        return error_response(StatusCode::BAD_REQUEST, why);
+    }
+    let config = state.config.read().clone();
+    let key = config.ether_hollow.resident(&w.alias).and_then(|r| r.key).filter(|k| caelza_tools::ether_hollow::newtown::is_key(k));
+    let living = key.is_some();
+    let said = |sent: bool, refused: bool, why: Option<String>| {
+        Json(json!({"agent": w.alias, "living": living, "sent": sent, "refused": refused, "why": why})).into_response()
+    };
+    let Some(key) = key else {
+        return said(false, false, None);
+    };
+    if !w.town_on {
+        return said(false, false, Some("Ether Hollow is off for this agent.".into()));
+    }
+    let result = caelza_tools::ether_hollow::newtown::act(&w.url, &key, "act", &json!({"what": format!("set my look to {}", body.look)})).await;
+    if result.success {
+        let answer = result.output.as_str().to_string();
+        let refused = look_refused(&answer);
+        said(refused.is_none(), refused.is_some(), refused)
+    } else {
+        said(false, false, result.error.or(Some("the town did not answer".into())))
+    }
+}
+
 pub async fn handle_look_sheet(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<LookQuery>) -> Response {
     if let Err(e) = require_auth(&state, &headers) {
         return e.into_response();

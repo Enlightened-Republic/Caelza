@@ -166,6 +166,10 @@ pub mod jobs;
 #[path = "api_world_hub.rs"]
 pub mod hub;
 
+/// The town's live stores (`stores.json`), proxied so the phone never hits CORS.
+#[path = "api_world_stores.rs"]
+pub mod stores;
+
 /// The runtime proxy's service key for the town (the tool's, so one rule covers both).
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 pub const AGENT_PATH: &str = "/api/agent";
