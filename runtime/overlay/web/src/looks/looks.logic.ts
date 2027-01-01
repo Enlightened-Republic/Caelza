@@ -114,6 +114,11 @@ export interface Look {
   /** Made items worn in place of a layer's piece (the Make page, made.logic.ts): layer → item id.
    *  The layer's piece stays as what it falls back to. */
   made?: Partial<Record<Layer | "legs" | "feet", string>>;
+  /** Its body in Ether Hollow, in the town's own short line (`me:sk3.hs31`). Without one the body
+   *  follows the parts and colours above (townBody.logic.ts). */
+  town?: string;
+  /** The owner keeps the pixel character: drawn from the parts, not as the town's body. */
+  style?: "pixel";
 }
 export interface Wardrobe {
   version: 1;
@@ -381,8 +386,14 @@ export function normalizeLook(raw: unknown, alias: string, catalog: Catalog): Lo
   if (typeof character === "string" && CHARACTER_ID.test(character)) out.character = character;
   const made = cleanMade((r as { made?: unknown }).made);
   if (made) out.made = made;
+  const town = (r as { town?: unknown }).town;
+  if (typeof town === "string" && TOWN_LINE.test(town)) out.town = town;
+  if ((r as { style?: unknown }).style === "pixel") out.style = "pixel";
   return out;
 }
+
+/** The shape of the town's line; what each feature may be is the town's list (looks/town/features.js). */
+export const TOWN_LINE = /^me:(?=.{1,417}$)[a-z][a-z0-9](?:\d{1,6}|#[0-9a-f]{6})(?:\.[a-z][a-z0-9](?:\d{1,6}|#[0-9a-f]{6}))*$/;
 
 /** A look's `made` field kept to layers and item ids (api_looks.rs keeps the same). */
 export function cleanMade(raw: unknown): Partial<Record<Layer | "legs" | "feet", string>> | undefined {
@@ -415,6 +426,8 @@ export function lockedParts(look: Look, catalog: Catalog, owned: Set<string>): s
 export function lookEquals(a: Look, b: Look): boolean {
   return (
     (a.character ?? null) === (b.character ?? null) &&
+    (a.town ?? null) === (b.town ?? null) &&
+    (a.style ?? null) === (b.style ?? null) &&
     JSON.stringify(a.made ?? {}) === JSON.stringify(b.made ?? {}) &&
     LAYERS.every((l) => a.parts[l] === b.parts[l]) &&
     SLOTS.every((s) => a.colors[s].toLowerCase() === b.colors[s].toLowerCase())

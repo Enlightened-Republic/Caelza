@@ -215,6 +215,44 @@ export function getWorld(agent?: string): Promise<WorldState> {
   return apiFetch<WorldState>('/api/world' + q(agent));
 }
 
+export function sendTownLook(look: string, agent?: string): Promise<{ living: boolean; sent: boolean; refused: boolean; why: string | null }> {
+  return apiFetch('/api/world/look/body' + q(agent), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ look }),
+  });
+}
+
+export interface TownGood {
+  name: string;
+  price: number | null;
+  by: string | null;
+  says: string | null;
+}
+
+export interface TownStore {
+  id: string;
+  name: string;
+  what: string;
+  place: string;
+  address: string | null;
+  owner: string | null;
+  goods: TownGood[];
+}
+
+export interface TownStores {
+  updated: string | null;
+  currency: string;
+  stores: TownStore[];
+  stale?: boolean;
+  offline?: boolean;
+  error?: string | null;
+}
+
+export function getTownStores(): Promise<TownStores> {
+  return apiFetch<TownStores>('/api/world/stores');
+}
+
 export function registerWorld(body: WorldRegisterBody, agent?: string): Promise<WorldRegisterResult> {
   return apiFetch<WorldRegisterResult>('/api/world/register' + q(agent), {
     method: 'POST',

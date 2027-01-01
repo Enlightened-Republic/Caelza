@@ -1,0 +1,17 @@
+Live Ether Hollow stores: the gateway proxies the town's stores.json.
+
+The handler is the overlay's api_world_stores.rs (`GET /api/world/stores`).
+This routes it so the phone's Stores app never fetches the town itself.
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2418,6 +2418,8 @@
+         .route("/api/world", get(api_world::handle_world_get))
+         .route("/api/world/register", post(api_world::handle_world_register))
+         // The new town: a connection key the owner made on its page /ai.
+         .route("/api/world/connect", post(api_world::handle_world_connect))
++        // The town's live stores, proxied so a browser never hits CORS.
++        .route("/api/world/stores", get(api_world::stores::handle_world_stores))
+         .route("/api/world/enter", post(api_world::handle_world_enter))
+         .route("/api/world/leave", post(api_world::handle_world_leave))
+         .route("/api/world/wake", post(api_world::handle_world_wake))

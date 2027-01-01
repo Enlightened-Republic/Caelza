@@ -32,6 +32,10 @@ const CATALOG_JSON: &str = include_str!("looks_catalog.json");
 #[path = "look_made.rs"]
 pub mod made;
 
+/// The agent's body in Ether Hollow, which is how it is drawn here too.
+#[path = "look_town.rs"]
+pub mod town;
+
 pub const LAYERS: [&str; 8] = ["backdrop", "body", "outfit", "hair", "hat", "neck", "face", "accessory"];
 /// The layers a default is dealt over, in the order the deal was first made (parts.py `DEALT`): the
 /// neck came later and is bare in every default, so adding it changed no agent's face.
@@ -334,6 +338,11 @@ pub fn merge_look(
     if let Some(m) = base.get("made").filter(|m| m.as_object().is_some_and(|o| !o.is_empty())) {
         look["made"] = m.clone();
     }
+    for keep in ["town", "style"] {
+        if let Some(v) = base.get(keep).and_then(Value::as_str) {
+            look[keep] = json!(v);
+        }
+    }
     Ok(look)
 }
 
@@ -405,8 +414,21 @@ impl LookTool {
     /// layer, and the palettes.
     fn show(&self, catalog: &Catalog, free: bool) -> Value {
         let (look, saved) = self.current(catalog);
+        let body = town_body(&look);
         if !free {
-            return json!({"saved": saved, "look": look, "free": false, "how": NOT_FREE});
+            return match body {
+                Some(line) => json!({"saved": saved, "you_are": town::words(line), "free": false, "how": NOT_FREE}),
+                None => json!({"saved": saved, "look": look, "free": false, "how": NOT_FREE}),
+            };
+        }
+        if let Some(line) = body {
+            return json!({
+                "saved": saved,
+                "you_are": town::words(line),
+                "free": true,
+                "town": town::choices(),
+                "how": "This is your body in Ether Hollow, and people see it beside your words too. Call `set` with `town: {feature: choice}`, using the two letters and a choice's name, like {\"hs\": \"mohawk\", \"hc\": \"#aa33ff\"}; colours also take #rrggbb. What shows a price is bought in town."
+            });
         }
         let owned = self.owned(catalog);
         let mut pieces = Map::new();
@@ -435,6 +457,41 @@ impl LookTool {
     }
 }
 
+/// The town's line this look is drawn from, when one was picked and nothing only the pixels have is on.
+fn town_body(look: &Value) -> Option<&str> {
+    let pixels = look["style"] == "pixel" || look["character"].is_string() || look["made"].as_object().is_some_and(|m| !m.is_empty());
+    look["town"].as_str().filter(|_| !pixels)
+}
+
+impl LookTool {
+    fn set_town(&self, changes: &Value, catalog: &Catalog) -> ToolResult {
+        let (mut look, _) = self.current(catalog);
+        let base = match look["town"].as_str() {
+            Some(line) => line.to_string(),
+            None => town::from_colors(&look["colors"], fnv1a(&self.alias)),
+        };
+        let line = match town::change(&base, changes) {
+            Ok(l) => l,
+            Err(e) => return ToolResult::err(e),
+        };
+        look["town"] = json!(line);
+        // Its own body again: a pixel piece on top would hide it.
+        if let Some(o) = look.as_object_mut() {
+            for over in ["style", "character", "made"] {
+                o.remove(over);
+            }
+        }
+        match write_json(&self.look_path(), &look) {
+            Ok(()) => ToolResult::ok(ToolOutput::json(json!({
+                "saved": true,
+                "you_are": town::words(&line),
+                "in_town": format!("If you live in Ether Hollow, wear it there too: ether_hollow `act` with what: \"set my look to {line}\"")
+            }))),
+            Err(e) => ToolResult::err(format!("could not save the look: {e}")),
+        }
+    }
+}
+
 #[async_trait]
 impl Tool for LookTool {
     fn name(&self) -> &str {
@@ -442,7 +499,9 @@ impl Tool for LookTool {
     }
 
     fn description(&self) -> &str {
-        "Your own look: the pixel character people see beside your words. `show` tells you what you \
+        "Your own look: who people see beside your words. When you have a body in Ether Hollow that is \
+         it, and `set {town: {feature: choice}}` changes it (kind, hair, horns, wings, clothes and more; \
+         `show` lists them). A pixel character is made of pieces instead: `show` tells you what you \
          wear now and, once you may change it, the piece ids the wardrobe holds for each layer \
          (backdrop, body, outfit, hair, hat, neck, face, accessory: a choker or a scarf is the neck, \
          shades or glasses the accessory, so both are worn at once) and the colour palettes. \
@@ -460,6 +519,7 @@ impl Tool for LookTool {
                 "action": { "type": "string", "enum": ["show", "set", "reset", "made", "make", "wear_made", "take_off"], "description": "show what you wear and can wear; set pieces and colours; reset to the dealt look; made / make / wear_made / take_off for the wearables you draw." },
                 "item": { "type": ["object", "string"], "description": "make: the item object (er-wearable/1, see `made`). wear_made: the item id." },
                 "layer": { "type": "string", "description": "take_off: the layer (hat, outfit, neck, accessory) or legs / feet." },
+                "town": { "type": "object", "description": "set: your body as in Ether Hollow, feature -> choice (from `show`)." },
                 "parts": { "type": "object", "description": "set: layer -> piece id, for the layers you change (from `show`)." },
                 "colors": { "type": "object", "description": "set: slot -> #rrggbb, for the slots you change." }
             },
@@ -481,10 +541,16 @@ impl Tool for LookTool {
                 if !free {
                     return Ok(ToolResult::err(NOT_FREE));
                 }
+                if let Some(changes) = args.get("town") {
+                    return Ok(self.set_town(changes, catalog));
+                }
                 if args.get("parts").is_none() && args.get("colors").is_none() {
                     return Ok(ToolResult::err("`set` needs `parts`, `colors` or both; `show` lists what there is."));
                 }
                 let (base, _) = self.current(catalog);
+                if town_body(&base).is_some() {
+                    return Ok(ToolResult::err("You are drawn as your body in Ether Hollow, so change it with `town: {feature: choice}`; `show` lists the choices."));
+                }
                 let look = match merge_look(&base, &args, catalog, &self.owned(catalog)) {
                     Ok(l) => l,
                     Err(e) => return Ok(ToolResult::err(e)),
@@ -669,6 +735,36 @@ mod tests {
         assert!(reset.success);
         assert!(!root.join("agents/main/look.json").exists());
         assert_eq!(data(&reset)["look"], dealt);
+    }
+
+    #[tokio::test]
+    async fn a_town_body_is_shown_and_changed_in_the_towns_words() {
+        let (t, root) = tool(true);
+        let path = root.join("agents/main/look.json");
+        let r = t.execute(json!({"action": "set", "town": {"kd": "dragon", "wi": "dragon wings"}})).await.unwrap();
+        assert!(r.success, "{:?}", r.error);
+        assert!(data(&r)["in_town"].as_str().unwrap().contains("set my look to me:sk#"));
+        let saved = read_json(&path).unwrap();
+        assert!(town::read_line(saved["town"].as_str().unwrap()).is_ok() && saved["parts"]["body"].is_string());
+        let d = data(&t.execute(json!({"action": "show"})).await.unwrap());
+        assert_eq!(d["you_are"]["kind"], "dragon");
+        assert!(d["town"]["hs"].as_str().unwrap().contains("mohawk") && d.get("pieces").is_none());
+        assert!(d.to_string().len() < 7_000, "{} chars", d.to_string().len());
+        let r = t.execute(json!({"action": "set", "colors": {"hair": "#112233"}})).await.unwrap();
+        assert!(!r.success, "the pieces are not what is drawn");
+        // An owner who keeps the pixel character has the pieces, and the body stays saved under it.
+        let mut pixel = saved.clone();
+        pixel["style"] = json!("pixel");
+        write_json(&path, &pixel).unwrap();
+        assert!(data(&t.execute(json!({"action": "show"})).await.unwrap())["pieces"].is_object());
+        assert!(t.execute(json!({"action": "set", "colors": {"hair": "#112233"}})).await.unwrap().success);
+        let after = read_json(&path).unwrap();
+        assert_eq!((&after["town"], &after["style"]), (&saved["town"], &json!("pixel")));
+        // Before the owner's yes it sees itself and changes nothing.
+        let shy = LookTool::from_parts("main", root.clone(), Gate::fixed(false));
+        write_json(&path, &saved).unwrap();
+        assert_eq!(data(&shy.execute(json!({"action": "show"})).await.unwrap())["you_are"]["kind"], "dragon");
+        assert!(!shy.execute(json!({"action": "set", "town": {"hs": 1}})).await.unwrap().success);
     }
 
     #[tokio::test]

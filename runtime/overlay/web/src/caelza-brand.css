@@ -1146,7 +1146,7 @@ main .surface-panel {
 }
 .eh-pet-scene {
   position: relative;
-  min-height: 148px;
+  min-height: 188px;
   border-radius: 18px;
   background:
     linear-gradient(180deg, #dcecc8 0%, #c5ddb0 55%, #b7d39a 100%);
@@ -1165,7 +1165,12 @@ main .surface-panel {
   border-radius: 999px;
   padding: 3px 8px;
 }
-.eh-pet-look { padding-top: 8px; }
+.eh-pet-look {
+  display: grid;
+  place-items: center;
+  padding-top: 8px;
+  text-decoration: none;
+}
 .eh-pet-meta {
   display: flex;
   align-items: center;
@@ -1373,6 +1378,26 @@ main .surface-panel {
   min-height: 36px;
 }
 .eh-own { margin-top: 8px; }
+.eh-store-item {
+  border-top: 1px solid var(--pc-border);
+  padding: 12px 0 4px;
+  margin-top: 10px;
+}
+.eh-store-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+.eh-store-price {
+  font-weight: 600;
+  color: var(--pc-text-primary);
+  white-space: nowrap;
+}
+.eh-town-body .cz-look-cell.is-selected {
+  border-color: var(--pc-accent);
+  background: color-mix(in srgb, var(--pc-accent) 12%, var(--pc-bg-surface));
+}
 .eh-call { text-align: center; }
 .eh-call-face { display: grid; place-items: center; margin: 12px 0; }
 .eh-mail-list { list-style: none; padding: 0; margin: 0; }

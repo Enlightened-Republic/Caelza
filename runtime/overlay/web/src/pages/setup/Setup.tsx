@@ -769,7 +769,7 @@ export default function Setup() {
       const who = done?.label ?? agentLabel.trim();
       const alias = done?.agent ?? meetAlias;
       title = `How ${who} looks`;
-      body = `This is ${who} as a pixel character, dealt from its name. Tap "Make its look" to pick its hair, clothes and colours, or keep this one for now. You can change it any time from Home.`;
+      body = `This is ${who} as its Ether Hollow body, dealt from its name. Tap "Make its look" to pick its kind, hair, clothes and colours, or keep this one for now. You can change it any time from Home.`;
       control = (
         <div className="cz-buddy" data-setup-look-card>
           <div className="cz-buddy-head">

@@ -475,7 +475,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
             >
               {surface === "bust" && (
                 <div className="absolute inset-0 pointer-events-none" style={{ opacity: 0.3 }}>
-                  <AgentLook alias={item.maker.agent} size={cell * height} frame="closed" decorative />
+                  <AgentLook alias={item.maker.agent} size={cell * height} frame="closed" decorative pixel />
                 </div>
               )}
               <div className="absolute inset-0 pointer-events-none">
@@ -502,7 +502,7 @@ function Editor({ initial, agents, taken, onDone }: { initial: MadeItem; agents:
                   {t("make.preview")}
                 </div>
                 <div className="relative" style={{ height: 132, width: 120 }}>
-                  <AgentLook alias={item.maker.agent} size={132} frame="closed" decorative />
+                  <AgentLook alias={item.maker.agent} size={132} frame="closed" decorative pixel />
                   {item.bust && (
                     <div className="absolute inset-0">
                       <Pixels rows={item.bust} palette={item.palette} width={BUST.width} height={BUST.height} size={132} />

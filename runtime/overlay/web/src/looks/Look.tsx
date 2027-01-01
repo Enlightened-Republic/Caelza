@@ -1,4 +1,7 @@
-// The pixel character on screen (vision M8): one part per layer composed on
+// The agent on screen. Its body is the one it has in Ether Hollow, drawn by the
+// town's own code (townDraw.ts): a portrait where it is small, the whole body,
+// alive, where it is large. A browser that cannot draw the body gets the pixel
+// character (vision M8): one part per layer composed on
 // a 40 x 44 canvas from the exported PNGs, outlined and recoloured with the
 // maths in looks.logic.ts, drawn crisp at any size. It blinks, and it talks
 // while `talking` is true; with a fixed `frame` it holds still (a thumbnail,
@@ -31,6 +34,8 @@ import {
   type Frame,
   type Look as LookData,
 } from "./looks.logic";
+import { drawnBody, shotFor } from "./townBody.logic";
+import { drawTown } from "./townDraw";
 
 export const catalog = catalogJson as unknown as Catalog;
 
@@ -140,6 +145,13 @@ function composedFrame(key: string, look: LookData, frame: Frame): Promise<Compo
  *  no backdrop; `scripts/looks.py avatar` writes the same file. */
 export async function avatarPng(look: LookData, size = AVATAR_SIZE): Promise<Blob> {
   if (look.character) return characterAvatarPng(look.character, size);
+  const body = drawnBody(look);
+  if (body) {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    if (await drawTown(canvas, body, shotFor(body, false))) return townAvatarPng(canvas, size);
+  }
   const { data, complete } = await compose(avatarLook(look), "closed");
   if (!complete) throw new Error("a piece of the look did not load; try again");
   const g = avatarGeometry(size);
@@ -149,6 +161,21 @@ export async function avatarPng(look: LookData, size = AVATAR_SIZE): Promise<Blo
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("no 2d context");
   ctx.putImageData(new ImageData(sampleAvatar(data.data, GRID.width, GRID.height, g), size, size), 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("could not encode the avatar"))), "image/png");
+  });
+}
+
+/** The body's portrait on a warm ground: a profile picture is never see-through. */
+function townAvatarPng(portrait: HTMLCanvasElement, size: number): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no 2d context");
+  ctx.fillStyle = "#f3e0b8";
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(portrait, 0, 0);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("could not encode the avatar"))), "image/png");
   });
@@ -199,14 +226,28 @@ export interface LookProps {
   className?: string;
   title?: string;
   style?: CSSProperties;
+  /** How the town's body is framed (the Looks page's tiles); by default a portrait, or all of it when large. */
+  shot?: readonly [number, number, number];
 }
 
-export function Look({ look, size = 64, talking = false, frame, decorative = false, className, title, style }: LookProps) {
+/** From this height on the whole body is shown, and it moves. */
+const WHOLE_FROM = 120;
+/** Warm ground behind a portrait so a dark body still reads on the cream phone. */
+const PORTRAIT = { background: "#f3e0b8", borderRadius: "22%" } as const;
+const stillPlease = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function Look({ look, size = 64, talking = false, frame, decorative = false, className, title, style, shot }: LookProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState<Frame>(frame ?? "closed");
   const [mouth, setMouth] = useState<"closed" | "open">("closed");
   const [blinking, setBlinking] = useState(false);
   const key = useMemo(() => JSON.stringify(look), [look]);
+  const [cannot, setCannot] = useState(false);
+  const body = cannot ? null : drawnBody(look);
+  const width = Math.round((size * GRID.width) / GRID.height);
+  const whole = size >= WHOLE_FROM;
+  const live = !!body && !frame && (whole || talking);
+  const [y, distance, turn] = shot ?? shotFor(body ?? "", whole);
   // A character re-imported or removed: draw again.
   const [rev, setRev] = useState(0);
   useEffect(() => {
@@ -274,11 +315,42 @@ export function Look({ look, size = 64, talking = false, frame, decorative = fal
     };
   }, [frame]);
 
+  // The town's body: once, again for a blink, and over and over while it is large or talking.
+  const eyesShut = !live && shown === "blink";
+  useEffect(() => {
+    if (!body || typeof document === "undefined") return;
+    let gone = false;
+    let drawing = false;
+    const began = Date.now();
+    const draw = () => {
+      const canvas = ref.current;
+      if (!canvas || gone || drawing || (live && document.hidden)) return;
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const [w, h] = [Math.round(width * dpr), Math.round(size * dpr)];
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      drawing = true;
+      const t = live ? 1 + (Date.now() - began) / 1000 : 1;
+      void drawTown(canvas, body, [y, distance, turn], { t, blink: eyesShut || (live && t % 3.7 < 0.12), talk: live && talking }, () => !gone).then((ok) => {
+        drawing = false;
+        if (!ok && !gone) setCannot(true);
+      });
+    };
+    draw();
+    const id = live && !stillPlease() ? setInterval(draw, 50) : null;
+    return () => {
+      gone = true;
+      if (id !== null) clearInterval(id);
+    };
+  }, [body, live, eyesShut, talking, width, size, y, distance, turn]);
+
   // Compose on demand; the frame is shared with every other Look of this look.
   // A drawn character shows its own frame (a missing open or blink frame shows
   // the closed one); if even that does not load, the parts underneath it do.
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || body) return;
     let cancelled = false;
     const drawParts = () =>
       composedFrame(key, look, shown)
@@ -317,9 +389,8 @@ export function Look({ look, size = 64, talking = false, frame, decorative = fal
     return () => {
       cancelled = true;
     };
-  }, [key, shown, look, rev]);
+  }, [key, shown, look, rev, body]);
 
-  const width = Math.round((size * GRID.width) / GRID.height);
   const a11y = decorative ? { "aria-hidden": true as const } : { role: "img", "aria-label": title ?? "the agent's look", title };
   return (
     <canvas
@@ -327,7 +398,8 @@ export function Look({ look, size = 64, talking = false, frame, decorative = fal
       width={GRID.width}
       height={GRID.height}
       className={`cz-look${className ? ` ${className}` : ""}`}
-      style={{ width, height: size, ...(look.character ? { objectFit: "contain" as const } : null), ...style }}
+      data-body={body ? "town" : "pixel"}
+      style={{ width, height: size, ...(look.character ? { objectFit: "contain" as const } : null), ...(body ? { imageRendering: "auto" as const, ...(whole ? null : PORTRAIT) } : null), ...style }}
       {...a11y}
     />
   );
@@ -419,6 +491,7 @@ export function AgentLook({
   frame,
   decorative = false,
   className,
+  pixel = false,
 }: {
   alias: string;
   size?: number;
@@ -426,7 +499,10 @@ export function AgentLook({
   frame?: Frame;
   decorative?: boolean;
   className?: string;
+  /** The pixel character whatever the agent is drawn as (the Make page draws over it). */
+  pixel?: boolean;
 }) {
-  const look = useAgentLook(alias);
+  const own = useAgentLook(alias);
+  const look = useMemo<LookData>(() => (pixel ? { ...own, style: "pixel" } : own), [own, pixel]);
   return <Look look={look} size={size} talking={talking} frame={frame} decorative={decorative} className={className} title={decorative ? undefined : alias} />;
 }

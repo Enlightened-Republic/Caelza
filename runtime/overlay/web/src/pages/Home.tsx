@@ -174,9 +174,9 @@ export default function Home() {
         <section className="eh-pet" data-home-face>
           <div className="eh-pet-scene">
             <span className="eh-live">Live in Ether Hollow</span>
-            <div className="eh-pet-look">
-              <AgentLook alias={mine} size={112} decorative />
-            </div>
+            <Link to={`/looks/${encodeURIComponent(mine)}`} className="eh-pet-look" aria-label={`${mineName}'s Ether Hollow body`}>
+              <AgentLook alias={mine} size={148} decorative />
+            </Link>
           </div>
           <div className="eh-pet-meta">
             <div>
