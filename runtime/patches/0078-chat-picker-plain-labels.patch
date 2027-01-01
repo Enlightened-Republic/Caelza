@@ -1,0 +1,30 @@
+The chat picker names an unsaved conversation in plain words ("Chat",
+"Not saved yet") instead of "Conversation C". The lifecycle tests look
+for that label after a delete mints the next conversation.
+
+diff --git a/web/src/contexts/sessionLifecycle.test.ts b/web/src/contexts/sessionLifecycle.test.ts
+--- a/web/src/contexts/sessionLifecycle.test.ts
++++ b/web/src/contexts/sessionLifecycle.test.ts
+@@ -656,7 +656,7 @@
+   );
+   // The surviving conversation and the freshly minted active one are both shown.
+   assert.ok(rendered.includes('Second'), `surviving conversation missing: ${rendered}`);
+-  assert.ok(rendered.includes('Conversation C'), `new active conversation missing: ${rendered}`);
++  assert.ok(rendered.includes('Not saved yet'), `new active conversation missing: ${rendered}`);
+   assert.equal(runtime.deleteCalls.filter((id) => id === 'A').length, 1);
+ 
+   await unmount(mounted.renderer);
+@@ -797,11 +797,11 @@
+   await settle();
+   const rows = mounted.renderer.root.findAllByType('button')
+     .map(nodeText)
+-    .filter((text) => /^(First|Second|Conversation C)/.test(text));
++    .filter((text) => /^(First|Second|Chat)/.test(text));
+   assert.equal(rows.some((text) => text.startsWith('First')), false,
+     `deleted row resurrected: ${rows.join(' | ')}`);
+   assert.ok(rows.some((text) => text.startsWith('Second')));
+-  assert.ok(rows.some((text) => text.startsWith('Conversation C')));
++  assert.ok(rows.some((text) => text.startsWith('Chat')));
+   assert.ok(listingCalls >= 3, `post-delete refresh must issue a fresh listing request (calls: ${listingCalls})`);
+   await unmount(mounted.renderer);
+ });

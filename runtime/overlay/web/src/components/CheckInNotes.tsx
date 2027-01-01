@@ -98,6 +98,8 @@ export default function CheckInNotes({
 
   useEffect(() => {
     load();
+    // A node test renders the chat with a stub window that has no timers.
+    if (typeof window.setInterval !== "function") return;
     const id = window.setInterval(load, 60_000);
     return () => window.clearInterval(id);
   }, [load]);
