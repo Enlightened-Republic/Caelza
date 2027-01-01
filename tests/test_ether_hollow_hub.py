@@ -95,16 +95,13 @@ def test_the_map_says_so_when_there_is_no_live_position():
 
 
 def test_walk_in_opens_the_town_the_way_the_town_tab_does():
-    phone = PAGE.split("function TownAppView(")[1].split("\nfunction TownAppCard(")[0]
-    # Phones: the 0.8.10 Open Ether Hollow (the town app), else get the app; never the frame.
-    assert "const walkIn = () => (installed ? open(null, visit) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'));" in phone
-    assert "<TownHub resident={home} active={active} onWalkIn={walkIn}" in phone
-    assert "<iframe" not in phone
-    # Computers: the hub first, the frame loads only after Walk in (or a Visit), Hub goes back.
-    desktop = PAGE.split("function TownView(")[1].split("\nfunction TownAppView(")[0]
+    # Phones and computers share TownView: the hub first, the live frame after Walk in.
+    assert "TownAppView" not in PAGE
+    desktop = PAGE.split("function TownView(")[1].split("\nfunction MoveIn(")[0]
     assert "const [walked, setWalked] = useState(() => visit !== null);" in desktop
     assert "if (goIn && frameSrc === null" in desktop
     assert "onClick={() => setInHub(true)}" in desktop and "data-town-hub-back" in desktop
+    assert "<iframe" in desktop and "embedTownSrc(" in desktop
     # Before the agent has joined, the move-in card stays the page.
     assert "return <MoveIn look=" in desktop
 

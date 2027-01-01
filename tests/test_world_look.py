@@ -105,8 +105,8 @@ def test_in_town_the_agent_stands_and_a_new_drawing_or_a_redrawn_item_sends_it_a
     assert "fn the_fingerprint_follows_a_worn_made_item_redrawn_on_the_make_tab()" in RUST
 
 
-def test_it_syncs_on_register_on_a_save_and_while_a_dashboard_is_open():
-    assert "townLookChanged(picked)" in WORLD and "<WorldLook agent={picked}" in WORLD
+def test_it_syncs_on_a_save_and_while_a_dashboard_is_open():
+    assert "<WorldLook agent={picked}" in WORLD
     assert "<TownLookSync />" in CAEL, "one per page, beside Cael's button in the top bar"
     assert "LOOK_CHANGED_EVENT" in SYNC and "SYNC_EVERY_MS" in SYNC and "SYNC_EVENT" in SYNC
     assert 'LOOK_CHANGED_EVENT = "caelza-look-changed"' in LOGIC
