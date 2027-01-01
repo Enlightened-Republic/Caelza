@@ -147,12 +147,12 @@ test('the frame may run the town but not navigate the dashboard', () => {
   assert.equal(TOWN_ALLOW, 'fullscreen; autoplay; gamepad');
 });
 
-test('phones get the town app, desktop keeps the frame', () => {
+test('phones and desktop both keep the live web town', () => {
   const android = 'Mozilla/5.0 (Linux; Android 13; REVVL 7 5G) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36';
   const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
   const bridge = { open: () => true, installed: () => true, getApp: () => undefined };
-  assert.equal(townMode(bridge, windows), 'app', 'the Caelza app says so with its bridge');
-  assert.equal(townMode(null, android), 'app', 'an Android browser cannot hold the web town either');
+  assert.equal(townMode(bridge, windows), 'web', 'an older Caelza app bridge no longer switches the tab to the APK');
+  assert.equal(townMode(null, android), 'web', 'an Android browser frames the live town');
   assert.equal(townMode(undefined, windows), 'web');
   assert.equal(townMode({}, windows), 'web', 'an object without open is not the bridge');
   assert.equal(townMode(null, ''), 'web');
@@ -189,13 +189,11 @@ test('the live town embed carries around= and hears hollow:here', async () => {
   assert.match(hash, /^[0-9a-f]{64}$/);
 });
 
-test('the phone card says what to do in plain words', () => {
+test('the Town tab no longer sends phones to a 120 MB town app', () => {
   assert.equal(TOWN_APP_PACKAGE, 'online.enlightenedrepublic.etherhollow');
   assert.ok(TOWN_APP_URL.startsWith('https://github.com/Enlightened-Republic/Caelza/releases/download/'));
-  assert.ok(TOWN_APP_URL.endsWith('.apk'));
-  assert.equal(TOWN_APP_WORDS.title, 'Ether Hollow runs as its own app on phones');
   assert.equal(TOWN_APP_WORDS.open, 'Open Ether Hollow');
-  assert.equal(TOWN_APP_WORDS.get, 'Get the town app');
-  assert.ok(TOWN_APP_WORDS.get_body.includes('Allow from this source'));
+  assert.equal(TOWN_APP_WORDS.get, 'Open Ether Hollow in a new tab');
+  assert.ok(!/120 MB|Get the town app|own app on phones/i.test(Object.values(TOWN_APP_WORDS).join(' ')));
   assert.ok(!/WebGL|APK|intent|sideload/i.test(Object.values(TOWN_APP_WORDS).join(' ')), 'no jargon');
 });

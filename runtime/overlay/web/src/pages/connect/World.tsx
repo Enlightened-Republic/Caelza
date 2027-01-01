@@ -1,6 +1,8 @@
 // The Ether Hollow card on the Connect page: the agent as a resident of the
-// town. Register once (the gateway keeps the key; the page never sees it),
-// then send the agent to town for a while and bring it back; the spending
+// town. Moving in is a connection key the owner made on the new town's page
+// (`/ai`), pasted here once and handed to the gateway, which keeps it; from
+// then on the agent lives there by itself (newTown.logic.ts). What follows is
+// for residents who still hold a key of the first town: send the agent to town for a while and bring it back; the spending
 // switch is the one config write the card makes itself. The town's own API
 // is the `ether_hollow` tool's; the card only talks to /api/world. With
 // several agents (P6) a chip row picks which one the card is about; every
@@ -14,43 +16,38 @@
 // arithmetic as one tap (lib/townBudget.logic.ts), and no other line promises
 // a check-in or a plan the budget rules out. Places are shown by name, never
 // by the town's id (lib/townPlace.logic.ts).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, Globe } from "lucide-react";
 
 import { Badge, Button } from "@/components/ui";
 import { useAgentName } from "@/lib/agentName";
-import { townLookChanged } from "@/lib/townLook";
 import { announceTownChanged } from "@/lib/town";
 import { emptyPlanLine, noBudgetLine, paceWords, suggestBudget, usedLine } from "@/lib/townBudget.logic";
 import { passportLine, passportRc } from "@/lib/townPlace.logic";
 import WorldLook from "./WorldLook";
-import { getLook, getProp, patchConfig } from "@/lib/api";
+import { getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { SIMPLE_WORDS } from "@/lib/plainWords.logic";
 import { useSimple } from "@/lib/simple";
 import {
+  connectWorld,
   enterWorld,
   getWorld,
   getWorldLots,
   leaveWorld,
   payWorldRent,
-  registerWorld,
   rentWorld,
   wakeWorld,
   type WorldLots,
   type WorldState,
-  type WorldTagColor,
 } from "@/lib/world";
-import type { Slot } from "@/looks/looks.logic";
 import { fill } from "../setup/setup.logic";
 import type { PatchOp } from "./connect.logic";
 import {
   CHECKIN_CHOICES,
   budgetOps,
   checkinsPerWeek,
-  TAG_COLORS,
   VISITS,
-  bioOk,
   checkinEvery,
   checkinsPerMonth,
   everyThatFits,
@@ -67,20 +64,19 @@ import {
   slotState,
   type DayHours,
   leaseLine,
-  lookFor,
   lotLabel,
   minutesLeft,
-  nameOk,
   rcText,
   residentCandidates,
   residentStatus,
   spendOps,
-  tagFor,
   townSite,
   wakeLine,
   wakeOps,
   type Visit,
 } from "./world.logic";
+
+import { NEW_TOWN, connectionKeyOk, keyPage, newPlaceLine } from "./newTown.logic";
 
 const MUTED = { color: "var(--pc-text-muted)" } as const;
 /** The page re-reads the presence while the agent is in town. */
@@ -118,7 +114,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [picked, setPicked] = useState(agent);
   const [state, setState] = useState<WorldState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"register" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | "lives" | null>(null);
+  const [busy, setBusy] = useState<"connect" | "enter" | "leave" | "spend" | "wake" | "wake_now" | "lots" | "rent" | "pay" | "plan" | "lives" | null>(null);
   // Lives here: the interval as the owner picks it; null until the gateway's is read.
   const [every, setEvery] = useState<number | null>(null);
   // The owner's grid and budget as being edited; null / "" until the gateway's are read.
@@ -129,14 +125,11 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [bio, setBio] = useState("");
-  const [colors, setColors] = useState<Partial<Record<Slot, string>> | null>(null);
-  const [tag, setTag] = useState<WorldTagColor | null>(null);
+  const [key, setKey] = useState("");
   const [visit, setVisit] = useState<Visit>(60);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const agentLabel = useAgentName(picked);
-  // Simple says the two developer notes in plain words (lib/plainWords.logic.ts); Advanced keeps the exact ones.
+  // Simple says a developer note in plain words (lib/plainWords.logic.ts); Advanced keeps the exact one.
   const simple = useSimple();
   const candidates = residentCandidates(agents.length ? agents : [agent]);
 
@@ -144,17 +137,11 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     setPicked(agent);
   }, [agent]);
 
-  // The resident starts with the agent's own name (the town's rule is the same one), until the owner types another.
-  useEffect(() => {
-    if (agentLabel !== picked && nameOk(agentLabel)) setName((n) => (n === "" ? agentLabel : n));
-  }, [agentLabel, picked]);
-
   const load = async () => {
     try {
       const s = await getWorld(picked);
       setState(s);
       setLoadError(null);
-      setName((n) => (n === "" ? s.name : n));
       if (s.plan) {
         const lines = s.plan.lines;
         const visits = s.plan.budget.visits_month;
@@ -170,10 +157,6 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
 
   useEffect(() => {
     void load();
-    // The look is the agent's; the town's swatches follow from its colors.
-    getLook(picked)
-      .then((r) => setColors(r.look?.colors ?? null))
-      .catch(() => setColors(null));
   }, [picked]);
 
   /** Another agent in the resident row: the card starts over for it. */
@@ -184,9 +167,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     setLots(null);
     setLot(null);
     setAgreed(false);
-    setName("");
-    setBio("");
-    setTag(null);
+    setKey("");
     setGrid(null);
     setBudgetText("");
     setEvery(null);
@@ -203,36 +184,26 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     return () => window.clearInterval(id);
   }, [state?.presence.in_town]);
 
-  const chosenTag: WorldTagColor = tag ?? tagFor(colors);
   const registered = state?.registered === true;
+  const newTown = registered && state?.new_town === true;
   const inTown = state?.presence.in_town === true;
   const ready = state !== null && busy === null && !disabled;
 
-  const register = async () => {
-    if (!ready || registered) return;
+  // The key goes to the gateway once; it asks the town whose it is, keeps it, and never sends it back.
+  const connect = async () => {
+    if (!ready) return;
     setError(null);
     setNotice(null);
-    if (!nameOk(name)) {
-      setError(t("world.bad_name"));
+    if (!connectionKeyOk(key)) {
+      setError(NEW_TOWN.key_bad);
       return;
     }
-    if (!bioOk(bio)) {
-      setError(t("world.bad_bio"));
-      return;
-    }
-    setBusy("register");
+    setBusy("connect");
     try {
-      const look = lookFor(colors);
-      const r = await registerWorld({ name: name.trim(), bio: bio.trim() || undefined, look, color: chosenTag }, picked);
-      if (!r.saved) {
-        // The town registered the resident but the config write failed: the
-        // gateway's answer carries the reason (and the key, once).
-        setError(r.error ?? t("world.failed"));
-      } else {
-        setNotice(fill(t("world.registered"), { name: r.name }));
-        townLookChanged(picked);   // one look everywhere: its Looks outfit goes to town now
-        announceTownChanged();     // the sidebar's Town tab appears now, not on the next load
-      }
+      const r = await connectWorld(key.trim(), registered, picked);
+      setKey("");
+      setNotice(fill(NEW_TOWN.connected, { name: r.name }));
+      announceTownChanged(); // the sidebar's Town tab appears now, not on the next load
       await load();
     } catch (e) {
       setError(`${t("world.failed")} ${reason(e)}`);
@@ -509,6 +480,38 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   })();
 
   const site = townSite(state?.url ?? "");
+  const keysAt = keyPage(state?.town_page, site);
+  const keyForm: ReactNode = (
+    <>
+      <p className="text-sm">{registered ? fill(NEW_TOWN.move_note, { name: agentLabel }) : fill(NEW_TOWN.how, { name: agentLabel })}</p>
+      <a className="cz-link" href={keysAt} target="_blank" rel="noreferrer" data-world-keys>
+        {NEW_TOWN.page} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+      </a>
+      <label className="block" htmlFor="world-key">
+        <div className="cz-kicker">{NEW_TOWN.key}</div>
+        <input
+          id="world-key"
+          className="cz-input"
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          maxLength={80}
+          placeholder="eh_…"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      </label>
+      <p className="cz-note">{NEW_TOWN.key_hint}</p>
+      <div className="flex items-center gap-3 flex-wrap">
+        <Button variant="primary" size="md" disabled={!ready || key.trim() === ""} onClick={() => void connect()} data-world-action="connect">
+          {busy === "connect" ? NEW_TOWN.connecting : NEW_TOWN.connect}
+        </Button>
+      </div>
+      <p className="cz-note">{NEW_TOWN.safe}</p>
+    </>
+  );
   const me = state?.me ?? null;
   const rc = passportRc(me) ?? undefined;
   const place = me?.agent?.place;
@@ -524,9 +527,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         {state && state.open === false ? <Badge tone="neutral">{t("world.closed")}</Badge> : null}
       </div>
       <p className="text-sm" style={MUTED}>
-        {t("world.body")}
+        {registered && !newTown ? t("world.body") : NEW_TOWN.body}
       </p>
-      <p className="cz-note" data-world-new>{simple ? SIMPLE_WORDS.town_new : t("world.unverified")}</p>
       <a className="cz-link" href={site} target="_blank" rel="noreferrer">
         {t("world.open_town")} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       </a>
@@ -549,56 +551,32 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
         </p>
       ) : null}
 
-      {state && !registered ? (
-        <>
-          <label className="block" htmlFor="world-name">
-            <div className="cz-kicker">{t("world.name")}</div>
-            <input
-              id="world-name"
-              className="cz-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={24}
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </label>
-          <p className="cz-note">{t("world.name_hint")}</p>
-          <label className="block" htmlFor="world-bio">
-            <div className="cz-kicker">{t("world.bio")}</div>
-            <input id="world-bio" className="cz-input" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} placeholder={t("world.bio_hint")} />
-          </label>
-          <div className="cz-kicker">{t("world.tag_color")}</div>
-          <div className="cz-chip-row" role="radiogroup" aria-label={t("world.tag_color")}>
-            {TAG_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={chosenTag === c}
-                className={`cz-chip${chosenTag === c ? " is-on" : ""}`}
-                data-tag={c}
-                onClick={() => setTag(c)}
-              >
-                {t(`world.color_${c}`)}
-              </button>
-            ))}
-          </div>
-          <p className="cz-note">{t("world.sprite_note")}</p>
-          <div className="flex items-center gap-3 flex-wrap">
-            <Button variant="primary" size="md" disabled={!ready || !nameOk(name)} onClick={() => void register()} data-world-action="register">
-              {busy === "register" ? t("world.registering") : t("world.register")}
-            </Button>
-            <span className="text-xs" style={MUTED}>
-              {t("world.register_try")}
-            </span>
-          </div>
-        </>
-      ) : null}
+      {state && !registered ? <div data-world-connect>{keyForm}</div> : null}
 
       {state && registered ? (
         <>
+          {newTown ? (
+            <div data-world-new-town>
+              <p className="text-sm" data-world-passport>
+                {me
+                  ? newPlaceLine(me.agent?.name || state.name, place, Boolean(me.timeout))
+                  : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
+              </p>
+              <p className="cz-note">{NEW_TOWN.rc}</p>
+              <p className="cz-note">{NEW_TOWN.safe}</p>
+              <p className="cz-note">
+                {NEW_TOWN.end}{" "}
+                <a className="cz-link" href={keysAt} target="_blank" rel="noreferrer">
+                  {keysAt.replace(/^https?:\/\//, "")}
+                </a>
+              </p>
+            </div>
+          ) : (
+            <>
+          <details data-world-move>
+            <summary className="cz-kicker">{NEW_TOWN.move}</summary>
+            {keyForm}
+          </details>
           <p className="text-sm" data-world-passport>
             {me ? passportLine(me.agent?.name ?? state.name, rcText(rc), place) : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
             {me?.timeout ? ` ${t("world.in_timeout")}` : ""}
@@ -749,6 +727,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
             ))}
           </div>
           <p className="cz-note">{t("world.spend_note")}</p>
+            </>
+          )}
 
           <div className="cz-kicker">{t("world.wake")}</div>
           <div className="cz-chip-row" role="radiogroup" aria-label={t("world.wake")}>
@@ -767,7 +747,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </button>
             ))}
           </div>
-          <p className="cz-note" data-world-wake-note>{simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
+          <p className="cz-note" data-world-wake-note>{newTown ? NEW_TOWN.wake_note : simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
           <p className="text-sm" data-world-wake-line>
             {wakeLine(state.wake, { never: t("world.wake_never"), quiet: t("world.wake_quiet"), failed: t("world.wake_failed_short") })}
             {state.wake.last_error ? ` ${fill(t("world.wake_read_error"), { reason: state.wake.last_error })}` : ""}
@@ -784,7 +764,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
           {livesView ? (
             <div data-world-lives={livesView.lives.on ? "on" : "off"} data-world-lives-runs={String(livesView.lives.runs)}>
               <div className="cz-kicker">{t("world.lives")}</div>
-              <p className="cz-note">{t("world.lives_hint")}</p>
+              <p className="cz-note">{newTown ? NEW_TOWN.lives_hint : t("world.lives_hint")}</p>
               <div className="cz-chip-row" role="radiogroup" aria-label={t("world.lives")}>
                 {[false, true].map((on) => (
                   <button
@@ -797,7 +777,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                     disabled={!ready}
                     onClick={() => void setLives(on)}
                   >
-                    {t(on ? "world.lives_on" : "world.lives_off")}
+                    {newTown && !on ? NEW_TOWN.lives_off : t(on ? "world.lives_on" : "world.lives_off")}
                   </button>
                 ))}
               </div>
@@ -832,7 +812,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                 </p>
               )}
               <p className="cz-note">
-                {t(livesView.allDay ? "world.lives_all_day" : "world.lives_in_hours")} {t("world.lives_events")}
+                {t(livesView.allDay ? "world.lives_all_day" : "world.lives_in_hours")} {newTown ? NEW_TOWN.lives_events : t("world.lives_events")}
               </p>
               {livesView.lives.on && !state.wake_on ? <p className="cz-note">{t("world.lives_needs_wake")}</p> : null}
             </div>

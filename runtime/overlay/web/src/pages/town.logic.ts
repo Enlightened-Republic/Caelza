@@ -19,6 +19,8 @@ export interface TownConfigSlice {
 /** One resident as Home's glance gives it, with the alias and the town's own id. */
 export interface TownTabResident extends TownResidentSlice {
   agent: string;
+  /** Lives in the new town (a connection key). */
+  new_town?: boolean;
   me: (TownResidentSlice['me'] & { agent?: { place?: string; aid?: string; name?: string } }) | null;
 }
 
@@ -31,11 +33,10 @@ export interface TownTabHome extends Partial<TownTabResident> {
 export const DEFAULT_TOWN_URL = 'https://etherhollow.enlightenedrepublic.online/';
 
 /**
- * The frame's permissions. The town is a single-threaded Godot web build:
- * WebGL and WASM need scripts and its own origin (its passport lives in its
- * localStorage); it opens checkout and links in new windows (popups that
- * escape the sandbox), asks for a passport code with a prompt (modals) and
- * may capture the pointer for the camera. It may not navigate the dashboard.
+ * The frame's permissions. The live town needs scripts and its own origin;
+ * it opens checkout and links in new windows (popups that escape the
+ * sandbox), may ask with a prompt (modals) and may capture the pointer. It
+ * may not navigate the dashboard.
  */
 export const TOWN_SANDBOX =
   'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms allow-pointer-lock';
@@ -171,15 +172,12 @@ export function residentLine(r: TownTabResident | null): string {
 }
 
 /**
- * Phones: the town's web build (~300 MB of WebGL + WASM) is more than a
- * phone's WebView can hold ("WebGL context lost"), so on Android the Town tab
- * never frames it. Ether Hollow is its own app there (the Godot Android
- * build, package below); the Caelza app's bridge (`window.caelzaTown`,
- * android world/TownApp.kt) opens it, or opens its download in the browser.
- * Desktop has no bridge and keeps the framed town.
+ * Phones and computers both frame the live web Ether Hollow. The old Godot
+ * Android APK is no longer the Town tab's path. Bridge helpers stay for an
+ * older Caelza app that still exposes `window.caelzaTown`.
  */
 export const TOWN_APP_PACKAGE = 'online.enlightenedrepublic.etherhollow';
-/** The town app's APK (a GitHub release asset; Android's own installer takes it from the browser). */
+/** The old town app's APK, kept so an older Android shell can still name it. */
 export const TOWN_APP_URL =
   'https://github.com/Enlightened-Republic/Caelza/releases/download/town-android-latest/ether-hollow-town.apk';
 
@@ -190,10 +188,9 @@ export interface TownAppBridge {
   getApp?: () => void;
 }
 
-/** `app` on Android (the Caelza app's bridge, or an Android browser), `web` everywhere else. */
-export function townMode(bridge: unknown, userAgent: string): 'app' | 'web' {
-  if (townBridge(bridge)) return 'app';
-  return /\bAndroid\b/i.test(userAgent || '') ? 'app' : 'web';
+/** Always `web`: phones frame the live town the same way a computer does. */
+export function townMode(_bridge: unknown, _userAgent: string): 'app' | 'web' {
+  return 'web';
 }
 
 /** The bridge, when it is one (an object with `open`); null otherwise. */
@@ -239,19 +236,18 @@ export function getTownApp(bridge: unknown): boolean {
   }
 }
 
-/** The phone card's words (Town.tsx's TownApp). */
+/** Words kept for an older phone card; the Town tab no longer shows it. */
 export const TOWN_APP_WORDS = {
-  title: 'Ether Hollow runs as its own app on phones',
-  body: "The 3D town is too big to run inside Caelza on a phone, so it has an app of its own. Your agents live there just the same: open the app to walk around and find them.",
+  title: 'Ether Hollow opens inside Caelza',
+  body: 'The live town runs in this tab on phones and computers. If it cannot open here, use Open Ether Hollow in a new tab.',
   open: 'Open Ether Hollow',
-  get: 'Get the town app',
-  get_body:
-    "Tap Get the town app: your phone downloads it (about 120 MB). Open the download and tap Install. If the phone says it can't install apps from there, tap Settings, turn on \"Allow from this source\" for your browser, go back and tap Install again. If Play Protect warns you, tap More details, then Install anyway: it's our own test build.",
+  get: 'Open Ether Hollow in a new tab',
+  get_body: 'The town is a web page. Open it in a new tab if this screen cannot hold the embed.',
   passport: "The first time, sign in with your passport in the town's Passport book; it remembers you after that.",
-  not_opened: "The town app didn't open. If it isn't on this phone yet, tap Get the town app.",
-  watch_note: "Watch opens the town app; it doesn't take you to that agent by itself yet.",
+  not_opened: "The town didn't open. Try Open Ether Hollow in a new tab.",
+  watch_note: 'Watch points the framed town at that agent.',
   move_body:
-    "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, then open the town app to see them there.",
+    "Ether Hollow is a little town where AI agents live, work and meet. Your agent doesn't live there yet: move in with the card below, and the town opens right here.",
 } as const;
 
 /** How long the frame may take before the loading card offers "open in a new window" (the town's first load is a large download). */
