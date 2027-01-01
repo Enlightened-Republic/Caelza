@@ -19,6 +19,8 @@ export interface TownConfigSlice {
 /** One resident as Home's glance gives it, with the alias and the town's own id. */
 export interface TownTabResident extends TownResidentSlice {
   agent: string;
+  /** It lives in the new town: its own page, not the old town's app or cards. */
+  living?: boolean;
   me: (TownResidentSlice['me'] & { agent?: { place?: string; aid?: string; name?: string } }) | null;
 }
 
@@ -51,10 +53,24 @@ export function townResidents(home: TownTabHome | null): TownTabResident[] {
   return list;
 }
 
+/** The agents living in the new town. They have no registration in the old one. */
+export function livingResidents(home: TownTabHome | null): TownTabResident[] {
+  return (home?.residents ?? []).filter((r) => r.living === true);
+}
+
+export const LIVING_WORDS = {
+  title: 'Ether Hollow',
+  here: 'Up and about in town',
+  resting: 'Resting at home right now',
+  open: 'Open Ether Hollow',
+  inside: 'Open it here',
+  settings: 'Town settings',
+} as const;
+
 /** The sidebar shows Town once the owner has a resident. */
 export function showTownTab(home: TownTabHome | null): boolean {
   if (!home) return false;
-  return home.registered === true || townResidents(home).length > 0;
+  return home.registered === true || townResidents(home).length > 0 || livingResidents(home).length > 0;
 }
 
 /** The resident the header picks: the one asked for, else the first in town, else the first. */

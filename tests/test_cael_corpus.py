@@ -424,7 +424,7 @@ def test_the_faq_agrees_with_the_rest_of_the_repo():
 
 def test_the_faq_knows_the_looks_the_shop_the_codes_and_the_avatar():
     """The M8 slices in the owner's words, each fact checked against the code that makes it true."""
-    for heading in ("## What does the Cael button in the top bar do?", "## What are looks?", "## How do I dress an agent?",
+    for heading in ("## What does the question mark in the top bar do?", "## What are looks?", "## How do I dress an agent?",
                     "## What is the Shop, and what is a pack?", "## What is an unlock code?", "## How do I use my agent's look as a profile picture?"):
         assert heading in FAQ, heading
     api = (REPO_ROOT / "runtime/overlay/crates/caelza-gateway/src/api_looks.rs").read_text()
@@ -449,13 +449,13 @@ def test_the_faq_knows_the_looks_the_shop_the_codes_and_the_avatar():
     assert "once that exists" not in shop_line and "unlock code" in shop_line
     # Every new section is in the corpus, whole.
     titles = {r["title"] for r in RECORDS if r["key"].startswith("docs/faq#")}
-    for t in ("Caelza FAQ › What are looks?", "Caelza FAQ › What is an unlock code?", "Caelza FAQ › What does the Cael button in the top bar do?"):
+    for t in ("Caelza FAQ › What are looks?", "Caelza FAQ › What is an unlock code?", "Caelza FAQ › What does the question mark in the top bar do?"):
         assert t in titles, t
 
 
 def test_the_corpus_is_wired_in():
     setup = (REPO_ROOT / "scripts" / "model-setup.sh").read_text()
-    assert "scripts/cael_corpus.py load" in setup, "model-setup's next steps load the corpus once the gateway runs"
+    assert "cael_corpus.py load" not in setup and "agents.cael" not in setup, "a new install makes no Cael, so there is nobody to load it for"
     ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "python3 scripts/cael_corpus.py build --check" in ci
     assert ci.index("./runtime/build.sh --no-build") < ci.index("python3 scripts/cael_corpus.py build --check"), "after staging"
@@ -466,8 +466,6 @@ def test_the_corpus_is_wired_in():
     assert "Cael has no corpus yet" not in cael
     vision = (REPO_ROOT / "docs" / "design" / "caelza-vision.md").read_text()
     assert "Cael's docs corpus waits on" not in vision and "cael_corpus.py" in vision
-    example = (REPO_ROOT / "runtime" / "caelza.local-model.example.toml").read_text()
-    assert "cael_corpus.py" in example
     assert cc.GATEWAY == f"http://127.0.0.1:{cc.GATEWAY_PORT}"
     assert str(cc.GATEWAY_PORT) in (REPO_ROOT / "android/app/src/main/java/tech/enlightenedrepublic/caelza/runtime/RuntimeStore.kt").read_text()
 

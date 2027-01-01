@@ -2,17 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  CAEL_SKILLS_SEEN,
-  CAEL_SKILLS_TALK,
+  SKILLS_TALK_SEEN,
+  SKILLS_TALK,
   SIMPLE_UNVERIFIED,
   ago,
-  caelTalkDue,
+  skillsTalkDue,
   count,
   gateFor,
   installBody,
   installGate,
   levelWords,
-  markCaelTalkSeen,
+  markSkillsTalkSeen,
   needsLines,
   scanWords,
   trustBadges,
@@ -175,20 +175,20 @@ test("a saved copy can be read but not installed", () => {
   assert.match(g.why, /offline/);
 });
 
-test("Cael's talk shows once, then waits for the button", () => {
+test("The talk shows once, then waits for the button", () => {
   const mem = new Map<string, string>();
   const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
-  assert.equal(caelTalkDue(store), true);
-  markCaelTalkSeen(store);
-  assert.equal(mem.get(CAEL_SKILLS_SEEN), "1");
-  assert.equal(caelTalkDue(store), false);
-  assert.equal(caelTalkDue(null), true);
+  assert.equal(skillsTalkDue(store), true);
+  markSkillsTalkSeen(store);
+  assert.equal(mem.get(SKILLS_TALK_SEEN), "1");
+  assert.equal(skillsTalkDue(store), false);
+  assert.equal(skillsTalkDue(null), true);
 });
 
-test("Cael keeps it short and plain", () => {
-  const all = CAEL_SKILLS_TALK.flatMap((p) => [p.title, ...p.lines]).join(" ");
+test("The talk is short and plain", () => {
+  const all = SKILLS_TALK.flatMap((p) => [p.title, ...p.lines]).join(" ");
   assert.ok(all.length < 1400, `talk is ${all.length} chars`);
-  for (const p of CAEL_SKILLS_TALK) for (const l of p.lines) assert.ok(l.length <= 160, l);
+  for (const p of SKILLS_TALK) for (const l of p.lines) assert.ok(l.length <= 160, l);
   assert.doesNotMatch(all, /\b(LLM|sha256|frontmatter|API|CSP|registry)\b/);
   assert.match(all, /won't install/);
   assert.match(all, /Verified maker/);

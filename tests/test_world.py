@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = REPO_ROOT / "runtime" / "overlay"
 TOOL = (OVERLAY / "crates" / "caelza-tools" / "src" / "ether_hollow.rs").read_text()
 API = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world.rs").read_text()
+LIVING = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0018-ether-hollow.patch").read_text()
 MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())
 VISION = (REPO_ROOT / "docs" / "design" / "caelza-vision.md").read_text()
@@ -119,12 +120,14 @@ def test_the_tool_refuses_before_the_network_what_is_not_the_models():
 def test_the_gateway_keeps_the_key_and_the_presence():
     # Registration writes through the config API's own PATCH handler.
     assert "api_config::handle_patch(" in API
-    assert "Json(register_ops(&town.path, &key, &name))," in API
+    assert "save_resident(&state, principal, headers, &town.path, &alias, register_ops(&town.path, &key, &name)).await;" in API
+    assert "api_config::handle_patch(State(state.clone()), principal, headers, Json(ops)).await;" in API
     # The key and the name under the resident's own table; the switch is the town's.
     assert '"path": format!("{path}/key")' in API and '"path": format!("{path}/name")' in API
     assert '"path": "/ether_hollow/enabled"' in API
     # The key is in the answer only when the write failed.
-    assert "if !saved {" in API and 'out["key"] = Value::String(key);' in API
+    failed = API.split("if let Err(why) = written {", 1)[1].split("(StatusCode::INTERNAL_SERVER_ERROR, Json(out))", 1)[0]
+    assert 'out["key"] = Value::String(key);' in failed
     assert API.count('out["key"]') == 1
     # The passport is scrubbed of anything key-shaped before it reaches the page.
     assert "Ok((200, v)) => (Some(scrub(v)), None)," in API
@@ -142,7 +145,16 @@ def test_the_gateway_keeps_the_key_and_the_presence():
     assert "caelza_log::record!" not in API
 
 
+def test_moving_into_the_new_town_keeps_the_same_guards():
+    living = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
+    # Behind pairing, saved through the same handlers as a registration, and the key never logged or answered.
+    assert living.count("pub async fn handle_") == living.count("require_auth(&state, &headers)") == 3
+    assert "save_resident(state, principal, headers, &town.path, alias, ops)" in living
+    assert "caelza_log::record!" not in living and 'out["key"]' not in living
+
+
 DOOR = (OVERLAY / "web" / "src" / "pages" / "connect" / "World.tsx").read_text()
+MOVE = (OVERLAY / "web" / "src" / "pages" / "connect" / "townMove.ts").read_text()
 DOOR_LOGIC = (OVERLAY / "web" / "src" / "pages" / "connect" / "world.logic.ts").read_text()
 DOOR_LOGIC_TEST = (OVERLAY / "web" / "src" / "pages" / "connect" / "world.logic.test.ts").read_text()
 CONNECT_PAGE = (OVERLAY / "web" / "src" / "pages" / "connect" / "Connect.tsx").read_text()
@@ -210,11 +222,11 @@ def test_the_door_patch_carries_its_strings_the_sentence_and_the_test():
 
 
 def test_the_faq_and_the_corpus_say_how_to_live_in_the_town():
-    assert "## Can Cael live in Ether Hollow?" in FAQ
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    assert "## Can my agent live in Ether Hollow?" in FAQ
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     for phrase in ("Connect page", "never shows it", "Reload daemon bar", "Send to town", "100 RC = $1", "Spending RC"):
         assert phrase in section, phrase
-    assert "Can Cael live in Ether Hollow?" in CORPUS
+    assert "Can my agent live in Ether Hollow?" in CORPUS
     assert CORPUS == APP_CORPUS, "the app's copy of the corpus is the rebuilt one"
 
 
@@ -242,8 +254,8 @@ def test_the_town_wakes_the_agent_through_a_cron_job_it_never_schedules():
     assert "run_manual_job_with_selection(&config, &job, CronDeliveryContext::GatewayManual, &event_tx, Some(selection))" in API
     assert "answer exactly NO_REPLY" in API and "do not pay it yourself" in API
     # The card: the switch, the line, Wake now; the client's call.
-    assert "return wakeOps(on, profile, autoApprove);" in DOOR and "await patchConfig(await wakeWrites(on, state.agent));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
-    assert "getProp(`agents.${alias}.risk_profile`)" in DOOR and "getProp(`risk_profiles.${profile}.auto_approve`)" in DOOR
+    assert "return wakeOps(on, profile, autoApprove);" in MOVE and "await patchConfig(await wakeWrites(on, state.agent));" in DOOR and 'data-world-action="wake"' in DOOR and "data-world-wake-line" in DOOR
+    assert "getProp(`agents.${alias}.risk_profile`)" in MOVE and "getProp(`risk_profiles.${profile}.auto_approve`)" in MOVE
     assert 'export const WAKE_TOOLS = ["ether_hollow", "memory_recall", "memory_store"] as const;' in DOOR_LOGIC
     assert "path: `/risk_profiles/${profile}/auto_approve`" in DOOR_LOGIC
     assert "export function wakeOps(" in DOOR_LOGIC and "export function wakeLine(" in DOOR_LOGIC
@@ -254,7 +266,7 @@ def test_the_town_wakes_the_agent_through_a_cron_job_it_never_schedules():
     note = re.search(r"^\+    'world\.wake_note': (.*),$", WAKE_PATCH, re.M).group(1)
     assert "once every ten minutes" in json.loads(note) and "never spends" in json.loads(note) and "auto-approve" in json.loads(note)
     # The FAQ and the corpus say it.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "Let the town wake your agent" in section and "once every ten minutes" in section and "auto-approve" in section
     assert "wake your agent" in CORPUS and CORPUS == APP_CORPUS
     assert MANIFEST["components"]["runtime"]["world_wake_patch"] == "runtime/patches/0020-world-wake.patch"
@@ -310,7 +322,7 @@ def test_the_town_lives_in_the_mind_on_home_and_on_the_phone():
         assert f'<string name="{key}">' in STRINGS, key
     assert "class TownWakeTest" in TOWN_WAKE_TEST
     # The docs, the FAQ and the corpus.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "remembers its town life" in section and "Town tile" in section and "tells you when the town wakes your agent" in section
     assert "remembers its town life" in CORPUS and CORPUS == APP_CORPUS
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
@@ -338,7 +350,8 @@ def test_several_agents_can_live_in_town():
     assert "pub struct AgentQuery {" in API and "fn alias_of(state: &AppState, q: &AgentQuery) -> Result<String, Response>" in API
     assert API.count("Query(q): Query<AgentQuery>") == 12, "every route takes ?agent="
     assert "fn resident_in(cfg: &EtherHollowConfig, alias: &str) -> Resident" in API and "pub fn default_alias(cfg: &EtherHollowConfig) -> String" in API
-    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.clone()' in API
+    assert "api_config::handle_map_key(" in API and 'path: "ether_hollow.residents".to_string(), key: alias.to_string()' in API
+    assert API.index("api_config::handle_map_key(") < API.index("api_config::handle_patch("), "the table is made before it is written"
     for per_alias in ("fn with_presence<T>(alias: &str", "fn with_wake<T>(alias: &str", "fn remember_me(alias: &str, me: Value)", "async fn read_resident(state: &AppState, town: &Resident) -> Option<(String, WakeNews)>", "pub async fn wake_now(state: &AppState, alias: &str, reason: String)", "pub fn remember(state: &AppState, alias: &str, key: String, text: String)"):
         assert per_alias in API, per_alias
     assert '"spend_path": town.path,' in API and '"residents": residents_summary(&state),' in API
@@ -354,7 +367,7 @@ def test_several_agents_can_live_in_town():
     assert "residents?: TownResidentSlice[];" in HOME_LOGIC and "${inTown.length} of ${registered.length} in town" in HOME_LOGIC
     assert "1 of 2 in town" in HOME_LOGIC_TEST
     # The docs, the FAQ and the corpus.
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "Several of your agents can live in town" in section
     assert "Several of your agents can live in town" in CORPUS and CORPUS == APP_CORPUS
     p6 = " ".join(NOTE.split("**P6 · Several residents (Caelza + town).**", 1)[1].split("### Decided", 1)[0].split())
@@ -405,7 +418,7 @@ def test_renting_is_the_owners_tap_behind_the_spending_switch():
     assert "on the 1st" in json.loads(note) and "Ninety days" in json.loads(note)
     # The script says what an RC code is; the FAQ says how it is used.
     assert "`mint --pack rc500`" in UNLOCK_SCRIPT
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     for phrase in ("Rent a lot", "nothing costs RC without it", "taken from the passport on the 1st", "RC for Ether Hollow", "a code works once"):
         assert phrase in section, phrase
     assert MANIFEST["components"]["runtime"]["world_rent_patch"] == "runtime/patches/0021-world-rent.patch"
@@ -459,7 +472,7 @@ def test_the_towns_news_reaches_the_mind_by_a_pull():
     assert "(pull; shipped town side 2026-11-24" in six and "behind NAT" in six
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
     assert "**The town's news (slice 5a, 2026-11-24):**" in p5
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "reads the town's news for your agent" in section
     assert "reads the town's news for your agent" in CORPUS and CORPUS == APP_CORPUS
     row = VISION.split("| **M10 Ether Hollow** |", 1)[1].split("\n", 1)[0]
@@ -492,7 +505,10 @@ def test_the_resident_keeps_its_own_hours_in_town():
     for refusal in ("is outside the hours your owner gives you on", "your owner's budget has", "overlap: one place at a time", "is already over", "has not given you hours in town yet"):
         assert refusal in PLAN, refusal
     # The gateway: the planner beside the waker, the visit, the walk, the wake, the count, the memory.
-    assert "tokio::spawn(async move { planner_loop(planner_state).await });" in API
+    assert "tokio::spawn(async move { planner_loop(planner_state, mine).await });" in API
+    # A reload starts the gateway again in the same process: the loops before it end (api_world.rs, LOOPS).
+    assert "let mine = next_loops();" in API
+    assert API.count("while loops_run(mine) {") == 2 and LIVING.count("while loops_run(mine) {") == 1
     assert "pub const PLAN_TICK: Duration = Duration::from_secs(30);" in API
     assert "enabled && wake && has_key && hours.iter().any(|h| !h.trim().is_empty()) && visits_month > 0" in API
     assert "used.count(&month, Some(plan::slot_key(&day, &slot.at)));" in API, "counted before it runs"
@@ -516,7 +532,7 @@ def test_the_resident_keeps_its_own_hours_in_town():
     p5 = " ".join(NOTE.split("**P5 · The town in the Mind, and on Home (Caelza).**", 1)[1].split("**P6 ·", 1)[0].split())
     assert "**The day plan (slice 5b, 2026-11-24):**" in p5 and p5.endswith("Nothing is left in P5.")
     assert "**Done:** the town's news in the Mind (5a, 2026-11-24); the day plan (5b, 2026-11-24, P5 below)." in NOTE
-    section = " ".join(FAQ.split("## Can Cael live in Ether Hollow?", 1)[1].split("\n## ", 1)[0].split())
+    section = " ".join(FAQ.split("## How did the earlier Ether Hollow work?", 1)[1].split("\n## ", 1)[0].split())
     assert "keep its own hours in town" in section and "one run of the model" in section
     assert "keep its own hours in town" in CORPUS and CORPUS == APP_CORPUS
     row = VISION.split("| **M10 Ether Hollow** |", 1)[1].split("\n", 1)[0]

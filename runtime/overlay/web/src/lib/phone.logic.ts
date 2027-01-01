@@ -107,8 +107,8 @@ export function needBars(opts: {
     Happy: 94,
     "Doing fine": 78,
     "Excited to meet you": 86,
-    "A bit bored": 52,
-    "Missing you": 40,
+    "Taking it easy": 74,
+    Daydreaming: 70,
   };
   const mood = moodMap[opts.moodWord] ?? 70;
   const social = opts.inTown ? 76 : 48;

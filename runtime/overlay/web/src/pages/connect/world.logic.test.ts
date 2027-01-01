@@ -1,8 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CHECKIN_CHOICES, checkinEvery, checkinsPerMonth, checkinsPerWeek, everyThatFits, livesCostLine, livesOps, stretchesOf } from "./world.logic.ts";
-import { bioOk, budgetOf, clock, gridFromLines, gridProblem, hsl, leaseLine, linesFromGrid, lookFor, lotLabel, minutesLeft, minutesOf, nameOk, PLAN_DAYS, planNowLine, planOps, rcCodeAmount, rcText, residentCandidates, residentStatus, slotEnd, slotLine, slotState, spendOps, tagFor, townSite, VISITS, wakeLine, wakeOps } from "./world.logic.ts";
+import {
+  PACES,
+  paceOps,
+  townPageOk, CHECKIN_CHOICES, checkinEvery, checkinsPerMonth, checkinsPerWeek, everyThatFits, livesCostLine, livesOps, stretchesOf } from "./world.logic.ts";
+import { livingLine, townKeyPage, townKeyProblem, bioOk, budgetOf, clock, gridFromLines, gridProblem, hsl, leaseLine, linesFromGrid, lookFor, lotLabel, minutesLeft, minutesOf, nameOk, PLAN_DAYS, planNowLine, planOps, rcCodeAmount, rcText, residentCandidates, residentStatus, slotEnd, slotLine, slotState, spendOps, tagFor, townSite, VISITS, wakeLine, wakeOps } from "./world.logic.ts";
+
+test("a pasted connection key is checked before the town is asked", () => {
+  assert.equal(townKeyProblem(`  eh_${"b".repeat(43)}\n`), null);
+  assert.match(townKeyProblem("") ?? "", /Paste/);
+  assert.match(townKeyProblem(`ehk_${"a".repeat(32)}`) ?? "", /old town/);
+  assert.match(townKeyProblem("eh_short") ?? "", /whole/);
+  assert.match(townKeyProblem(`eh_${"b".repeat(43)} hi`) ?? "", /whole/);
+  assert.equal(townKeyPage("https://town.example/"), "https://town.example/ai");
+});
+
+test("the living line says where it is, or what is wrong", () => {
+  const life = { around: "You are in City Hall. Outside it is clear.\nClose by: a bench.", last_ok: 1, last_error: null, key_refused: false };
+  assert.equal(livingLine("Juniper", life, true), "Juniper is in City Hall.");
+  assert.match(livingLine("Juniper", life, false), /resting at home/);
+  assert.match(livingLine("Juniper", { ...life, around: null }, true), /on the way/);
+  assert.match(livingLine("Juniper", { ...life, last_error: "Ether Hollow is closed right now." }, true), /closed right now\. Caelza keeps trying\./);
+  assert.match(livingLine("Juniper", { ...life, last_error: "x", key_refused: true }, false), /[Ss]ign it in again/);
+});
 
 test("a resident's name follows the town's rule", () => {
   assert.equal(nameOk("Cael"), true);
@@ -243,4 +264,27 @@ test("lives here: the cost is said in plain words and warns when the budget runs
   assert.deepEqual(livesCostLine(720, 300, words), { line: "About 720 check-ins a month. Your 300 runs out around day 12.", over: true });
   assert.deepEqual(livesCostLine(720, 0, words), { line: "About 720 check-ins a month. Your budget is 0: no check-ins.", over: true });
   assert.equal(livesCostLine(1440, 10, words).line.endsWith("day 1."), true, "never day 0");
+});
+
+test("a pace keeps it in town, sets how often it looks around and caps the month", () => {
+  const ops = paceOps("daily", "/ether_hollow/residents/moss");
+  const at = (key: string) => ops.find((o) => o.path === `/ether_hollow/residents/moss/${key}`)?.value;
+  assert.equal(ops.length, 4);
+  assert.equal(at("lives_here"), true);
+  assert.equal(at("checkin_minutes"), 120);
+  assert.equal(at("visits_month"), 250);
+  assert.equal((at("hours") as string[])[0], "mon 08:00-22:00");
+  assert.deepEqual(paceOps("calm", "/x", ["sat 10:00-12:00"]).find((o) => o.path === "/x/hours")?.value, ["sat 10:00-12:00"]);
+});
+
+test("the words on each pace are true, and its limit lasts the whole month with some over", () => {
+  const grid = gridFromLines(paceOps("daily").find((o) => o.path.endsWith("/hours"))!.value as string[]);
+  assert.deepEqual(PACES.map((p) => checkinsPerWeek(grid, p.every) / 7), [4, 7, 14]);
+  for (const p of PACES) assert.ok(checkinsPerMonth(grid, p.every) * 1.1 < p.visits, p.id);
+});
+
+test("only a web address is opened as the town's page", () => {
+  assert.ok(townPageOk("https://town.example/oauth/authorize?state=a"));
+  assert.ok(!townPageOk("javascript:alert(1)"));
+  assert.ok(!townPageOk("https://town.example/a b"));
 });

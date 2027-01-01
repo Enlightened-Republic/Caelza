@@ -27,7 +27,6 @@ IDENTITY_LOGIC = (WEB / "lib" / "identity.logic.ts").read_text(encoding="utf-8")
 CLIENT = (WEB / "lib" / "identity.ts").read_text(encoding="utf-8")
 SETUP = (WEB / "pages" / "setup" / "Setup.tsx").read_text(encoding="utf-8")
 LOOKS = (WEB / "pages" / "Looks.tsx").read_text(encoding="utf-8")
-CAEL_CLIENT = (WEB / "lib" / "cael.ts").read_text(encoding="utf-8")
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0032-buddy.patch").read_text(encoding="utf-8")
 SHAPE = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-tools" / "src" / "shape_agent.rs").read_text(encoding="utf-8")
 FAQ = (REPO_ROOT / "guide" / "FAQ.md").read_text(encoding="utf-8")
@@ -121,10 +120,9 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
     assert "await givePersona(target, label).catch(() => undefined);" in SETUP
     assert "if (isStarterFile(identity?.content)) await putPersonality(alias, IDENTITY_FILE, buddyIdentity(persona));" in SETUP
     assert "if (isStarterFile(soul?.content)) await putPersonality(alias, SOUL_FILE, buddySoul(persona));" in SETUP
-    assert "describeLook(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog)" in SETUP
+    assert "lookInWords(normalizeLook((await getLook(alias)).look, alias, looksCatalog), looksCatalog)" in SETUP
     assert "export function getPersonality(alias: string, file: string)" in CLIENT
-    # Cael's soul is written by his own client, never from the buddy.
-    assert "buddy" not in CAEL_CLIENT
+    # A soul Cael wrote on an earlier version is someone's words: kept.
     assert 'if (text.includes("Written with Cael")) return false;' in LOGIC
     # Every buddy.* string the pages use is added by the patch.
     used = set(re.findall(r'\bt\("(buddy\.[a-z_]+)"\)', SETUP + LOOKS))
@@ -133,7 +131,7 @@ def test_the_first_run_offers_a_personality_and_writes_it_without_overwriting_an
 
 
 def test_the_looks_page_tells_the_agent_how_it_looks_except_cael():
-    assert "withLookSection(current.content, describeLook(l, catalog))" in LOOKS
+    assert "withLookSection(current.content, lookInWords(l, catalog))" in LOOKS
     assert 'if (alias === "cael") return true;' in LOOKS
     assert LOOKS.count("await tellAgent(l);") == 2, "save and reset"
     assert 'export const LOOK_HEADING = "## How I look";' in LOGIC
@@ -153,7 +151,7 @@ def test_cael_keeps_the_pick_and_every_soul_he_writes_lives_as_a_companion():
 def test_the_faq_says_it_and_the_corpus_and_the_apps_copy_carry_it():
     assert FAQ_TITLE in FAQ
     entry = " ".join(FAQ.split(FAQ_TITLE)[1].split("\n## ")[0].split())
-    for phrase in ("tamagotchi", "How can I help you today?", "personalities", "How I look", "Ether Hollow", "Cael"):
+    for phrase in ("tamagotchi", "How can I help you today?", "personalities", "How I look", "Ether Hollow"):
         assert phrase in entry, phrase
     corpus = (REPO_ROOT / "guide" / "corpus.jsonl").read_bytes()
     assert FAQ_TITLE.lstrip("# ").encode() in corpus

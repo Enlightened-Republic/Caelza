@@ -1,7 +1,5 @@
 // "Explain this screen" (vision §3.4, the Guide everywhere) with nothing
-// React in it: which screen a route is, the strings that explain it, the
-// one guide conversation the dashboard keeps with Cael, the message sent
-// for a question and how his streamed reply folds. `node
+// React in it: which screen a route is and the strings that explain it. `node
 // --experimental-strip-types --test guide.logic.test.ts` runs the tests,
 // so this file stays plain TypeScript with no path aliases.
 
@@ -108,60 +106,6 @@ export function nextRoute(screen: Screen): string | null {
     other: "/",
   };
   return routes[screen] ?? null;
-}
-
-/** The one guide conversation the dashboard keeps with Cael (resumed on every question). */
-export const GUIDE_SESSION_STORAGE = "caelza_guide_session";
-
-export function guideSessionId(storage: { getItem(k: string): string | null; setItem(k: string, v: string): void } | null): string {
-  const known = storage?.getItem(GUIDE_SESSION_STORAGE);
-  if (known) return known;
-  const id = `guide-${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16)}`;
-  storage?.setItem(GUIDE_SESSION_STORAGE, id);
-  return id;
-}
-
-/** The message a question becomes: where the owner is, then what they asked. */
-export function question(screenTitle: string, pathname: string, text: string): string {
-  return `[The owner is looking at the "${screenTitle}" screen of the Caelza dashboard (${pathname}). Answer for that screen, briefly, in your own voice.]\n${text.trim()}`;
-}
-
-/** Cael answers only when he is one of the configured agents. */
-export function caelReady(agents: ReadonlyArray<string>): boolean {
-  return agents.includes("cael");
-}
-
-export interface Reply {
-  text: string;
-  done: boolean;
-  error: string | null;
-}
-
-export const EMPTY_REPLY: Reply = { text: "", done: false, error: null };
-
-interface WsLike {
-  type: string;
-  content?: string;
-  full_response?: string;
-  message?: string;
-}
-
-/** How the gateway's stream folds into one reply: chunks append, a reset clears, done is final, an error ends it. */
-export function foldReply(reply: Reply, msg: WsLike): Reply {
-  switch (msg.type) {
-    case "chunk":
-      return { ...reply, text: reply.text + (msg.content ?? "") };
-    case "chunk_reset":
-      return { ...reply, text: "" };
-    case "done":
-      return { text: (msg.full_response ?? msg.content ?? reply.text).trim(), done: true, error: null };
-    case "error":
-      return { ...reply, done: true, error: msg.message ?? msg.content ?? "something went wrong" };
-    case "aborted":
-      return { ...reply, done: true, error: reply.text ? null : "the answer was stopped" };
-    default:
-      return reply;
-  }
 }
 
 /** A question is a line of text; blank or absurdly long ones are not sent. */

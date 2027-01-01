@@ -9,7 +9,7 @@ import tech.enlightenedrepublic.caelza.body.Repo
 import tech.enlightenedrepublic.caelza.model.ModelLadder
 import java.io.File
 
-/** The first run's shape: the steps, what each door writes, what Cael says about this phone. */
+/** The first run's shape: the steps, what each door writes, the line about this phone. */
 class FirstRunTest {
     private val providers by lazy { ModelCatalog.parse(File(Repo.root, "bundle/models.json").readText()) }
 
@@ -58,21 +58,10 @@ class FirstRunTest {
                 "providers.models.llamacpp.local.context_window" to "6144",
                 "providers.models.llamacpp.local.max_tokens" to "1024",
                 "providers.models.llamacpp.local.timeout_secs" to "900",
-                "providers.models.llamacpp.guide.model" to "Qwen3-1.7B-Q4_0",
-                "providers.models.llamacpp.guide.context_window" to "6144",
-                "providers.models.llamacpp.guide.max_tokens" to "1024",
-                "providers.models.llamacpp.guide.timeout_secs" to "900",
                 "agents.main.model_provider" to "llamacpp.local",
                 // A small prompt for the phone's model: a few tools, a short history (RuntimeStore.localRiskBlock).
                 "agents.main.risk_profile" to "phone_chat",
                 "agents.main.runtime_profile" to "phone_chat",
-                "agents.cael.model_provider" to "llamacpp.guide",
-                "agents.cael.risk_profile" to "guide",
-                // Cael only explains: read-only, every tool denied.
-                "risk_profiles.guide.level" to "readonly",
-                "risk_profiles.guide.deny_all_tools" to "true",
-                "risk_profiles.guide.allowed_tools" to "[]",
-                "risk_profiles.guide.auto_approve" to "[]",
             ),
             FirstRun.localConfig(pick),
         )
@@ -93,10 +82,7 @@ class FirstRunTest {
         // A provider's model gets every tool and the Runtime's defaults back.
         assertEquals("agents.main.risk_profile" to "phone", entries[3])
         assertEquals("agents.main.runtime_profile" to "phone", entries[4])
-        assertEquals("agents.cael.model_provider" to "anthropic.default", entries[5])
-        assertTrue(entries.any { it.first == "risk_profiles.guide.allowed_tools" && it.second == "[]" })
-        assertTrue(entries.any { it.first == "risk_profiles.guide.deny_all_tools" && it.second == "true" })
-        assertTrue(entries.none { it.second.contains("shape_agent") })
+        assertEquals("the agent, and nobody else", 5, entries.size)
         val openrouter = providers.first { it.id == "openrouter" }
         assertEquals(
             "providers.models.openrouter.default.model" to "google/gemini-2.5-pro",
@@ -104,6 +90,31 @@ class FirstRunTest {
         )
         assertEquals(8, providers.size)
         assertTrue(providers.all { it.alias == "${it.id}.default" })
+    }
+
+    /** A phone an earlier version made Cael on: he follows the brain, still with no tools. A new phone never gets him. */
+    @Test
+    fun only_a_phone_that_has_cael_configures_him() {
+        val pick = ModelLadder.pick(7_600)
+        val anthropic = providers.first { it.id == "anthropic" }
+        val key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
+        for (fresh in listOf(FirstRun.localConfig(pick), FirstRun.keyConfig(anthropic, "", key))) {
+            assertTrue(fresh.toString(), fresh.none { "cael" in it.first || "guide" in it.first })
+        }
+        val local = FirstRun.localConfig(pick, hasCael = true)
+        assertEquals(FirstRun.localConfig(pick), local.take(FirstRun.localConfig(pick).size))
+        assertEquals("Qwen3-1.7B-Q4_0", local.toMap()["providers.models.llamacpp.guide.model"])
+        assertEquals("6144", local.toMap()["providers.models.llamacpp.guide.context_window"])
+        assertEquals("llamacpp.guide", local.toMap()["agents.cael.model_provider"])
+        val keyed = FirstRun.keyConfig(anthropic, "", key, hasCael = true)
+        assertEquals("anthropic.default", keyed.toMap()["agents.cael.model_provider"])
+        for (his in listOf(local.toMap(), keyed.toMap())) {
+            assertEquals("guide", his["agents.cael.risk_profile"])
+            assertEquals("readonly", his["risk_profiles.guide.level"])
+            assertEquals("true", his["risk_profiles.guide.deny_all_tools"])
+            assertEquals("[]", his["risk_profiles.guide.allowed_tools"])
+            assertEquals("[]", his["risk_profiles.guide.auto_approve"])
+        }
     }
 
     @Test
@@ -115,14 +126,14 @@ class FirstRunTest {
     }
 
     @Test
-    fun cael_says_what_this_phone_gets_honestly() {
+    fun the_line_says_what_this_phone_gets_honestly() {
         val small = FirstRun.pickLine(ModelLadder.pick(3_500))
         assertTrue(small, small.startsWith("This phone has about 3.4 GB of RAM"))
-        assertTrue(small, "one model, Qwen3-1.7B-Q4_0 (1174 MiB), for the agent and for me" in small)
+        assertTrue(small, "one model, Qwen3-1.7B-Q4_0 (1174 MiB), for your agent" in small)
         assertTrue(small, "the very first reply takes a minute" in small)
         assertTrue(small, "bring a key later" in small)
         val thinker = FirstRun.pickLine(ModelLadder.pick(8 * 1024, thinker = true))
-        assertTrue(thinker, "one model, DeepSeek-R1-Distill-Qwen-7B-Q4_K_M (4466 MiB), for the agent and for me" in thinker)
+        assertTrue(thinker, "one model, DeepSeek-R1-Distill-Qwen-7B-Q4_K_M (4466 MiB), for your agent" in thinker)
         assertTrue(thinker, "every reply takes minutes on a phone" in thinker)
     }
 

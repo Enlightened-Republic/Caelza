@@ -202,11 +202,11 @@ main .surface-panel {
   border-image: linear-gradient(90deg, rgba(34, 230, 255, 0.45), rgba(123, 107, 255, 0.35), rgba(180, 79, 255, 0.25), transparent 85%) 1;
 }
 
-/* ---- Cael in the top bar: "explain this screen" (vision §3.4) ----------------
+/* ---- Help in the top bar: "explain this screen" (vision §3.4) ----------------
    His look as the button, a sheet from the bottom on a phone and a panel at
    the top right on a desktop. */
 
-.cz-cael-btn {
+.cz-help-btn {
   height: 36px;
   width: 36px;
   border-radius: 10px;
@@ -218,11 +218,11 @@ main .surface-panel {
   cursor: pointer;
   padding: 0;
 }
-.cz-cael-btn:hover {
+.cz-help-btn:hover {
   background: var(--pc-hover);
   border-color: var(--pc-border);
 }
-.cz-cael-btn:focus-visible {
+.cz-help-btn:focus-visible {
   outline: 2px solid rgba(34, 230, 255, 0.7);
   outline-offset: 2px;
 }
@@ -502,8 +502,8 @@ main .surface-panel {
 }
 
 /* ---- The simplified setup (/setup, vision M4 phase 4a) ----------------------
-   Cael's screens in our colours: the space backdrop with the nebula glows, the
-   title in the mark's gradient, Cael's bubble, 52 px buttons, the scroll
+   Setup's screens in our colours: the space backdrop with the nebula glows, the
+   title in the mark's gradient, the words' bubble, 52 px buttons, the scroll
    wheel. One glowing element per view (the title), cyan does the work. The
    page sits outside the dashboard chrome, so these are the page's own rules. */
 
@@ -570,7 +570,7 @@ main .surface-panel {
   filter: drop-shadow(0 0 14px rgba(34, 230, 255, 0.18));
 }
 .cz-bubble {
-  /* The theme's elevated surface: Cael's panel in the top bar is read in Caelza Light too. */
+  /* The theme's elevated surface: the help panel in the top bar is read in Caelza Light too. */
   background: var(--pc-bg-elevated);
   border: 1px solid var(--pc-border);
   border-left: 2px solid #7b6bff;

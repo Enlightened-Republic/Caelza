@@ -1,6 +1,5 @@
 // Simple or Advanced (lib/simple.logic.ts): the switch, in the gear's
-// Appearance tab and on the Dashboard, with Cael's line about what changes.
-import { t } from "@/lib/i18n";
+// Appearance tab and on the Dashboard, with a line about what changes.
 import { setLayoutMode, useLayoutMode, type LayoutMode } from "@/lib/simple";
 
 const CHOICES: ReadonlyArray<{ mode: LayoutMode; label: string; line: string }> = [
@@ -12,7 +11,6 @@ export function LayoutSwitch({ compact = false }: { compact?: boolean }) {
   const mode = useLayoutMode();
   return (
     <section className={compact ? "space-y-2" : "cz-bubble space-y-3"} aria-label="Layout" data-layout-switch>
-      {!compact && <div className="cz-kicker cz-kicker-violet">{t("setup.cael_says")}</div>}
       <p className={compact ? "text-xs text-pc-text-secondary" : "cz-bubble-text"}>
         {mode === "simple"
           ? "You're on the Simple layout: just the places you need. Like the details? Switch to Advanced any time, and back."

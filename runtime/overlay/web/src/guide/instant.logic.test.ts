@@ -15,7 +15,6 @@ test("the common questions are answered at once", () => {
     ["What can it do?", "can_do"],
     ["what can my agent do", "can_do"],
     ["What does Caelza do?", "can_do"],
-    ["who are you", "who_cael"],
     ["How do I add a key?", "add_key"],
     ["where do I put my API key", "add_key"],
     ["can I use my own key", "add_key"],
@@ -52,16 +51,15 @@ test("unusual questions go to the model", () => {
   }
 });
 
-test("a long, specific question goes to the model even when it names a topic", () => {
+test("a long, specific question gets no written answer even when it names a topic", () => {
   const long = "I added a key yesterday and then the chat said something about a context window and now nothing loads, what happened?";
   assert.ok(normalize(long).length > INSTANT_MAX_CHARS);
   assert.equal(instantAnswer(long), null);
 });
 
-test("making a new agent is steps with the real buttons and a link, never Cael doing it", () => {
+test("making a new agent is steps with the real buttons and a link, never a promise to do it", () => {
   const a = INSTANT.new_agent;
   assert.match(a.text, /^You can make one/);
-  assert.match(a.text, /I can't make it for you/);
   for (const label of ["**Dashboard**", "**Change the brain**", "**Meet your agent**", "**Add another agent**", "**Next**"]) {
     assert.ok(a.text.includes(label), label);
   }
@@ -80,7 +78,7 @@ test("adding a key is steps with the real buttons, and the key never goes into a
   assert.equal(a.link?.to, "/setup");
 });
 
-test("the answers name the Simple menu's own places, and none promises Cael will act", () => {
+test("the answers name the Simple menu's own places, and none promises to act", () => {
   const simple = ["Home", "Chat", "Diary", "Skills", "Where I live", "Style", "Dashboard"];
   const all = Object.values(INSTANT).map((a) => a.text).join("\n");
   for (const place of ["Chat", "Diary", "Skills", "Where I live", "Style", "Dashboard"]) assert.ok(all.includes(`**${place}**`), place);
@@ -89,7 +87,7 @@ test("the answers name the Simple menu's own places, and none promises Cael will
     if (simple.includes(label)) continue;
     // Every other bold label is a real button or screen, listed here so a renamed one fails loudly.
     assert.ok(
-      ["Change the brain", "Next", "Bring your own key", "Paste your key", "Meet your agent", "Add another agent", "Set up", "Free and local", "Town", "Connect"].includes(label),
+      ["Change the brain", "Next", "Bring your own key", "Paste your key", "Meet your agent", "Add another agent", "Set up", "Free and local", "Town", "Connect", "Move in"].includes(label),
       `unknown label ${label}`,
     );
   }

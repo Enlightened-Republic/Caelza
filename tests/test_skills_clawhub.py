@@ -123,11 +123,11 @@ def test_the_browser_never_talks_to_clawhub_and_installs_only_from_the_review():
     assert "askConfirm({" in HUB, "Remove asks first, in the app's own dialog"
 
 
-def test_cael_gives_the_talk_once_and_on_the_button():
-    assert "if (caelTalkDue(storage())) setTalk(true);" in HUB
+def test_the_skills_talk_shows_once_and_on_the_button():
+    assert "if (skillsTalkDue(storage())) setTalk(true);" in HUB
     assert "What should I know?" in HUB and "onClick={() => setTalk(true)}" in HUB
-    assert "markCaelTalkSeen(storage())" in HUB
-    assert 'export const CAEL_SKILLS_SEEN = "caelza_skills_cael_seen";' in LOGIC
+    assert "markSkillsTalkSeen(storage())" in HUB
+    assert 'export const SKILLS_TALK_SEEN = "caelza_skills_cael_seen";' in LOGIC, "the old key, so nobody sees it twice"
 
 
 FAQ_SECTIONS = (

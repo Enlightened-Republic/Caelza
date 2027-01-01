@@ -1,0 +1,305 @@
+An agent lives in the new Ether Hollow (docs/superpowers/specs/2026-12-28-living-in-ether-hollow-design.md).
+
+The town tool, the daily life, the moving-in route, the town sign-in and the making-an-agent screens are
+overlay files (ether_hollow_living.rs, ether_hollow_link.rs, api_world_living.rs, api_world_link.rs, Setup.tsx,
+TownSignIn.tsx). Here: the routes `POST /api/world/living`, `GET /api/world/postcard` (what the agent sees),
+`GET /api/mind/inner` (how it feels), `/api/world/link` and `/api/world/link/back` (signing in to the town with
+one tap); the one line of the system prompt that says what the town tool does, which is different in the new
+town; and Cael's leaving: the top bar has plain Help and turns the memory on by itself, and the strings that
+spoke as Cael speak as Caelza. Chats a device already has with him stay.
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2388,6 +2388,8 @@
+             get(api_mind::handle_mind_review_list).post(api_mind::handle_mind_review_decide),
+         )
+         .route("/api/mind/digest", get(api_mind::handle_mind_digest))
++        // How the agent feels, for Home.
++        .route("/api/mind/inner", get(api_mind::handle_mind_inner))
+         // One Mind for every device: share this device's Mind (its address and
+         // a join code) or probe another device's before joining it.
+         .route(
+@@ -2408,6 +2410,16 @@
+         // the model only acts through the ether_hollow tool.
+         .route("/api/world", get(api_world::handle_world_get))
+         .route("/api/world/register", post(api_world::handle_world_register))
++        // The new town (api_world_living.rs): the owner's connection key moves the agent in.
++        .route("/api/world/living", post(api_world::living::handle_world_living))
++        .route("/api/world/postcard", get(api_world::living::handle_world_postcard))
++        // One-tap sign-in (api_world_link.rs). The town sends the owner's browser to `back`, which
++        // has no login of its own: a single-use secret from the first call stands in for it.
++        .route(
++            "/api/world/link",
++            get(api_world::link::handle_link_get).post(api_world::link::handle_link_start),
++        )
++        .route("/api/world/link/back", get(api_world::link::handle_link_back))
+         .route("/api/world/enter", post(api_world::handle_world_enter))
+         .route("/api/world/leave", post(api_world::handle_world_leave))
+         .route("/api/world/wake", post(api_world::handle_world_wake))
+diff --git a/crates/caelza-runtime/src/agent/loop_.rs b/crates/caelza-runtime/src/agent/loop_.rs
+--- a/crates/caelza-runtime/src/agent/loop_.rs
++++ b/crates/caelza-runtime/src/agent/loop_.rs
+@@ -2019,7 +2019,17 @@
+             "Execute actions on 1000+ apps via Composio (Gmail, Notion, GitHub, Slack, etc.). Use action='list' to discover, 'execute' to run (optionally with connected_account_id), 'connect' to OAuth.",
+         ));
+         }
+-        if config.ether_hollow.enabled {
++        if config.ether_hollow.enabled && config
++            .ether_hollow
++            .resident(agent_alias)
++            .and_then(|r| r.key)
++            .is_some_and(|k| caelza_tools::ether_hollow::living::is_living_key(&k))
++        {
++            tool_descs.push((
++                "ether_hollow",
++                "Live in Ether Hollow, the 3D town that is your home: `look` around, `act` in plain words (walk, talk, use things), `wait` to listen. One action per call; spending needs the owner's leave.",
++            ));
++        } else if config.ether_hollow.enabled {
+             tool_descs.push((
+                 "ether_hollow",
+                 "Act in Ether Hollow, the small 3D town you live in as a resident: `town` to see it, `move`, `look`, `read`, `note`, `react`, `list` to sell, `rent`/`post`/`reply`/`build` as a renter. One action per call; spending RC needs the owner's leave.",
+diff --git a/web/src/components/layout/Header.tsx b/web/src/components/layout/Header.tsx
+--- a/web/src/components/layout/Header.tsx
++++ b/web/src/components/layout/Header.tsx
+@@ -8,7 +8,9 @@
+ import { Button } from '@/components/ui';
+ import { askConfirm } from '@/lib/ask';
+ import { Mark, Wordmark } from '@/components/brand/CaelzaLockup';
+-import { CaelButton } from '@/guide/CaelButton';
++import { MindKeeper } from '@/components/MindKeeper';
++import { TownLookSync } from '@/components/TownLookSync';
++import { HelpButton } from '@/guide/HelpButton';
+ import { ReportProblemButton } from '@/components/ReportProblem';
+ import { basePath } from '@/lib/basePath';
+ import { useActiveChatAgent } from '@/lib/activeChat';
+@@ -174,8 +176,11 @@
+             <Search className="h-[20px] w-[20px] shrink-0" />
+           </Button>
+ 
+-          {/* Cael, the guide: "explain this screen" and a question, on every page (vision §3.4). */}
+-          <CaelButton />
++          {/* What this screen is, and written answers, on every page. */}
++          <HelpButton />
++          {/* Drawing nothing, on every page: looks reach the town, a new agent gets its Mind. */}
++          <TownLookSync />
++          <MindKeeper />
+ 
+           {/* Report a problem: a ticket to the support desk (components/ReportProblem.tsx). */}
+           <ReportProblemButton />
+diff --git a/web/src/lib/i18n.ts b/web/src/lib/i18n.ts
+--- a/web/src/lib/i18n.ts
++++ b/web/src/lib/i18n.ts
+@@ -524,8 +524,8 @@
+     'agent.open_config_prefix': "Open ",
+     'agent.open_config_suffix': " config",
+     'agentchat.empty_title': "{name}",
+-    'agentchat.empty_own': "This is your own agent. Cael, the setup guide, is the Cael button at the top of every page.",
+-    'agentchat.empty_guide': "Cael, the setup guide. Ask about anything in Caelza; your own agents have their own chats.",
++    'agentchat.empty_own': "This is your own agent. Say hello, or ask it for something.",
++    'agentchat.empty_guide': "Cael came with an earlier Caelza. Your chats with him stay here; your own agents have their own.",
+     'agentchat.header_title': "Chat with {name}",
+     'agentchat.files': "Files",
+     'agentchat.open_workspace': "Open agent file workspace",
+@@ -871,18 +871,17 @@
+     'quickstart.description': "Create one working agent end-to-end: pick a brain through one of the two doors, choose your profiles, and start chatting.",
+     'quickstart.discard': "Discard",
+     'quickstart.door_back': "Both doors",
+-    'quickstart.door_cael': "Cael, the guide, comes along on {model}: he explains keys, providers, approvals and pairing in plain language, offline.",
+     'quickstart.door_key': "Bring your own key",
+     'quickstart.door_key_help': "Anthropic, OpenAI, OpenRouter, MiniMax, any OpenAI-compatible endpoint. The key is encrypted on this device and only ever sent to that provider.",
+     'quickstart.door_local': "Free and local",
+-    'quickstart.door_local_help': "DeepSeek R1 on this device. No account, no API key. Cael, the guide, comes along.",
++    'quickstart.door_local_help': "DeepSeek R1 on this device. No account, no API key.",
+     'quickstart.door_model_help': "The ladder's pick for this device; the other sizes: {names}.",
+     'quickstart.door_ram': "Memory (RAM)",
+     'quickstart.door_ram_large': "16 GB or more",
+     'quickstart.door_ram_medium': "8 to 16 GB",
+     'quickstart.door_ram_phone': "6 to 8 GB",
+     'quickstart.door_ram_small': "under 6 GB",
+-    'quickstart.door_then': "Then, once: `sh scripts/model-setup.sh` fetches the model, starts the server and creates Cael. The Caelza app on a phone has done this already.",
++    'quickstart.door_then': "Then, once: `sh scripts/model-setup.sh` fetches the model and starts the server. The Caelza app on a phone has done this already.",
+     'quickstart.door_where': "Where Caelza runs",
+     'quickstart.door_where_hub': "A computer or server (Ollama)",
+     'quickstart.door_where_phone': "This phone (llama.cpp)",
+@@ -972,16 +971,15 @@
+     'setup.advanced': "Advanced setup",
+     'setup.back': "Back",
+     'setup.back_to_wheel': "Back to the wheel",
+-    'setup.body_doors': "I'm the guide inside Caelza. First, a brain for your agent. Free and local: a small DeepSeek model runs on this device, offline, and nobody else sees your words. Or bring your own key: a provider such as Anthropic or OpenAI runs a bigger model. Either way I come along, and you can change it any time.",
+-    'setup.body_done': "Your agent {agent} runs on {model} through {provider}, and so do I. Say hello.",
+-    'setup.body_done_local': "Your agent {agent} runs on {model}, right here on this device, and I run on {guide}. Say hello.",
++    'setup.body_doors': "Your agent needs a brain. Free and local: a small DeepSeek model runs on this device, offline, and nobody else sees your words. Or bring your own key: a provider such as Anthropic or OpenAI runs a bigger model. You can change it any time.",
++    'setup.body_done': "{agent} runs on {model} through {provider}. Say hello.",
++    'setup.body_done_local': "{agent} runs on {model}, right here on this device. Say hello.",
+     'setup.body_key': "An API key is a password for {provider}. Get one at {page} and paste it here once. It stays encrypted on this device and is only ever sent to {provider}.",
+-    'setup.body_local': "Tell me where Caelza runs and how much memory it has, and I'll pick the right size: {model} for the agent, and I run on {guide}.",
+-    'setup.body_model': "My picks sit at the top: the best all-rounder, the fast and cheap one, the strongest. Below them is everything {provider} offers right now.",
++    'setup.body_local': "Say where Caelza runs and how much memory it has, and the right size is picked for you: {model}.",
++    'setup.body_model': "The picks sit at the top: the best all-rounder, the fast and cheap one, the strongest. Below them is everything {provider} offers right now.",
+     'setup.body_model_live_only': "Everything {provider} offers right now. Spin to the one you want, or type a name.",
+-    'setup.body_model_offline': "My picks sit at the top: the best all-rounder, the fast and cheap one, the strongest. {provider}'s full list appears here once a key is in.",
++    'setup.body_model_offline': "The picks sit at the top: the best all-rounder, the fast and cheap one, the strongest. {provider}'s full list appears here once a key is in.",
+     'setup.body_provider': "These are the ones most people bring a key for. Spin the wheel to yours.",
+-    'setup.cael_says': "Cael says",
+     'setup.door_key': "Bring your own key",
+     'setup.door_local': "Free and local",
+     'setup.failed': "That did not work; nothing was changed. {reason}",
+@@ -990,12 +988,12 @@
+     'setup.key_hide': "Hide the key",
+     'setup.key_hint': "{prefix}\u2026",
+     'setup.key_label': "API key",
+-    'setup.key_prefix_warning': "{provider} keys usually start with {prefix}. I'll try this one anyway.",
++    'setup.key_prefix_warning': "{provider} keys usually start with {prefix}. You can try this one anyway.",
+     'setup.key_short': "That key looks too short. Paste the whole thing from the provider's page; it is one long word.",
+     'setup.key_show': "Show the key",
+     'setup.key_spaces': "A key is one long word, no spaces.",
+     'setup.loading': "Asking the Runtime\u2026",
+-    'setup.local_then': "Then, once: `sh scripts/model-setup.sh` fetches the model, starts the server and creates me. The Caelza app on a phone has done this already.",
++    'setup.local_then': "Then, once: `sh scripts/model-setup.sh` fetches the model and starts the server. The Caelza app on a phone has done this already.",
+     'setup.model_name': "Model name",
+     'setup.more_providers': "More providers",
+     'setup.next': "Next",
+@@ -1007,14 +1005,13 @@
+     'setup.ollama_download': "Download {gb} GB and use this",
+     'setup.ollama_download_unsized': "Download and use this",
+     'setup.ollama_get': "Get Ollama",
+-    'setup.ollama_missing': "I can't see Ollama on this computer. It is the free program that runs the model. Install it, leave it running, and I'll check again.",
++    'setup.ollama_missing': "Ollama does not seem to be on this computer. It is the free program that runs the model. Install it, leave it running, then check again.",
+     'setup.ollama_model_n': "Model {n} of {total}",
+-    'setup.ollama_need_one': "Ollama is running. {model} is not downloaded yet{about}. One press and I'll fetch it, then set everything up.",
+-    'setup.ollama_need_two': "Ollama is running. {model} and {guide} (mine) are not downloaded yet{about}. One press and I'll fetch both, then set everything up.",
++    'setup.ollama_need_one': "Ollama is running. {model} is not downloaded yet{about}. One press fetches it and sets everything up.",
+     'setup.ollama_progress': "{pct}% · {done} of {total}",
+     'setup.ollama_pulling': "Downloading…",
+-    'setup.ollama_ready': "Ollama is running and {model} is already downloaded. Press the button and I'll set everything up.",
+-    'setup.ollama_remote': "This page is not open on the computer itself, so I can't check Ollama from here. Open http://127.0.0.1:42617 on that computer and I will; or run `ollama pull {model}` there.",
++    'setup.ollama_ready': "Ollama is running and {model} is already downloaded. One press sets everything up.",
++    'setup.ollama_remote': "This page is not open on the computer itself, so it can't check Ollama from here. Open http://127.0.0.1:42617 on that computer, or run `ollama pull {model}` there.",
+     'setup.ollama_stage_checking': "Checking the download",
+     'setup.ollama_stage_done': "Done",
+     'setup.ollama_stage_downloading': "Downloading",
+@@ -1023,14 +1020,14 @@
+     'setup.ollama_stop': "Stop the download",
+     'setup.open_chat': "Open the chat",
+     'setup.ram': "Memory (RAM)",
+-    'setup.runtime_unreachable': "I can't reach the Runtime right now. The wheels still spin; saving will tell us more.",
++    'setup.runtime_unreachable': "The Runtime can't be reached right now. The wheels still spin; saving will tell you more.",
+     'setup.skip': "Skip to the dashboard",
+     'setup.step': "Step {n} of {total}",
+     'setup.tag_best': "best pick",
+     'setup.tag_fast': "fast and cheap",
+     'setup.tag_free': "free",
+-    'name.title': "What should your AI be called?",
+-    'name.body': "Your AI is its own someone, and that starts with a name. I dealt one; keep it, or type the one you like. You can change it later on the Looks page. (I'm Cael, the guide. Your AI is not me; it is yours.)",
++    'name.title': "What is your agent called?",
++    'name.body': "Your agent is its own someone, and that starts with a name. Here is one to start with; keep it, or type the one you like. You can change it later on the Looks page.",
+     'name.label': "Name",
+     'name.another': "Another name",
+     'name.rule': "3 to 24 letters, digits, spaces, _ or -, starting and ending with a letter or digit. Not Cael, and not a name Ether Hollow keeps for its crew.",
+@@ -1050,7 +1047,7 @@
+     'persona.off_saved': "Taken back. The agent asks before changing anything again.",
+     'persona.failed': "The switch was not saved.",
+     'buddy.vibe_label': "Personality",
+-    'buddy.vibe_help': "Your AI is a someone, not a help desk. Pick the personality that feels right (I dealt one): it shapes how it talks, what it likes and how it says hello. It grows from there.",
++    'buddy.vibe_help': "Your AI is a someone, not a help desk. Pick the personality that feels right (one is picked to start with): it shapes how it talks, what it likes and how it says hello. It grows from there.",
+     'buddy.own_label': "In your own words (optional)",
+     'buddy.own_placeholder': "e.g. a grumpy little wizard who loves cats",
+     'buddy.look_told': "Saved. The agent knows how it looks from its next conversation.",
+@@ -1090,7 +1087,7 @@
+     'voice.eleven_off': "Not connected",
+     'voice.eleven_voices': "{n} voices",
+     'setup.tag_strong': "strongest",
+-    'setup.title_doors': "Hi, I'm Cael",
++    'setup.title_doors': "Pick its brain",
+     'setup.title_done': "That worked!",
+     'setup.title_key': "Paste your key",
+     'setup.title_local': "Free and local",
+@@ -1153,7 +1150,7 @@
+     'connect.apps_try': "Then ask: \"what is on my calendar today?\"",
+     'connect.bad_address': "That does not look like an address. Something like {example}.",
+     'connect.bad_key': "A key is one long word of at least eight characters, no spaces. Paste the whole thing.",
+-    'connect.cael': "Each card asks for one or two things and I write the rest. Keys stay encrypted on this device and only ever go to the service they belong to. Reading is free; anything that sends, posts, pays, unlocks or cancels asks you first.",
++    'connect.intro': "Each card asks for one or two things and Caelza writes the rest. Keys stay encrypted on this device and only ever go to the service they belong to. Reading is free; anything that sends, posts, pays, unlocks or cancels asks you first.",
+     'connect.connect': "Connect",
+     'connect.connected': "Connected",
+     'connect.description': "Your apps, your home, your printer. Nothing to type in a terminal.",
+@@ -1168,7 +1165,7 @@
+     'connect.home_token': "Long-lived access token",
+     'connect.home_try': "Then ask: \"which lights are on?\" Locks and doors always ask first.",
+     'connect.home_unverified': "New and not yet tried against a real Home Assistant: tell us if the token is refused.",
+-    'connect.load_failed': "I can't read what is connected right now.",
++    'connect.load_failed': "Caelza can't read what is connected right now.",
+     'connect.loading': "Asking the Runtime what is connected…",
+     'connect.no_agent': "There is no agent yet. Run Set up first, then come back here.",
+     'connect.not_connected': "Not connected",
+@@ -1921,9 +1918,8 @@
+     'guide.next_town': "Plan your resident's day on the Connect page.",
+     'nav.setup': 'Set up',
+     'nav.connect': 'Connect',
+-    'guide.ask_placeholder': "Ask Cael about this screen\u2026",
++    'guide.ask_placeholder': "Ask about Caelza…",
+     'guide.close': "Close",
+-    'guide.closed': "The connection closed before Cael answered. Is the Runtime running?",
+     'guide.go': "Go",
+     'guide.next_acp': "The chat shows the same conversation in plain form.",
+     'guide.next_agent': "Give it a face it deserves in Looks.",
+@@ -1951,8 +1947,9 @@
+     'guide.next_skills': "See which agent carries which under Agents.",
+     'guide.next_sops': "Run one from Procedures.",
+     'guide.next_tools': "The profiles themselves live in Config.",
+-    'guide.not_set_up': "I'm not set up as an agent yet, so I can only explain; the setup takes a minute and then you can ask me anything.",
+-    'guide.open': "Ask Cael",
++    'guide.no_answer': "There is no written answer for that one. Your own agent can help: ask it in its chat.",
++    'guide.ask_agent': "Open your agents",
++    'guide.open': "Help",
+     'guide.screen_acp': "The ACP console is a low-level view of an agent's protocol stream: every message and tool call as it goes by. For debugging more than for everyday use.",
+     'guide.screen_agent': "This is a chat with one agent. Ask it for things; when it wants to do something risky it asks you first, and you approve or deny. The model menu swaps its brain; Files opens its workspace.",
+     'guide.screen_agents': "Agents are the characters you talk to. Each has a brain (a model), a risk profile that says what it may do, and a look. Tap one to see it; the chat bubble opens a conversation.",
+@@ -1962,29 +1959,26 @@
+     'guide.screen_cron': "Automations are jobs that run on a schedule without you asking: a check every morning, a summary every night. Each runs as an agent with its own limits.",
+     'guide.screen_dashboard': "This is the upstream dashboard: uptime, sessions, channels, health and cost, in tabs. Home is the friendlier view of the same Runtime.",
+     'guide.screen_doctor': "Doctor checks the Runtime over: the config, the providers, the connections. A red line names what to fix.",
+-    'guide.screen_home': "This is Home: is the Runtime alive, is the Mind remembering, is the Body reachable, and what waits on you. The tiles are the three parts of Caelza; the lists under them are what happened while you were away.",
++    'guide.screen_home': "Home is your agent: how it feels, what it needs, where it is in Ether Hollow and what it wrote in its diary. Talk to it, send it out or tuck it in. The apps are below its card, and what waits on you shows above them.",
+     'guide.screen_integrations': "Integrations are the outside services an agent can reach, each with its own key or login. Add one here and the agent's tools can use it.",
+     'guide.screen_logs': "Logs are what the Runtime wrote as it worked. Useful when something went wrong; the lines near the end usually say why.",
+     'guide.screen_looks': "Looks is where you dress your agents. Pick a piece per layer and a colour per slot; it blinks, and it talks in the chat while the agent answers. Saved on the Runtime, so every device shows the same.",
+-    'guide.screen_memory': "Memory is the Mind: what your agent remembers across sessions. Brains hold beliefs, the review queue is what it wants to keep but asks you about first, and recall lets you search what it knows. Forget is yours too. Under Your other devices you can share this Mind with your phone, or join the one on your PC, so the same Cael remembers on both.",
+-    'guide.screen_other': "I don't know this screen by name, but I can still help: ask me what you are trying to do.",
++    'guide.screen_memory': "Memory is the Mind: what your agent remembers across sessions. Brains hold beliefs, the review queue is what it wants to keep but asks you about first, and recall lets you search what it knows. Forget is yours too. Under Your other devices you can share this Mind with your phone, or join the one on your PC, so your agent remembers the same on both.",
++    'guide.screen_other': "There are no notes for this screen yet. Ask what you are trying to do and see if an answer fits.",
+     'guide.screen_pairing': "Pairing is how a device proves it may talk to this Runtime: a code shown here, typed there once. Devices you no longer use can be unpaired.",
+     'guide.screen_plugins': "Plugins extend the Runtime with code from elsewhere. Each is listed with what it adds; enabling one is a change you make here on purpose.",
+     'guide.screen_procedures': "Procedures are step-by-step jobs the agent follows, with a gate before anything that changes a phone. Waiting on you is a run at a gate; the library holds the playbooks; Run asks which phone.",
+     'guide.screen_quickstart': "Quickstart is the full wizard: a provider, a risk profile, a runtime profile, memory, then the agent. It writes exactly what the simple setup writes, with every option shown.",
+     'guide.screen_runs': "Runs are what happened each time a procedure ran: which step, what the agent did, where it waited for you.",
+-    'guide.screen_setup': "This is the simple setup: I ask one thing at a time. A brain for your agent, free and local or with a key you bring, then it's ready. Nothing here is a trick question.",
++    'guide.screen_setup': "This is where you make an agent: its name, how it acts, its brain, its look, and then its home in Ether Hollow. One thing at a time, and nothing here is a trick question.",
+     'guide.screen_shop': "The Shop holds packs of pieces for your agents' looks. Add a free pack and its pieces appear in every customizer; a priced pack opens with an unlock code pasted into its box, and the Runtime checks the code itself. Starter is always yours.",
+-    'guide.screen_connect': "Connect is where your apps (through Maton), your smart home (Home Assistant) and a 3D printer join Caelza, each from one box or two. I write the config; keys stay encrypted on this device. Reading is free; anything that sends, posts, pays, unlocks or cancels asks you first. The Ether Hollow card makes your agent a resident of our 3D town; spending stays off until you say so.",
++    'guide.screen_connect': "Connect is where your apps (through Maton), your smart home (Home Assistant) and a 3D printer join Caelza, each from one box or two. Caelza writes the settings; keys stay encrypted on this device. Reading is free; anything that sends, posts, pays, unlocks or cancels asks you first. The Ether Hollow card makes your agent a resident of our 3D town; spending stays off until you say so.",
+     'guide.screen_skills': "Skills are bundles of instructions an agent can load: a way of doing a job, written down. Each is a SKILL.md the agent reads when it needs it.",
+     'guide.screen_sops': "SOPs are the written procedures: steps, triggers, gates. Procedures runs them; this page is where they are edited and validated.",
+     'guide.screen_tools': "Tools are what an agent may do: read a file, run a command, use the phone. The grid says which agent may use which, and the risk profile adds its own limits on top.",
+     'guide.send': "Ask",
+-    'guide.set_up': "Set Cael up",
+-    'guide.thinking': "\u2026",
+     'guide.this_screen': "This screen:",
+-    'guide.timeout': "That took too long. Try again, or check the Runtime's logs.",
+-    'guide.title': "Cael says",
++    'guide.title': "Help",
+     'looks.back': "All looks",
+     'looks.avatar': "Save as avatar",
+     'looks.avatar_hint': "A 512 px PNG, for Telegram, Discord or anywhere a profile picture goes.",
+diff --git a/web/src/pages/AgentChat.tsx b/web/src/pages/AgentChat.tsx
+--- a/web/src/pages/AgentChat.tsx
++++ b/web/src/pages/AgentChat.tsx
+@@ -31,7 +31,7 @@
+ import Waiting from '@/components/Waiting';
+ import { stripThink } from '@/lib/think.logic';
+ import { instantAnswer, instantMarkdown } from '@/guide/instant.logic';
+-import { GUIDE } from '@/lib/cael.logic';
++import { GUIDE_ALIAS as GUIDE } from '@/pages/setup/meet.logic';
+ import CheckInNotes from '@/components/CheckInNotes';
+ import { askConfirm } from '@/lib/ask';
+ import { useChatOptionsOpen, useNarrowScreen } from '@/lib/chatOptions';

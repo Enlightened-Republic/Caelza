@@ -206,6 +206,23 @@ pub fn first_person(note: &str, owner: Option<&str>) -> String {
     out
 }
 
+/// What a page is kept under, before its date.
+const PAGE_PREFIX: &str = "diary_";
+/// The most of one answer asked of the Mind.
+const RECALL_MOST: usize = 50;
+
+/// What the Mind is asked about the day: its life in town, by date (each such memory says its
+/// own), then the owner and itself. Without the date, old days in town would crowd out this one.
+fn day_questions(today: chrono::NaiveDate, p: &Persona) -> Vec<String> {
+    let yesterday = today.pred_opt().unwrap_or(today);
+    let mut out = vec![format!("Ether Hollow {today}"), format!("Ether Hollow {yesterday}")];
+    out.extend(p.owner.clone().filter(|o| !o.trim().is_empty()));
+    if !p.name.trim().is_empty() {
+        out.push(p.name.clone());
+    }
+    out
+}
+
 /// The day's material, oldest first: what happened, what the owner said,
 /// what got noted for good. `since` is the last entry's time.
 pub fn gather(entries: &[MemoryEntry], since: DateTime<Utc>, owner: Option<&str>) -> Vec<String> {
@@ -219,7 +236,7 @@ pub fn gather(entries: &[MemoryEntry], since: DateTime<Utc>, owner: Option<&str>
             let content = e.content.trim();
             // A bare label ("assistant_description") is not a note.
             let label_only = !content.contains(char::is_whitespace);
-            if content.is_empty() || label_only || e.key.starts_with("kept_") || e.key.starts_with("docs/") {
+            if content.is_empty() || label_only || ["kept_", "docs/", PAGE_PREFIX].iter().any(|p| e.key.starts_with(p)) {
                 return None;
             }
             let line = match &e.category {
@@ -408,10 +425,14 @@ pub async fn reflect(config: &Config, agent_alias: &str) -> Result<Option<String
     let persona = read_persona(config, agent_alias);
 
     let diary_cat = MemoryCategory::Custom(DIARY_CATEGORY.to_string());
-    let last_entry = memory
-        .list(Some(&diary_cat), None)
-        .await
-        .unwrap_or_default()
+    let mut pages = memory.list(Some(&diary_cat), None).await.unwrap_or_default();
+    // The Mind answers questions but lists nothing: ask it for its pages.
+    let asks = pages.is_empty() && memory.name() == "xanima";
+    if asks {
+        pages = memory.recall(DIARY_CATEGORY, RECALL_MOST, None, None, None).await.unwrap_or_default();
+        pages.retain(|e| e.key.starts_with(PAGE_PREFIX));
+    }
+    let last_entry = pages
         .iter()
         .filter_map(|e| parse_ts(&e.timestamp))
         .max();
@@ -420,6 +441,16 @@ pub async fn reflect(config: &Config, agent_alias: &str) -> Result<Option<String
     let mut day: Vec<MemoryEntry> = Vec::new();
     for cat in [MemoryCategory::Daily, MemoryCategory::Conversation, MemoryCategory::Core] {
         day.extend(memory.list(Some(&cat), None).await.unwrap_or_default());
+    }
+    if asks && day.is_empty() {
+        let from = since.to_rfc3339();
+        for question in day_questions(chrono::Local::now().date_naive(), &persona) {
+            for e in memory.recall(&question, RECALL_MOST, None, Some(&from), None).await.unwrap_or_default() {
+                if !day.iter().any(|d| d.id == e.id) {
+                    day.push(e);
+                }
+            }
+        }
     }
     let notes = gather(&day, since, persona.owner.as_deref());
     if notes.is_empty() {
@@ -474,7 +505,7 @@ pub async fn reflect(config: &Config, agent_alias: &str) -> Result<Option<String
     }
     let rendered = render_entry(&Reflection { entry: reflection.entry, kept });
     memory
-        .store(&format!("diary_{today}"), &rendered, diary_cat, None)
+        .store(&format!("{PAGE_PREFIX}{today}"), &rendered, diary_cat, None)
         .await?;
     Ok(Some(rendered))
 }
@@ -534,6 +565,17 @@ mod tests {
         ];
         let notes = gather(&rows, since, None);
         assert_eq!(notes, vec!["They said: \"My name is Hailey\"", "I described its look."]);
+    }
+
+    #[test]
+    fn the_mind_is_asked_about_the_day_by_its_date() {
+        let p = Persona { name: "Lio".into(), creature: String::new(), vibe: String::new(), owner: Some("Hailey".into()) };
+        let day = chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        assert_eq!(day_questions(day, &p), vec!["Ether Hollow 2027-01-01", "Ether Hollow 2026-12-31", "Hailey", "Lio"]);
+        // The Mind keeps a page as a plain memory: it is not material for the next one.
+        let since = parse_ts("2026-12-03T00:00:00Z").unwrap();
+        let page = entry("diary_2026-12-03", "I met Bo.", MemoryCategory::Core, "2026-12-03T10:00:00Z");
+        assert!(gather(&[page], since, None).is_empty());
     }
 
     #[test]

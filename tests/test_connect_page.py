@@ -25,9 +25,11 @@ LOGIC = (PAGE_DIR / "connect.logic.ts").read_text()
 LOGIC_TEST = (PAGE_DIR / "connect.logic.test.ts").read_text()
 GATEWAY = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_connect.rs").read_text()
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0015-connect.patch").read_text()
+# The page's opening words are rewritten by a later patch.
+WORDS = PATCH + (REPO_ROOT / "runtime" / "patches" / "0080-living-in-the-new-town.patch").read_text()
 BUILD_SH = (REPO_ROOT / "runtime" / "build.sh").read_text()
 GUIDE = (OVERLAY / "web" / "src" / "guide" / "guide.logic.ts").read_text()
-CAEL_BUTTON = (OVERLAY / "web" / "src" / "guide" / "CaelButton.tsx").read_text()
+HELP_BUTTON = (OVERLAY / "web" / "src" / "guide" / "HelpButton.tsx").read_text()
 BRAND_CSS = (OVERLAY / "web" / "src" / "caelza-brand.css").read_text()
 SKILL = (REPO_ROOT / "skills" / "3d-printer" / "SKILL.md").read_text()
 MATON_EXAMPLE = tomllib.loads((REPO_ROOT / "runtime" / "caelza.maton.example.toml").read_text())
@@ -114,24 +116,24 @@ def test_the_page_is_routed_titled_explained_and_tested():
     assert PATCH.count("+  connect: 'nav.connect',") == 2, "the top bar's two title maps"
     assert "+    'nav.connect': 'Connect'," in PATCH
     assert "src/pages/connect/connect.logic.test.ts" in PATCH
-    # Cael explains the screen and knows its title.
+    # Help explains the screen and knows its title.
     assert '  connect: "connect",' in GUIDE and '    connect: "/agents",' in GUIDE and '| "connect"' in GUIDE
-    assert '  connect: "nav.connect",' in CAEL_BUTTON
+    assert '  connect: "nav.connect",' in HELP_BUTTON
     assert "+    'guide.screen_connect': " in PATCH and "+    'guide.next_connect': " in PATCH
     assert ".cz-connect {" in BRAND_CSS
 
 
 def test_every_string_the_page_uses_is_in_the_patch():
     used = set(re.findall(r'"(connect\.[a-z_]+)"', PAGE))
-    added = set(re.findall(r"^\+    '(connect\.[a-z_]+)': ", PATCH, re.M))
+    added = set(re.findall(r"^\+    '(connect\.[a-z_]+)': ", WORDS, re.M))
     assert used and used <= added, sorted(used - added)
     for key, phrase in (
-        ("connect.cael", "asks you first"),
+        ("connect.intro", "asks you first"),
         ("connect.apps_body", "treat it like a password"),
         ("connect.printer_body", "never starts prints"),
         ("connect.done", "next time it starts"),
     ):
-        line = re.search(rf"^\+    '{re.escape(key)}': (.*),$", PATCH, re.M).group(1)
+        line = re.search(rf"^\+    '{re.escape(key)}': (.*),$", WORDS, re.M).group(1)
         assert phrase in json.loads(line), key
 
 

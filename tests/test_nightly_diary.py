@@ -45,7 +45,10 @@ def test_the_entry_is_the_agents_own_voice_and_small():
 
 
 def test_the_page_shows_entries_and_what_was_kept():
-    assert "getMemory(undefined, DIARY_CATEGORY, me)" in PAGE
+    assert "getDiary(me)" in PAGE
+    # Listed by category; the Mind lists nothing, so its pages are recalled and known by their key.
+    source = (WEB / "lib" / "diary.ts").read_text(encoding="utf-8")
+    assert "getMemory(undefined, DIARY_CATEGORY, agent)" in source and "recalledPages(await getMemory(DIARY_CATEGORY, undefined, agent))" in source
     assert "What I kept" in PAGE and "data-diary-kept" in PAGE
     assert 'KEPT_HEADING: &str = "What I kept:"' in DIARY_RS
     assert 'KEPT_HEADING = "What I kept:"' in (WEB / "lib" / "diary.logic.ts").read_text(encoding="utf-8")

@@ -26,6 +26,9 @@ test("the town tool is named by what the call does, and spending says so", () =>
   assert.equal(wants("ether_hollow", "action: use, move: cast, spot: pond_dock"), "use something in town");
   assert.equal(wants("ether_hollow", "action: news"), "read its news from town");
   // An action this file has not heard of, or none: honest and general.
+  assert.equal(wants("ether_hollow", "action: act, what: say good morning"), "do this in Ether Hollow: say good morning");
+  assert.equal(wants("ether_hollow", "action: act, what: say hi, then: buy the mug"), "do this in Ether Hollow: say hi, then: buy the mug");
+  assert.equal(wants("ether_hollow", "action: wait, seconds: 20"), "listen for a while in town");
   assert.equal(wants("ether_hollow", "action: fly"), "do something in Ether Hollow");
   assert.equal(wants("ether_hollow", ""), "do something in Ether Hollow");
 });

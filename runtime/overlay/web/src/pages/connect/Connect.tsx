@@ -1,6 +1,6 @@
 // The Connect page (vision §3.4, the Guide everywhere): your apps through
 // Maton, your home through Home Assistant, a 3D printer on your Wi-Fi, each
-// from one box or two, with Cael's words beside each. No shell: the page
+// from one box or two, with plain words beside each. No shell: the page
 // writes what scripts/maton-connect.sh, scripts/home-connect.sh and
 // runtime/caelza.printer.example.toml write, through the gateway's config
 // API (connect.logic.ts says how), and asks the Runtime to put the bundled
@@ -292,10 +292,9 @@ export default function Connect() {
     <div className="p-6 space-y-4">
       <PageHeader title={t("connect.title")} description={t("connect.description")} />
 
-      <section className="cz-bubble" aria-label={t("setup.cael_says")}>
-        <div className="cz-kicker cz-kicker-violet">{t("setup.cael_says")}</div>
+      <section className="cz-bubble">
         <div className="cz-bubble-text">
-          <p>{t("connect.cael")}</p>
+          <p>{t("connect.intro")}</p>
           {noAgent ? (
             <p className="cz-note">
               <Link to="/setup" className="cz-link">

@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
 /**
  * The runtime permissions the sensors need, in the owner's words. A missing
  * one degrades the tool that needs it (`error: needs the camera permission:
- * ...`), and the strip offers to ask for all of them at once; the Cael-led
+ * ...`), and the strip offers to ask for all of them at once; the
  * first run (M7d) will ask for each with its reason.
  */
 object SensorPermissions {

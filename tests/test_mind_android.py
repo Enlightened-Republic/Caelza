@@ -213,7 +213,7 @@ def test_the_minds_port_is_ours_only_when_our_own_key_is_accepted_there():
     assert "a key from another Mind is refused (401) and this Mind's own is accepted" in SMOKE.read_text(encoding="utf-8")
 
 
-def test_the_phone_agent_gets_its_traits_and_home_shows_the_mood_the_agent_reads():
+def test_the_phone_agent_gets_its_traits_and_a_new_one_gets_the_mind_by_itself():
     traits = (SRC / "mind" / "MindTraits.kt").read_text(encoding="utf-8")
     assert '"http://127.0.0.1:$gatewayPort/api/mind/traits"' in traits, "the gateway's own route, the one a PC install uses"
     install = MAIN_KT[MAIN_KT.index("private fun mindInstall()"):MAIN_KT.index("private fun mindReport()")]
@@ -221,14 +221,16 @@ def test_the_phone_agent_gets_its_traits_and_home_shows_the_mood_the_agent_reads
         "before the Mind starts: it reads its config then"
     assert "scope.launch { syncMindTraits() }" in SERVICE_KT and "if (result.written) {" in SERVICE_KT, "an install from before gets them, and one restart of the Mind"
     assert 'if (inner.has("excludeAgents") || !inner.has("traitsByAgent")) return false' in SETUP_KT, "Cael stays out even when the traits came first"
-    # One source for the mood: the line the agent's turn opens with.
+    # What a turn opens with, for the Memory page; Home draws the same inner life from /api/mind/inner.
     api = (REPO_ROOT / "runtime" / "overlay" / "crates" / "caelza-gateway" / "src" / "api_mind.rs").read_text(encoding="utf-8")
-    assert "pub async fn handle_mind_inner(" in api
+    assert "pub async fn handle_mind_turn(" in api
     assert 'handle.turn_context_for_agent(Some(&agent), None, "", false)' in api, "read the way a turn reads it"
     assert "caelza_memory::create_memory_for_agent(&config, &agent, None)" in api
-    home = (WEB / "pages" / "Home.tsx").read_text(encoding="utf-8")
-    assert "const mood = mindMood(felt) ?? moodFor(last, now);" in home
-    assert "setFelt(inner.enabled ? inner.mood : null);" in home
+    # A new agent's Mind is seen through on any page (lib/mind.ts asks the app's own bridge first), and
+    # what the device remembered comes along before the backend is switched.
+    keeper = (WEB / "components" / "MindKeeper.tsx").read_text(encoding="utf-8")
+    assert "await startMindInstall();" in keeper
+    assert keeper.index("await moveMemories();") < keeper.index("await patchConfig(installBackendOps());")
     page = (WEB / "pages" / "Memory.tsx").read_text(encoding="utf-8")
     assert "<InnerCard agent={currentAgent} label={currentLabel}" in page and "did not reach a turn just now" in page
 

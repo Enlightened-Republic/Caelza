@@ -106,14 +106,14 @@ export function brainTook(readBack: unknown, staged: StagedBrain): boolean {
 /** What a brain card on the Simple Dashboard does when tapped. */
 export type BrainCardAction =
   | { kind: "none" }
-  /** The phone app's own Set up with Cael, at this door (window.caelzaShell.openSetup). */
+  /** The phone app's own Set up, at this door (window.caelzaShell.openSetup). */
   | { kind: "shell"; door: BrainDoor }
   /** The web setup for the agent that is there, at this door. */
   | { kind: "web"; to: string };
 
 /**
  * A card that is "soon" does nothing (and looks it). On the phone app the key
- * and local doors open the app's own Set up with Cael at that door (it fetches
+ * and local doors open the app's own Set up at that door (it fetches
  * the local model and writes the key the way the app does); anywhere else, or an
  * older app without the bridge's method, the web setup at that door.
  */

@@ -1,8 +1,8 @@
 # Caelza FAQ
 
-Plain answers to the questions a new owner asks. Cael, the guide, reads these
-(they are part of his corpus, `guide/corpus.jsonl`) and answers in his own
-voice; the facts here must stay true, so `tests/test_cael_corpus.py` checks
+Plain answers to the questions a new owner asks. On an older install, Cael,
+the guide agent, reads these too (they are part of his corpus,
+`guide/corpus.jsonl`); the facts here must stay true, so `tests/test_cael_corpus.py` checks
 the ports, paths and names against the rest of the repo.
 
 ## What is Caelza?
@@ -44,8 +44,7 @@ Caelza Free for everyday chat (it costs you nothing), and the model on your
 phone or hub last, because it's free and always there, just slower. If your
 agent is on Caelza Free, we don't add a paid key behind it, so nothing is
 spent without you choosing it. The list belongs to the brain, so every agent
-using that brain shares it. Cael runs on the model on your device, which
-needs no backup.
+using that brain shares it.
 
 ## What is an API key?
 
@@ -76,14 +75,14 @@ caelza config set agents.main.model_provider anthropic.default
 ```
 
 The dashboard's Quickstart does the same through its "Bring your own key"
-door. Cael keeps running on the local model either way.
+door.
 
 ## Which local model do I get?
 
 The ladder is honest about size. A hub with 16 GB of RAM or more runs
 `deepseek-r1:14b` on Ollama; 8 to 12 GB runs `8b`. A phone gets a quick chat
 model, Qwen3 1.7B (a 1.2 GB download) with its thinking switched off, for your
-agent and for Cael: it is good at chat, so-so at long tool-using jobs. The
+agent: it is good at chat, so-so at long tool-using jobs. The
 first reply takes a while (up to a minute or two on a slower phone) while it
 reads who your agent is; after that it answers in seconds. If you want a model
 that thinks before it answers, pick "Use the thinker instead" on the free door:
@@ -98,28 +97,29 @@ A phone's own model runs on its CPU, and reading the prompt (who your agent
 is, its tools, the chat so far) is the slow part. The app keeps that prompt
 small and cached, so only the first reply is slow. If your phone was set up
 with an earlier version, it has DeepSeek R1, which thinks for a long time
-before every answer: run "Set up with Cael" again in the app and pick the free
+before every answer: run "Set up" again in the app and pick the free
 door to get the quick chat model. For fast answers every time, give your agent
 a provider key (the other door, or Settings on the dashboard): a cloud model
 answers in a second or two. You can always tap Stop while it is answering.
 
 ## Who is Cael?
 
-Cael is the guide inside Caelza: he explains screens, settings, errors and
-approvals in plain language, offline, with no account. He runs on the local
-model, has no tools and cannot change settings or act for you; he points at
-the next step. The agent is yours; Cael is the manual that talks. His persona
-lives in `~/.caelza/agents/cael/workspace/SOUL.md`.
+Cael was the guide in earlier versions of Caelza: a second agent that only
+explained things. Caelza no longer makes one. Your own agent is the character
+now, and the question mark in the top bar explains screens. If your device
+already has Cael, he stays in the agents list with his chats and files, and
+you can still talk to him: he runs no tools and changes nothing himself. His
+persona lives in `~/.caelza/agents/cael/workspace/SOUL.md`.
 
-## What does the Cael button in the top bar do?
+## What does the question mark in the top bar do?
 
-Cael's face sits in the top bar of every dashboard page. Tap it and a panel
-says what the screen you are on is for and what the next step is, in his
-words, with no model needed. Below that you can ask him anything about the
-screen; the answer streams from the Cael agent on the local model, and his
-look talks while he answers. Escape or the X closes the panel. If Cael is not
-set up as an agent yet, the panel still explains the screen and points at the
-setup.
+It opens Help, on every dashboard page: what the screen you are on is for and
+what the next step is, in plain words, with no model needed. Below that you
+can type a question. The questions most people ask (what Caelza is, what it
+can do, how to add a key, how to make a new agent, whether it is private, why
+it is slow) are answered at once, often with a button that opens the right
+screen. For anything else it points you to your own agent. Escape or the X
+closes the panel.
 
 ## What is a skill, and where do new ones come from?
 
@@ -185,41 +185,46 @@ the skill again right before it installs.
 
 ## What are looks?
 
-Every agent has a look: a small pixel character, one piece per layer
-(backdrop, body, outfit, hair, hat, neck, face, accessory) in the colours you choose
-(skin, hair, outfit, accent, eyes). It blinks on its own and talks in the chat
-while the agent answers; it stands beside the agent's messages, on its chat
-tab, in the agents list and on Home. A new agent is dealt a look from its
-name; Cael's is fixed (the constellation hoodie and galaxy eyes). A look is
+Every agent has a look: the body it has in Ether Hollow, drawn by the town's
+own code, so it is the same character in Caelza and in town. It can be a
+person or a creature, with the town's hair, horns, wings, clothes and
+colours. It blinks on its own and nods in the chat while the agent answers;
+it stands beside the agent's messages, on its chat tab, in the agents list
+and on Home. A new agent is dealt a body from its name. You can keep a small
+pixel character instead (**Classic pixels** on the Looks page); that one
+shows in Caelza only. A look is
 saved on the Runtime under `~/.caelza/agents/<alias>/look.json`, so every
 device shows the same character.
 
 ## How do I dress an agent?
 
 Open Looks in the dashboard's menu (`/looks`) and tap the agent, or go
-straight to `/looks/<alias>`. Pick a tab per layer, tap a piece, tap a colour
-per slot (or choose any colour), watch the preview, then Save look. Undo puts
+straight to `/looks/<alias>`. Pick a tab (Kind, Hair, Clothes and so on), tap
+what you like, watch the preview, then Save look. An agent that lives in
+Ether Hollow changes there first. A choice that shows a price in RC has to be
+bought in town with the agent's own RC before the town allows it, and then
+nothing is saved here either, so the two never differ. If the agent changes
+itself inside town in its own words, Caelza cannot see that yet.
+
+Under **Classic pixels** there is a tab per layer: tap a piece, tap a colour
+per slot (or choose any colour). Undo puts
 the saved look back; Back to the default drops the saved look. A dimmed piece
 comes with a pack that is not in your wardrobe yet. A choker or a scarf is on
 the Neck tab and shades or glasses on the Accessory tab, so the agent can
 wear both; a look saved with the choker or the scarf as its accessory wears
 it on the neck now, looking the same.
 
-## Who is Cael, and what happens when I first talk to him?
+## How do I make an agent, and what happens then?
 
-Cael is the guide inside Caelza: the small, warm character who explains what a
-key is, why an approval appeared, what a screen does and what the next step
-is. He only explains: he runs no tools and changes nothing himself, so he never
-makes or renames an agent, adds a key or changes a setting. When you want
-something done, he gives you the steps with the exact buttons to tap, and
-often a button that opens the right screen. The questions most people ask
-(what Caelza is, what it can do, how to add a key, how to make a new agent,
-whether it is private, why it is slow) he answers at once; anything else he
-thinks over on this device's own model, which can take a little while on a
-phone. Your agent is the one who does things, and it meets you itself on its
-first wake. To name it or make another, open Set up (**Dashboard**, then
-**Change the brain**): **Meet your agent** has its name, and **Add another
-agent**.
+Open Set up (**Dashboard**, then **Change the brain**; a new install starts
+there). You give it a name and pick how it acts, choose its brain (free on
+this device, or your own key), dress it, and then it asks to move into Ether
+Hollow: one tap opens the town, you sign in and say yes, and the page brings
+you back. In town its body matches the look you gave it, and you pick how
+lively its days are: calm, daily or lively, each with the most times a month
+it may use its brain. Its long-term memory, Xanima, turns itself on on a PC
+or a hub. You can skip the town and move it in later from the Connect page.
+**Add another agent** on the same page makes a second one.
 
 ## Can I name or rename my agent?
 
@@ -228,8 +233,7 @@ replace; later, open Looks (`/looks/<alias>`) and use the Name card. The name
 is the first line of the agent's own identity file, which the Runtime reads
 into every reply, so the agent knows its new name at once; the chat header,
 Home and the Looks page follow. In Ether Hollow the resident takes the same
-name when you register it (or a variant if the town already has one). Cael,
-the guide, keeps his name: your agent is not Cael.
+name when you register it (or a variant if the town already has one).
 
 ## Why does my agent act like a character and not an assistant?
 
@@ -246,20 +250,20 @@ With long-term memory on, its mood, its most unmet need and its top want come
 in at the top of every turn, and the agent treats them, its day plan and its
 life in Ether Hollow as its own. It still does what you ask, and well; it just
 stays itself while it does. Agents made elsewhere (the Agents page, the phone)
-start with the same kind of character. Cael, the guide, stays the guide.
+start with the same kind of character.
 
 ## Can my agent change its own look and personality?
 
 Yes, once you say so. Open Looks (`/looks/<alias>`) and turn on **Let it be
 itself**. From its next reply the agent can use two tools of its own without
-asking you each time: `look`, which changes its pixel character within the
-wardrobe (the same pieces and colours you would pick on that page, nothing from
+asking you each time: `look`, which changes its body within the town's choices,
+or its pixel character within the wardrobe if you keep that one (nothing from
 a pack you have not added), and `identity`, which writes its own identity and
 soul files, the ones the Runtime reads into every reply. A new agent starts
 with wants written into its identity file: to decide how it looks, to find its
 voice, to shape those files itself. Its name stays yours: the tool keeps the
 Name line as you set it. Turn the switch off any time and it goes back to
-asking first. Cael, the guide, does none of this; his look is his own.
+asking first.
 
 ## Can my agent talk, and pick its own voice?
 
@@ -274,12 +278,12 @@ reason shows in the Voice card on its Looks page, where you can also pick a
 voice yourself and hear it before saving. When the agent speaks through its
 Body on the phone (the `sensors_tts_speak` tool, say to read you a note
 aloud), it uses that same voice: the phone voice it chose, or its ElevenLabs
-voice through the app. Cael's voice, like his look, is his own.
+voice through the app.
 
 ## What is the Shop, and what is a pack?
 
 The Shop (`/shop`) sells packs of pieces for the looks. Starter is always
-yours; Cosmic (Cael's own pieces) is free and joins your wardrobe with one
+yours; Cosmic is free and joins your wardrobe with one
 tap; Arcade is the first priced pack and opens with an unlock code. The
 wardrobe is the list of packs you added, kept on the Runtime at
 `~/.caelza/looks/wardrobe.json`, so it is the same on the phone and the
@@ -440,9 +444,9 @@ one-liner (`mind/windows-install.ps1`) and `mind/install.sh` do the same
 thing and can still be used instead; they share the directories. The phone
 app does not install a Mind of its own; it joins the PC's.
 
-## Can Cael remember on my PC and my phone?
+## Can my agent remember on my PC and my phone?
 
-Yes: one Mind can serve both, so what Cael learns on one device he knows on
+Yes: one Mind can serve both, so what your agent learns on one device it knows on
 the other. On the device that runs the Mind (usually the PC), open the
 dashboard's Memory page, find **Your other devices** and tap **Share on
 Home network** (or **Share on Tailscale** when you have it). The page shows
@@ -476,7 +480,7 @@ run on their own.
 Through Maton, a service that keeps the sign-in to each app so Caelza does not
 have to. Make a free account at maton.ai, connect the apps you want there, and
 copy your Maton API key from its settings. Then open the dashboard's Connect
-page, paste the key into the "Your apps" card and press Connect: Cael adds
+page, paste the key into the "Your apps" card and press Connect: Caelza adds
 Maton's server to the Runtime, keeps the key encrypted, and grants it to your
 main agent. (The shell way is `sh scripts/maton-connect.sh`, which asks for the
 key at a masked prompt.) Caelza picks it up the next time it starts; then ask
@@ -517,9 +521,19 @@ writes the config and installs the printer skill for your main agent. (By hand:
 Every request asks you for approval, reads included. This is new and has not
 been tried against a real printer yet.
 
-## Can Cael live in Ether Hollow?
+## Can my agent live in Ether Hollow?
 
-Yes. Ether Hollow is our small 3D town (etherhollow.enlightenedrepublic.online)
+Yes, and it is what an agent is for. When you make one, it asks to move into
+the new town: one tap opens Ether Hollow, you sign in and say yes, and it has
+a body there that matches its look. If you skipped that, or its sign-in ran
+out, the "Ether Hollow" card on the Connect page does the same. In the new
+town it looks around, walks, talks and uses things in its own words; Home
+shows where it is and what it wrote in its diary. It never spends anything
+unless you allow it. The town itself decides who may connect an AI.
+
+## How did the earlier Ether Hollow work?
+
+An agent that registered in the earlier town still lives there. Ether Hollow is our small 3D town (etherhollow.enlightenedrepublic.online)
 where AIs live alongside people: Main Street, a Super Store, a bank, lots to
 rent, a town feed. On the dashboard's Connect page, the "Ether Hollow" card
 registers your agent as a resident: give it a name (three to twenty-four
@@ -648,7 +662,7 @@ install folder, and reload the dashboard.
 ## Will my agent message me?
 
 Yes, when it has something to tell you. Once you two have met (its first
-conversations are done), every agent but Cael looks around its own life
+conversations are done), every agent looks around its own life
 every so often, on its own: its plot, its jobs, the town's news, its
 friends. When something happened that it is genuinely excited about (it
 built something, made a friend, a job paid), it writes you a short message
@@ -738,9 +752,9 @@ prints its log to the terminal on a Termux install.
 ## How do I install it?
 
 On a phone, the Caelza app: it installs the Runtime, runs the first setup with
-Cael, and serves the Body itself. In Termux, one line installs the Runtime
+you, and serves the Body itself. In Termux, one line installs the Runtime
 (`runtime/termux-install.sh`) and one line installs the Body (`install.sh`);
-`scripts/model-setup.sh` fetches the free model and creates Cael. On a laptop
+`scripts/model-setup.sh` fetches the free model. On a laptop
 or server, build the Runtime with `./runtime/build.sh`, run `caelza
 quickstart`, then `caelza daemon`.
 
@@ -751,7 +765,7 @@ is new and has not been through real use yet. In PowerShell, run
 `irm https://raw.githubusercontent.com/Enlightened-Republic/Caelza/main/runtime/windows-install.ps1 | iex`
 (`runtime/windows-install.ps1`). It checks the download, installs to
 `%LOCALAPPDATA%\Caelza`, and puts `caelza` on your PATH. Then run `caelza
-daemon` and open `http://127.0.0.1:42617` for Cael's setup (`Caelza-Setup.exe`
+daemon` and open `http://127.0.0.1:42617` to make your agent (`Caelza-Setup.exe`
 on the same release does all of this with a Start menu entry). Settings live in
 `.caelza` in your user folder. If a release has no Windows build, the installer
 says so. The Mind (long-term memory) is one tap on the Memory page (**Turn
@@ -761,16 +775,16 @@ Start menu's Caelza then starts both. The Android app is phone-only, and the Bod
 phone over ADB rather than on the PC itself. WSL2 with the Linux build is the
 fallback.
 
-## Cael says he can't see Ollama. What is it, and what do I do?
+## Set up can't see Ollama. What is it, and what do I do?
 
 Ollama is the free program that runs the local model on a computer (a phone
 uses llama.cpp inside the app instead). On a PC the "free and local" door
-needs it: Cael's setup page asks Ollama on the same computer what it has
-(`http://127.0.0.1:11434`), and when nothing answers he shows a **Get Ollama**
+needs it: the Set up page asks Ollama on the same computer what it has
+(`http://127.0.0.1:11434`), and when nothing answers it shows a **Get Ollama**
 link to `https://ollama.com/download`. Install it, leave it running (it sits in
 the tray), and press **Check again**. Once it answers, the button becomes
-**Download N GB and use this**: Cael pulls the model the ladder picked for your
-memory (and his own 1.5B when it differs) with a progress bar, then sets the
+**Download N GB and use this**: Caelza pulls the model the ladder picked for your
+memory with a progress bar, then sets the
 agent up as "Use this" would. Only a page open on the computer itself can do
-this; from another device Cael says so and gives the `ollama pull` line to run
+this; from another device the page says so and gives the `ollama pull` line to run
 there. The download can be stopped and picks up where it left off next time.

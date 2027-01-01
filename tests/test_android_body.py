@@ -90,21 +90,14 @@ def test_ladder_fixture_matches_the_model_ladder():
     assert 'GUIDE_TIER = "1.5b"' in LADDER_KT and 'SERVER_PORT = 8080' in LADDER_KT and "CONTEXT = 6144" in LADDER_KT
 
 
-def test_the_app_carries_caels_persona_as_the_installer_writes_it():
-    """The bundled SOUL.md is guide/cael.system.md; the IDENTITY.md card is model-setup.sh's heredoc."""
+def test_the_app_carries_caels_persona_and_the_installers_model_paths():
+    """The bundled SOUL.md is guide/cael.system.md; his card is checked in test_guide.py."""
     assert (APP / "src" / "main" / "assets" / "cael.system.md").read_text() == (REPO_ROOT / "guide" / "cael.system.md").read_text(), \
         "copy guide/cael.system.md to android/app/src/main/assets/cael.system.md"
     setup = (REPO_ROOT / "scripts" / "model-setup.sh").read_text()
-    _, _, rest = setup.partition("\"$ws/IDENTITY.md\" <<'EOF'\n")
-    card, _, _ = rest.partition("EOF\n")
-    kotlin = re.search(r'const val IDENTITY = ((?:"[^"\n]*"\s*\+?\s*)+)', CLI_KT)
-    assert kotlin, "CaelzaCli.IDENTITY not found"
-    assembled = "".join(json.loads(part) for part in re.findall(r'"(?:[^"\\]|\\.)*"', kotlin.group(1)))
-    assert assembled == card
-    # The local model door writes the same `caelza config set` paths model-setup.sh writes.
+    # The local model door writes the same `caelza config set` paths model-setup.sh writes for the agent.
     first_run = (KT / "firstrun" / "FirstRun.kt").read_text()
-    for path in ("providers.models.llamacpp.local.model", "providers.models.llamacpp.guide.model", "agents.main.model_provider",
-                 "agents.cael.model_provider", "agents.cael.risk_profile", "risk_profiles.guide.level", "risk_profiles.guide.deny_all_tools"):
+    for path in ("providers.models.llamacpp.local.model", "agents.main.model_provider"):
         assert path in first_run and (path.replace("llamacpp.", "$RUNNER.") in setup or path in setup), path
     assert "--no-interactive" in CLI_KT
 

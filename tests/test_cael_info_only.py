@@ -5,11 +5,10 @@ answer: Cael read the question as a request to name the agent, called his
 shaping tool ten times on a slow phone model, leaked a stray `</think>` and
 stopped at the tool limit. Now:
 
-- Cael has no tools anywhere he is made (the app, the hub installer, the PC
-  dashboard), and an existing install loses his old tool at the next start.
+- Cael has no tools where he still is, and an existing install loses his old tool at the next start.
 - His prompt is short and tells him to give steps with the real buttons and
   never act; the common questions are answered at once from written text with
-  no model call, in his panel and in his chat.
+  no model call, in the Help panel and in his chat.
 - No reply, Cael's or an agent's, shows a model's thinking.
 
 The logic's own behaviour is under node (`instant.logic.test.ts`,
@@ -37,18 +36,14 @@ def read(p: Path) -> str:
 
 # --- no action tools -------------------------------------------------------------------------
 
-def test_cael_has_no_action_tools_on_any_installer():
+def test_cael_has_no_action_tools():
     first_run = read(KT / "firstrun" / "FirstRun.kt")
     cael_block = first_run.split("fun caelConfig(provider: String)")[1].split(")\n")[0]
     for line in ('"risk_profiles.guide.level" to "readonly"', '"risk_profiles.guide.deny_all_tools" to "true"',
                  '"risk_profiles.guide.allowed_tools" to "[]"', '"risk_profiles.guide.auto_approve" to "[]"'):
         assert line in cael_block, line
-    setup = read(REPO_ROOT / "scripts" / "model-setup.sh")
-    assert "cset risk_profiles.guide.deny_all_tools true" in setup
-    logic = read(WEB / "lib" / "cael.logic.ts")
-    assert 'value: "readonly"' in logic and "deny_all_tools`, value: true" in logic
-    for text in (first_run, setup, logic, read(REPO_ROOT / "guide" / "cael.system.md"), read(APP / "assets" / "cael.system.md")):
-        assert "shape_agent" not in text.split("# --- Cael's persona")[0] if text is setup else "shape_agent" not in text
+    for text in (first_run, read(REPO_ROOT / "guide" / "cael.system.md"), read(APP / "assets" / "cael.system.md")):
+        assert "shape_agent" not in text
 
 
 def test_an_existing_install_loses_the_tool_at_its_next_start():
@@ -76,10 +71,9 @@ def test_the_soul_says_he_only_explains_and_stays_small():
 # --- instant answers and think stripping, wired ------------------------------------------------
 
 def test_the_panel_answers_common_questions_without_the_model():
-    button = read(WEB / "guide" / "CaelButton.tsx")
-    ask = button.split("const ask = () => {")[1].split("const ws = new WebSocketClient")[0]
-    assert "instantAnswer(q)" in ask and "return;" in ask
-    assert 'stripThink(reply.text)' in button
+    button = read(WEB / "guide" / "HelpButton.tsx")
+    assert "answer: instantAnswer(text)" in button
+    assert "WebSocket" not in button and "sendMessage" not in button
 
 
 def test_the_chat_strips_thinking_and_answers_caels_common_questions():

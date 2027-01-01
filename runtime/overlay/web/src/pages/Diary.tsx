@@ -12,9 +12,10 @@ import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 
 import { Button, Card, PageHeader } from '@/components/ui';
-import { getMapKeys, getMemory } from '@/lib/api';
+import { getMapKeys } from '@/lib/api';
+import { getDiary } from '@/lib/diary';
 import { useAgentName } from '@/lib/agentName';
-import { DIARY_CATEGORY, diaryEntries, emptyDiaryText, splitDiaryEntry } from '@/lib/diary.logic';
+import { emptyDiaryText, splitDiaryEntry } from '@/lib/diary.logic';
 import { formatRelative } from '@/lib/format';
 import { existingAgent } from './setup/meet.logic';
 import type { MemoryEntry } from '@/types/api';
@@ -34,11 +35,11 @@ export default function Diary() {
         const me = existingAgent(keys);
         if (cancelled) return null;
         setMine(me);
-        return me ? getMemory(undefined, DIARY_CATEGORY, me) : [];
+        return me ? getDiary(me) : [];
       })
       .then((rows) => {
         if (cancelled || rows === null) return;
-        setEntries(diaryEntries(rows));
+        setEntries(rows);
       })
       .catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));

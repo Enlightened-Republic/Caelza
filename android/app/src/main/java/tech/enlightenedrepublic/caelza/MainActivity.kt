@@ -158,7 +158,7 @@ class MainActivity : AppCompatActivity() {
         binding.setupAction.setOnClickListener { startActivity(Intent(this, FirstRunActivity::class.java)) }
         binding.logsButton.setOnClickListener { startActivity(LogsActivity.intent(this)) }
         binding.logsAction.setOnClickListener { startActivity(LogsActivity.intent(this, "daemon")) }
-        // The first run, until Cael has walked the owner through it once.
+        // The first run, until the owner has been through it once.
         if (savedInstanceState == null && !getSharedPreferences(FirstRun.PREFS, MODE_PRIVATE).getBoolean(FirstRun.DONE, false)) {
             startActivity(Intent(this, FirstRunActivity::class.java))
         }
@@ -182,7 +182,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * The app's own update (the Runtime updates through the guard). At most every six hours, and only
-     * after the first run is done so Cael's screens are not interrupted: ask the release feed, and if a
+     * after the first run is done so its screens are not interrupted: ask the release feed, and if a
      * newer APK is there offer it. The system installer still asks the owner to confirm.
      */
     private fun checkForAppUpdate() {
@@ -451,7 +451,7 @@ class MainActivity : AppCompatActivity() {
         renderSimple()
     }
 
-    /** Set up with Cael at one door (the dashboard's brain cards): change the brain of the agent that is there. */
+    /** Set up at one door (the dashboard's brain cards): change the brain of the agent that is there. */
     private fun openSetup(door: String) {
         startActivity(Intent(this, FirstRunActivity::class.java).putExtra(FirstRun.EXTRA_DOOR, door))
     }

@@ -1,7 +1,7 @@
 // Skills from ClawHub on the Skills page, with nothing React in it: the
 // shapes the gateway answers with (api_clawhub.rs), the trust signals in
 // plain words, what a skill can do in plain words, the install gate the page
-// mirrors (the gateway holds the real one), and Cael's safety talk the first
+// mirrors (the gateway holds the real one), and the safety talk the first
 // time the owner opens Skills. `node --experimental-strip-types --test
 // clawhub.logic.test.ts` runs the tests, so this file stays plain TypeScript
 // with no path aliases.
@@ -237,33 +237,33 @@ export function visible(items: CatalogItem[]): CatalogItem[] {
   return items.filter((i) => !i.suspicious && i.verdict !== "malicious" && i.verdict !== "suspicious");
 }
 
-// --- Cael's safety talk --------------------------------------------------------
+// --- the safety talk --------------------------------------------------------
 
-/** Set once Cael has given his safety talk on the Skills page. */
-export const CAEL_SKILLS_SEEN = "caelza_skills_cael_seen";
+/** Set once the safety talk was shown on the Skills page. The name is from when Cael gave it, so nobody sees it twice. */
+export const SKILLS_TALK_SEEN = "caelza_skills_cael_seen";
 
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void } | null;
 
-export function caelTalkDue(storage: Store): boolean {
+export function skillsTalkDue(storage: Store): boolean {
   try {
-    return storage?.getItem(CAEL_SKILLS_SEEN) !== "1";
+    return storage?.getItem(SKILLS_TALK_SEEN) !== "1";
   } catch {
     return true;
   }
 }
 
-export function markCaelTalkSeen(storage: Store): void {
+export function markSkillsTalkSeen(storage: Store): void {
   try {
-    storage?.setItem(CAEL_SKILLS_SEEN, "1");
+    storage?.setItem(SKILLS_TALK_SEEN, "1");
   } catch {
-    /* private mode: he'll say it again next time, which is fine */
+    /* private mode: it shows again next time, which is fine */
   }
 }
 
-/** What Cael says, in short pieces (no model needed; it is the same every time). */
-export const CAEL_SKILLS_TALK: { title: string; lines: string[] }[] = [
+/** The talk, in short pieces. */
+export const SKILLS_TALK: { title: string; lines: string[] }[] = [
   {
-    title: "Hi! Before you add skills...",
+    title: "What a skill is",
     lines: [
       "A skill is a set of written instructions your agent follows. Some come from ClawHub, a public shelf where anyone can share one.",
       "That's the fun part and the risky part: a stranger's instructions can tell your agent to do things you didn't mean.",

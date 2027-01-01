@@ -71,4 +71,4 @@ say "server, bundle and the grant to '$AGENT' written; now the key (masked)"
 caelza --config-dir "$CFG" config set "mcp.servers.$NAME.headers.Authorization" \
   || die "the key was not saved; re-run this script"
 say "done. Restart the Runtime (caelza daemon) so '$AGENT' picks it up."
-say "check: ask Cael or $AGENT \"what is on my calendar today?\" — a first, harmless read."
+say "check: ask $AGENT \"what is on my calendar today?\" — a first, harmless read."

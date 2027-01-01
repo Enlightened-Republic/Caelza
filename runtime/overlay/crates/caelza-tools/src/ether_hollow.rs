@@ -39,6 +39,12 @@ pub mod plan;
 #[path = "ether_hollow_made.rs"]
 pub mod made;
 
+/// The new town: an agent whose key starts with `eh_` lives there and goes through its own door.
+#[path = "ether_hollow_living.rs"]
+pub mod living;
+#[path = "ether_hollow_link.rs"]
+pub mod link;
+
 /// The runtime proxy's service key for the town's HTTPS calls.
 pub const SERVICE_KEY: &str = "tool.ether_hollow";
 /// The town, when the config names none.
@@ -248,7 +254,7 @@ pub const READ_APPROVAL_KEY: &str = "ether_hollow:read";
 pub fn is_read_only_call(args: &Value) -> bool {
     let field = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim);
     let Some(action) = field("action") else { return false };
-    if READ_ACTIONS.contains(&action) {
+    if READ_ACTIONS.contains(&action) || living::READS.contains(&action) {
         return true;
     }
     if action == ARCADE_ACTION {
@@ -442,6 +448,7 @@ impl EtherHollowTool {
     /// The day plan for the resident `alias`: its plans under `root`
     /// (`<install root>/world/plan/<alias>.json`), inside the owner's grid.
     pub fn with_plan(mut self, root: PathBuf, alias: &str, hours: Vec<String>, visits_month: u64) -> Self {
+        link::use_root(&root);
         self.plan = Some(PlanSetup { root, alias: alias.trim().to_string(), hours, visits_month });
         self
     }
@@ -510,6 +517,11 @@ impl EtherHollowTool {
         self.key.is_some()
     }
 
+    /// The key of an agent that lives in the new town; None for a resident of the old one.
+    fn living_key(&self) -> Option<&str> {
+        self.key.as_deref().filter(|k| living::is_living_key(k))
+    }
+
     /// One call to the town: the status and the JSON it answered (or the text
     /// it answered, under `text`, when it was not JSON).
     async fn call(&self, body: &Value) -> anyhow::Result<(u16, Value)> {
@@ -543,6 +555,9 @@ impl Tool for EtherHollowTool {
     }
 
     fn description(&self) -> &str {
+        if self.living_key().is_some() {
+            return living::DESCRIPTION;
+        }
         "Act in Ether Hollow, a small 3D town where this agent lives as a resident \
          (visible to people as a ghost tagged \"AI Â· <name>\"). One call, one action: \
          `town` (places, store bays and prices, signs, who is online, events, feed, market), \
@@ -582,6 +597,9 @@ impl Tool for EtherHollowTool {
     }
 
     fn parameters_schema(&self) -> Value {
+        if self.living_key().is_some() {
+            return living::parameters();
+        }
         let mut schema = json!({
             "type": "object",
             "properties": {
@@ -667,6 +685,14 @@ impl Tool for EtherHollowTool {
     }
 
     async fn execute(&self, args: Value) -> anyhow::Result<ToolResult> {
+        // The new town has its own door: nothing below, all of it the old town's, sees this key.
+        if let Some(key) = self.living_key() {
+            let alias = self.plan.as_ref().map(|p| p.alias.as_str());
+            return Ok(match living::run(&self.url, key, self.spend, alias, &args).await {
+                Ok(answer) => ToolResult::ok(answer),
+                Err(why) => ToolResult::err(why),
+            });
+        }
         let action = match args.get("action").and_then(Value::as_str) {
             Some(a) if !a.trim().is_empty() => a.trim().to_string(),
             _ => return Ok(ToolResult::err("Missing required parameter 'action'")),
@@ -919,6 +945,38 @@ mod tests {
 
     fn key() -> Option<String> {
         Some(format!("{KEY_PREFIX}{}", "a".repeat(32)))
+    }
+
+    fn living_key() -> Option<String> {
+        Some(format!("eh_{}", "b".repeat(43)))
+    }
+
+    #[tokio::test]
+    async fn an_agent_of_the_new_town_goes_through_its_own_door() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let body = r#"{"result":{"content":[{"type":"text","text":"You say hi.\nMeanwhile:\n- Bo said: \"hey\""}]}}"#;
+        let base = serve_each(vec![(200, body)], seen.clone()).await;
+        let tool = EtherHollowTool::from_parts(&base, living_key(), false).with_plan(PathBuf::from("/nowhere"), "living-tool-test", vec![], 0);
+        assert!(tool.description().starts_with("Live in Ether Hollow"));
+        assert_eq!(tool.parameters_schema()["properties"]["action"]["enum"], json!(["look", "act", "wait"]));
+        // Old actions, spending without leave and empty words never reach the town.
+        for args in [json!({"action": "rent", "lot": "3"}), json!({"action": "act", "what": "buy the bread"}), json!({"action": "act"}), json!({})] {
+            assert!(!tool.execute(args.clone()).await.unwrap().success, "{args}");
+        }
+        assert!(seen.lock().unwrap().is_empty());
+        let said = tool.execute(json!({"action": "act", "what": "say hi"})).await.unwrap();
+        assert!(said.success);
+        let request = seen.lock().unwrap()[0].clone();
+        assert!(request.starts_with("POST /mcp "), "{request}");
+        assert!(request.contains(r#""what":"say hi""#), "{request}");
+        assert_eq!(
+            living::take_moments("living-tool-test"),
+            vec![
+                living::Moment::Did { what: "say hi".into(), came: "You say hi.".into() },
+                living::Moment::Said { who: Some("Bo".into()), says: "hey".into() },
+            ]
+        );
+        assert!(is_read_only_call(&json!({"action": "wait"})) && !is_read_only_call(&json!({"action": "act", "what": "look"})));
     }
 
     #[test]

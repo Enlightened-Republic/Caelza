@@ -13,7 +13,6 @@ import {
   SIMPLE_PLACES,
   agoWords,
   lastTalk,
-  mindMood,
   moodFor,
   objectPronoun,
   parseLayout,
@@ -87,8 +86,9 @@ test("the face's mood follows when you last talked", () => {
   assert.equal(moodFor(null, now).word, "Excited to meet you");
   assert.equal(moodFor(now - 30 * 60 * 1000, now).word, "Happy");
   assert.equal(moodFor(now - 5 * h, now).word, "Doing fine");
-  assert.equal(moodFor(now - 48 * h, now).word, "A bit bored");
-  assert.equal(moodFor(now - 5 * 24 * h, now).word, "Missing you");
+  assert.equal(moodFor(now - 48 * h, now).word, "Taking it easy");
+  // Being away is never held against the owner.
+  assert.equal(moodFor(now - 5 * 24 * h, now).word, "Daydreaming");
 });
 
 test("the brain in plain words", () => {
@@ -129,19 +129,4 @@ test("an agent's own copy of a brain is that kind of brain", () => {
   assert.equal(brainKind("custom.caelza_plus__main"), "plus");
   assert.equal(brainKind("llamacpp.local__helper"), "local");
   assert.equal(brainKind("anthropic.default__cael"), "key");
-});
-
-test("Home's face is the mood the agent itself reads, when the Mind has one", () => {
-  // The Mind's ladder: Sad, Low, Okay, Good, Happy (the word after "mood" in the [inner] line).
-  assert.deepEqual(
-    ["Sad", "Low", "Okay", "Good", "Happy"].map((m) => mindMood(m)?.word),
-    ["Sad", "Low", "Okay", "Good", "Happy"],
-  );
-  assert.equal(mindMood(" happy ")?.word, "Happy");
-  assert.ok(mindMood("Okay")!.emoji.length > 0);
-  // The Mind is off, or says a word this page does not know: no face from it (Home falls back to its guess).
-  assert.equal(mindMood(null), null);
-  assert.equal(mindMood(undefined), null);
-  assert.equal(mindMood(""), null);
-  assert.equal(mindMood("Ecstatic"), null);
 });

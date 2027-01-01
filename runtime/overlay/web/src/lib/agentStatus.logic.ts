@@ -19,7 +19,7 @@ export interface AgentStatusWords {
   tone: "ok" | "neutral";
 }
 
-export const GUIDE_NOTE = "The built-in guide. He explains the app when you ask and does nothing on his own.";
+export const GUIDE_NOTE = "He came with an earlier Caelza and is not part of it any more. Your chats with him stay here.";
 export const CHAT_ONLY_NOTE = "Answers when you chat here. Does nothing on its own (no check-ins, no messages from other apps) until you turn it on.";
 
 export function agentStatusWords(alias: string, enabled: boolean): AgentStatusWords {

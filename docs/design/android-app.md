@@ -20,7 +20,7 @@ is the app's architecture and the slices it ships in. `android/` is the code;
 │   server on http://127.0.0.1:42618/mcp, the Runtime's `body` server   │
 │ AndroidSensors (M7c): battery, the notification listener, clipboard,  │
 │   location + wifi, camera2, the microphone, TTS, the torch            │
-│ FirstRunActivity (M7d): Cael leads the first run; two doors to a brain │
+│ FirstRunActivity (M7d): the first run; two doors to a brain            │
 │ LlamaRuntime + ModelStore (M7d): llama.cpp's Android build, the GGUFs, │
 │   llama-server on :8080 beside the Runtime                            │
 │ LogsActivity: the app's logs, secrets blanked; a bug report to share   │
@@ -243,15 +243,15 @@ to M7d: Shizuku's `uiautomator`, `input` and `screencap` cover them today.
 
 ## 5. First run, and the local model (M7d, shipped)
 
-Cael (the Guide, `guide/CAEL.md`) leads the first run
-(`firstrun/FirstRunActivity.kt`, the copy in `strings.xml` in his voice),
-eight steps, each skippable and reachable again from the shell's `Set up with
-Cael`: hello; the Runtime installed (the M7a installer); a brain through one
+The first run (`firstrun/FirstRunActivity.kt`, the copy in `strings.xml`) is
+eight steps, each skippable and reachable again from the shell's `Set up`.
+Cael led it until the Ether Hollow rebuild (2026-12-28); a phone that has him
+keeps him, and a new one is not given him (`CaelzaCli.hasCael`). The steps: hello; the Runtime installed (the M7a installer); a brain through one
 of the two doors of §3.4; Shizuku explained, opened, asked; the permissions
 with their reasons; the battery exemption
 (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`); a word about a hub and
 Tailscale; start. `FirstRun.kt` is the shape without Android in it (the
-steps, what each door writes, Cael's line about the phone), so the tests walk
+steps, what each door writes, the line about the phone), so the tests walk
 it.
 
 **The two doors** write what `scripts/model-setup.sh` and `caelza quickstart`
@@ -261,7 +261,7 @@ files dir), so the Runtime validates every value and encrypts a key itself:
 
 - **Free and local.** `model/ModelLadder.kt` is `scripts/model_ladder.py`'s
   phone branch (every phone gets Qwen3 1.7B with its thinking off, one file
-  for the agent and Cael; "Use the thinker" gets DeepSeek R1, the 7B from 6 GB
+  for the agent; "Use the thinker" gets DeepSeek R1, the 7B from 6 GB
   and the 1.5B below, its thinking capped; the same notes and server flags,
   word for word; the GGUF pins exported to `model-ladder.json` and compared in
   both suites). Why: on a phone's CPU reading the prompt is the slow part, and
@@ -281,24 +281,24 @@ files dir), so the Runtime validates every value and encrypts a key itself:
   (N the performance cores; the thinker `-c 8192 --reasoning-format deepseek
   --reasoning-budget 512` instead) before the daemon, restarts it when it exits and gives up after three exits
   in ten minutes; the strip's Runtime line shows the model loading or serving.
-  The config gets `providers.models.llamacpp.{local,guide}.model`,
-  `agents.main.model_provider = "llamacpp.local"`, and Cael as `agents.cael`
+  The config gets `providers.models.llamacpp.local.model` and
+  `agents.main.model_provider = "llamacpp.local"`. Where Cael exists he is kept as `agents.cael`
   on `llamacpp.guide` with the `guide` profile (readonly, `deny_all_tools`);
   Cael's workspace gets `SOUL.md` from the bundled `guide/cael.system.md`
   (a copy in `assets/`, pinned equal by `tests/test_android_body.py`) and the
-  `IDENTITY.md` card `model-setup.sh` writes.
+  `IDENTITY.md` card in `CaelzaCli.kt`, refreshed when the Runtime starts.
 - **Bring your own key.** Two wheels (`NumberPicker`s in the brand's
   colours) and one box: the provider, then one of its models, then the key
   pasted once. The wheels spin the curated catalog `bundle/models.json`,
   bundled as `assets/models.json` byte for byte (`firstrun/ModelCatalog.kt`
   reads it; `ModelCatalogTest` and `tests/test_setup_page.py` pin the copy;
   `python3 scripts/model_catalog.py sync` refreshes it): the eight providers
-  most people bring a key for and, per provider, Cael's picks (best, fast and
+  most people bring a key for and, per provider, our picks (best, fast and
   cheap, strongest, free) with a last row to type any model name. The dashboard's
   `/setup` spins the same file (vision M4 phase 4a). What gets written is
   unchanged: `providers.models.<provider>.default.api_key` and `.model`,
   `agents.main.model_provider = "<provider>.default"` (the dotted alias the
-  Runtime resolves), and Cael on the same provider with the guide profile.
+  Runtime resolves), and an existing Cael on the same provider with the guide profile.
   The key goes to the Runtime's encrypted store, never into a chat.
 
 The dashboard's quickstart stays the configuration surface; the app only gets
@@ -318,8 +318,7 @@ answers (`guide/CaelCorpus.kt`: one upsert per chunk through `POST
 the config dir so each corpus version goes in once; after the load the
 `docs/*` chunks the bundled corpus no longer carries are deleted, as
 `load --prune` does, since the keys are dense per page and a page that shrank
-would otherwise leave a stale tail; a gateway that does not know Cael yet,
-because the first run was skipped, is tried again next start; one that keeps
+would otherwise leave a stale tail; only a phone that has Cael loads it; one that keeps
 failing stores is given up on after three, not asked once per chunk).
 The Runtime's per-turn recall (FTS5 under the sqlite backend) puts the
 matching passages in his context; Cael keeps no tools. Proven against the

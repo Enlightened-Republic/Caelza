@@ -2,7 +2,7 @@
 // catalog (cached by the gateway, readable offline), a review of each skill
 // before anything is installed (what it can do, who made it, ClawHub's safety
 // check, the gate's verdict), the owner's "I understand, install", and the
-// skills installed from here with a Remove button. Cael gives his safety talk
+// skills installed from here with a Remove button. A short safety talk shows
 // the first time the owner opens Skills, and again from "What should I know?".
 // In Simple only verified makers are listed and a skill from anyone else is
 // blocked with the reason (the gateway refuses it too); Advanced keeps the
@@ -11,7 +11,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Search, ShieldAlert, ShieldCheck, ShieldX, Store, Trash2, X } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui';
-import { AgentLook } from '@/looks/Look';
 import { askConfirm } from '@/lib/ask';
 import { useBackCloses } from '@/lib/backClose';
 import { useLayoutMode } from '@/lib/simple';
@@ -23,14 +22,14 @@ import {
   reviewClawHubSkill,
 } from '@/lib/clawhub';
 import {
-  CAEL_SKILLS_TALK,
+  SKILLS_TALK,
   ago,
-  caelTalkDue,
+  skillsTalkDue,
   count,
   gateFor,
   installGate,
   levelWords,
-  markCaelTalkSeen,
+  markSkillsTalkSeen,
   needsLines,
   originLines,
   scanWords,
@@ -87,13 +86,13 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
   const [talk, setTalk] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Cael's talk, once, the first time Skills is opened on this device.
+  // The talk, once, the first time Skills is opened on this device.
   useEffect(() => {
-    if (caelTalkDue(storage())) setTalk(true);
+    if (skillsTalkDue(storage())) setTalk(true);
   }, []);
 
   const closeTalk = useCallback(() => {
-    markCaelTalkSeen(storage());
+    markSkillsTalkSeen(storage());
     setTalk(false);
   }, []);
 
@@ -154,7 +153,7 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
         <div className="flex flex-wrap items-center gap-2">
           <Store className="h-5 w-5" style={{ color: 'var(--pc-accent)' }} aria-hidden="true" />
           <span className="text-sm font-semibold uppercase tracking-wider text-pc-text">Get more skills</span>
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setTalk(true)} data-skills-cael>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setTalk(true)} data-skills-safety>
             What should I know?
           </Button>
         </div>
@@ -283,7 +282,7 @@ export function SkillsHub({ agent, onChanged }: { agent: string; onChanged?: () 
             document.body,
           )
         : null}
-      {talk && typeof document !== 'undefined' ? createPortal(<CaelTalk onClose={closeTalk} />, document.body) : null}
+      {talk && typeof document !== 'undefined' ? createPortal(<SkillsTalk onClose={closeTalk} />, document.body) : null}
     </section>
   );
 }
@@ -451,18 +450,17 @@ function ReviewPanel({
   );
 }
 
-function CaelTalk({ onClose }: { onClose: () => void }) {
+function SkillsTalk({ onClose }: { onClose: () => void }) {
   useBackCloses(true, onClose);
   const [page, setPage] = useState(0);
-  const last = page >= CAEL_SKILLS_TALK.length - 1;
-  const part = CAEL_SKILLS_TALK[Math.min(page, CAEL_SKILLS_TALK.length - 1)]!;
+  const last = page >= SKILLS_TALK.length - 1;
+  const part = SKILLS_TALK[Math.min(page, SKILLS_TALK.length - 1)]!;
   return (
     <div className="cz-guide-backdrop" onClick={onClose} role="presentation">
-      <div className="cz-guide-panel" role="dialog" aria-modal="true" aria-label="Cael on skills" onClick={(e) => e.stopPropagation()} data-skills-cael-talk>
+      <div className="cz-guide-panel" role="dialog" aria-modal="true" aria-label="Before you add skills" onClick={(e) => e.stopPropagation()} data-skills-talk>
         <div className="cz-guide-head">
-          <AgentLook alias="cael" size={56} />
           <div className="min-w-0 flex-1">
-            <div className="cz-kicker cz-kicker-violet">Cael</div>
+            <div className="cz-kicker cz-kicker-violet">Before you add skills</div>
             <div className="text-sm font-semibold text-pc-text">{part.title}</div>
           </div>
           <button type="button" className="cz-icon-btn cz-guide-close" aria-label="Close" onClick={onClose}>
@@ -478,7 +476,7 @@ function CaelTalk({ onClose }: { onClose: () => void }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-pc-text-faint">
-            {page + 1} of {CAEL_SKILLS_TALK.length}
+            {page + 1} of {SKILLS_TALK.length}
           </span>
           {page > 0 && (
             <Button size="sm" variant="ghost" onClick={() => setPage(page - 1)}>
@@ -489,7 +487,7 @@ function CaelTalk({ onClose }: { onClose: () => void }) {
             {last ? 'Got it' : 'Next'}
           </Button>
         </div>
-        <p className="cz-note">More questions? Tap my face in the top bar and ask.</p>
+        <p className="cz-note">More questions? Tap the question mark in the top bar.</p>
       </div>
     </div>
   );

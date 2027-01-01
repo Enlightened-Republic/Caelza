@@ -5,7 +5,7 @@ instead of a Termux session. It hosts the Runtime binary as a foreground
 service, shows the Runtime's own dashboard in a WebView shell, serves the
 Body (the phone's device tools over Shizuku, its sensors through the Android
 APIs) to the Runtime as an MCP server on loopback, runs the free local model
-beside the Runtime, and lets Cael lead the first run. Four slices: the shell
+beside the Runtime, and leads the owner through the first run. Four slices: the shell
 (M7a), the device tools (M7b), the sensors (M7c), the first run and the local
 model (M7d); [`../docs/design/android-app.md`](../docs/design/android-app.md)
 has the architecture and what is still open.
@@ -33,7 +33,7 @@ android/
         ├── body/Sensors.kt, body/AndroidSensors.kt  the sensors_* tools' phone: battery, notifications, clipboard, location, camera, mic, TTS, torch
         ├── body/CaelzaNotificationListener.kt, body/SensorPermissions.kt  the status-bar listener; what is granted and how to ask
         ├── body/BodyHome.kt        files/.caelza-body: run/http-token, logs/device-actions.log, snapshots/, tmp/
-        ├── firstrun/FirstRunActivity.kt, firstrun/FirstRun.kt  Cael's first run: the steps, the two doors, what each writes
+        ├── firstrun/FirstRunActivity.kt, firstrun/FirstRun.kt  the first run: the steps, the two doors, what each writes
         ├── model/ModelLadder.kt    scripts/model_ladder.py's phone branch: the chat model and the R1 thinker, pinned
         ├── model/ModelStore.kt     files/.caelza/models: resumable, verified downloads; serve.json
         ├── model/LlamaRuntime.kt   llama.cpp's Android build, pinned by tag + sha256, under files/runtime/llama/<tag>/
@@ -130,12 +130,12 @@ doors, and the contract against the Python server's `list-tools`
 6. **Shizuku**: the strip says where it stands and asks for the permission
    through Shizuku's own prompt. Without it the Body still serves; its device
    tools answer `needs Shizuku: <what to do>` instead of running.
-7. **The first run, with Cael**: on the first launch (and from `Set up with
-   Cael` any time) Cael walks the owner through eight steps: the Runtime
+7. **The first run**: on the first launch (and from `Set up` any time) the
+   app walks the owner through eight steps: the Runtime
    installed, a brain chosen, Shizuku, the permissions with their reasons,
    the battery exemption, a word about hubs, start. The brain has two doors.
    *Free and local* downloads llama.cpp's prebuilt Android build (pinned by
-   tag and sha256) and one GGUF for the agent and Cael: Qwen3 1.7B with its
+   tag and sha256) and one GGUF for the agent: Qwen3 1.7B with its
    thinking off, or with "Use the thinker" DeepSeek R1 by RAM (the 1.5B under
    6 GB, the 7B above), verified against the ladder's pins, then runs
    `llama-server` on `127.0.0.1:8080` beside the Runtime (thinking off or
@@ -143,8 +143,9 @@ doors, and the contract against the Python server's `list-tools`
    which is where the Runtime's `llamacpp` provider looks. *Bring
    your own key* takes an Anthropic, OpenAI or OpenRouter key and model. Both
    doors write the config through the installed Runtime's own `caelza config
-   set`, create Cael as `agents.cael` on the guide profile and give him his
-   `SOUL.md`.
+   set`. The dashboard then has the owner name the agent, dress it and move
+   it into Ether Hollow. No Cael is made; a phone an earlier version made
+   him on keeps him, and he follows the brain the owner picks.
 
 ## The Mind inside the app (off by default)
 
@@ -186,11 +187,12 @@ people install still joins a Mind on another device.
   its traits in the Mind: the app asks the gateway's `POST /api/mind/traits`
   before the Mind first starts, and again after a start for an install from
   before, restarting the Mind once if something new was written. The Memory
-  page shows what the agent's turn opens with (`GET /api/mind/inner`, read
-  the way a turn reads it), and Simple Home's mood is the word in that same
-  line. Without a Mind, Home's mood is a guess from when you last talked.
-- **How it is turned on.** The Memory page's *Turn on memory* asks the app
-  through `window.caelzaShell.mindInstall()`; `mind/MindSetup.kt` unpacks the
+  page shows what the agent's turn opens with (`GET /api/mind/turn`, read
+  the way a turn reads it), and Home draws its mood, needs and wants
+  (`GET /api/mind/inner`).
+- **How it is turned on.** Making an agent turns it on by itself (the
+  dashboard's `MindKeeper`), and so does the Memory page's *Turn on memory*.
+  Both ask the app through `window.caelzaShell.mindInstall()`; `mind/MindSetup.kt` unpacks the
   archive, mints one token per agent into `.xanima/tokens`, turns on the inner
   life in the service's `config.json` and flips the switch file; the page then
   sets `memory.backend = "xanima"` as it does on a PC.

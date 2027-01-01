@@ -60,11 +60,11 @@
     <string name="install_failed">Install failed: %1$s</string>
 
     <string name="status_model">model %1$s: %2$s</string>
-    <string name="action_setup">Set up with Cael</string>
+    <string name="action_setup">Set up</string>
 
-    <!-- The first run, in Cael\'s voice (guide/CAEL.md): short sentences, plain words, no hype. -->
+    <!-- The first run: short sentences, plain words, no hype. Caelza speaks as nobody; the agent is the character. -->
     <string name="fr_step">STEP %1$d OF %2$d</string>
-    <string name="fr_cael_says">CAEL SAYS</string>
+    <string name="fr_says">GOOD TO KNOW</string>
     <string name="fr_next">Next</string>
     <string name="fr_skip">Skip for now</string>
     <string name="fr_back">Back</string>
@@ -75,16 +75,16 @@
     <string name="fr_getting">getting %1$s (%2$d MiB)</string>
     <string name="fr_verified">verified %1$s</string>
 
-    <string name="fr_hello_title">Hi, I\'m Cael</string>
-    <string name="fr_hello_body">I\'m the guide inside Caelza. In a few steps I\'ll get this phone to its first working turn, and I\'ll say what each step does and why. Nothing here is a trick question. Every step can be skipped and done later from the dashboard.</string>
+    <string name="fr_hello_title">Let\'s make your agent</string>
+    <string name="fr_hello_body">Your agent lives in Ether Hollow, a small online town, and you look after it from here. First, a few steps get this phone ready; each one says what it does and why. Then you name your agent, dress it and move it in. Nothing here is a trick question. Every step can be skipped and done later from the dashboard.</string>
 
     <string name="fr_runtime_title">First, the Runtime</string>
-    <string name="fr_runtime_body">The Runtime is the program that runs your agent. It comes from this project\'s releases: one download, checked against its checksum and tried out before it is kept. I keep the last version that worked, so a later one that misbehaves can\'t strand you.</string>
+    <string name="fr_runtime_body">The Runtime is the program that runs your agent. It comes from this project\'s releases: one download, checked against its checksum and tried out before it is kept. The last version that worked is kept, so a later one that misbehaves can\'t strand you.</string>
     <string name="fr_runtime_installed">The Runtime is installed (version %1$s). Good! On to the brain.</string>
     <string name="fr_needs_runtime">The Runtime has to be installed first; it is the program that stores these settings. Back to that step.</string>
 
     <string name="fr_brain_title">Now, a brain</string>
-    <string name="fr_brain_body">Two doors. Free and local: a small model runs on this phone, offline, and nobody else sees your words. Or bring your own key: a provider such as Anthropic or OpenAI runs a bigger model for the agent. Either way I run too, as the guide. You can change this any time on the dashboard.</string>
+    <string name="fr_brain_body">Two doors. Free and local: a small model runs on this phone, offline, and nobody else sees your words. Or bring your own key: a provider such as Anthropic or OpenAI runs a bigger model for the agent. You can change this any time on the dashboard.</string>
     <string name="fr_door_local">Free and local</string>
     <string name="fr_door_key">Bring your own key</string>
     <string name="fr_local_title">Free and local</string>
@@ -94,14 +94,14 @@
     <string name="fr_local_quick">Use the quick chat model instead</string>
     <string name="fr_that_worked_local">That worked! %1$s is on this phone and the Runtime knows where to find it.</string>
     <string name="fr_key_title">Bring your own key</string>
-    <string name="fr_key_body">An API key is a password for a model provider. Spin the first wheel to the provider and the second to a model: my picks sit at the top, and the last row lets you type any name. Paste the key once; Caelza keeps it encrypted on this device and only ever sends it to that provider. More providers live under Advanced setup on the dashboard.</string>
+    <string name="fr_key_body">An API key is a password for a model provider. Spin the first wheel to the provider and the second to a model: our picks sit at the top, and the last row lets you type any name. Paste the key once; Caelza keeps it encrypted on this device and only ever sends it to that provider. More providers live under Advanced setup on the dashboard.</string>
     <string name="fr_provider">Provider</string>
     <string name="fr_model">Model</string>
     <string name="fr_type_model">Type a name…</string>
     <string name="fr_model_hint">model name</string>
     <string name="fr_key_hint">%1$s… from %2$s</string>
     <string name="fr_key_short">That key looks too short. Paste the whole thing from the provider\'s page; it is one long word.</string>
-    <string name="fr_that_worked_key">That worked! The agent runs on %1$s, and so do I.</string>
+    <string name="fr_that_worked_key">That worked! Your agent runs on %1$s.</string>
 
     <string name="fr_shizuku_title">Shizuku</string>
     <string name="fr_shizuku_body">Shizuku gives Caelza shell-level control of this phone without root: that is how the agent uninstalls bloatware or reads the screen. It has to be started again after every reboot unless the phone is rooted. If you don\'t have it, you can add it later; the sensors work without it, so nothing is lost.</string>
@@ -112,7 +112,7 @@
     <string name="fr_permissions_body">Each one is for one thing. Camera: a photo when you ask for one. Microphone: a recording when you ask. Location: where the phone is. Notification access: what is waiting in the status bar. A permission you don\'t grant just means that tool says so instead of working; nothing breaks.</string>
 
     <string name="fr_battery_title">Staying awake</string>
-    <string name="fr_battery_body">Android puts apps to sleep to save battery. Caelza runs a small service that has to stay awake to answer you, so I\'d like it exempted. It costs a little battery. You can take it back any time in Settings.</string>
+    <string name="fr_battery_body">Android puts apps to sleep to save battery. Caelza runs a small service that has to stay awake to answer you, so it needs to be exempted. It costs a little battery. You can take it back any time in Settings.</string>
     <string name="fr_keep_awake">Keep Caelza awake</string>
     <string name="fr_battery_exempt">Exempt from battery optimisation: Caelza stays awake.</string>
     <string name="fr_battery_not_exempt">Not exempt yet: Android may put Caelza to sleep.</string>
@@ -122,5 +122,5 @@
     <string name="fr_hub_body">Optional. If you have a laptop or a server, Tailscale (a private network between your own devices) lets a Runtime there reach this phone\'s Body, and a bigger model there can do the thinking. Nothing to do now; the Fleet page of the docs has the one-liner when you want it.</string>
 
     <string name="fr_start_title">That\'s everything</string>
-    <string name="fr_start_body">Let\'s start the Runtime. The dashboard appears as soon as it answers, and then you meet your agent: you give it a name, a personality and a look. You\'ll find me in the agent picker if anything on it needs explaining.</string>
+    <string name="fr_start_body">Let\'s start the Runtime. The dashboard appears as soon as it answers, and then you meet your agent: you give it a name, a personality and a look, and it moves into Ether Hollow. The question mark at the top explains any screen.</string>
 </resources>

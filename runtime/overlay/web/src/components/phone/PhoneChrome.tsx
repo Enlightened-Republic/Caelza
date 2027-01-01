@@ -4,6 +4,9 @@ import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import { isPhoneHome, phoneTitle, PHONE_DOCK } from "@/lib/phone.logic";
+import { MindKeeper } from "@/components/MindKeeper";
+import { TownLookSync } from "@/components/TownLookSync";
+import { HelpButton } from "@/guide/HelpButton";
 import { PhoneIcon } from "./PhoneIcons";
 
 export function PhoneChrome({ children }: { children: ReactNode }) {
@@ -17,10 +20,15 @@ export function PhoneChrome({ children }: { children: ReactNode }) {
             <span aria-hidden="true">‹</span> Home
           </Link>
           <h1 className="eh-appbar-title">{phoneTitle(pathname)}</h1>
-          <span className="eh-appbar-spacer" />
+          <span className="eh-appbar-spacer">
+            <HelpButton />
+          </span>
         </header>
       )}
       <div className={home ? "eh-phone-body eh-phone-home" : "eh-phone-body"}>{children}</div>
+      {/* Drawing nothing, as in the top bar this replaces: looks reach the town, a new agent gets its Mind. */}
+      <TownLookSync />
+      <MindKeeper />
       <nav className="eh-dock" aria-label="Phone dock">
         {PHONE_DOCK.map((item) => {
           const on = item.to === "/" ? home : pathname === item.to || pathname.startsWith(item.to + "/");

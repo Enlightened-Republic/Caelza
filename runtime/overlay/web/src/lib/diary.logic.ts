@@ -24,6 +24,14 @@ export function diaryEntries<T extends DiaryRow>(rows: readonly T[]): T[] {
     .sort((a, b) => String(b.timestamp ?? "").localeCompare(String(a.timestamp ?? "")));
 }
 
+/**
+ * The pages among what the Mind recalled. It lists nothing by category and keeps a page as a
+ * plain memory, so its key is what says so (`diary_<day>`).
+ */
+export function recalledPages<T extends DiaryRow & { key?: string | null }>(rows: readonly T[]): T[] {
+  return rows.filter((r) => /^diary_\d{4}-\d{2}-\d{2}$/.test(r.key ?? "")).map((r) => ({ ...r, category: DIARY_CATEGORY }));
+}
+
 /** The entry's words and, apart, what was kept that night. */
 export function splitDiaryEntry(content: string): DiaryPage {
   const at = content.lastIndexOf(KEPT_HEADING);

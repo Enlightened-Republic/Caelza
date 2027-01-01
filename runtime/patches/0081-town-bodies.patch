@@ -1,0 +1,65 @@
+The town's own characters (docs/superpowers/specs/2026-12-28-living-in-ether-hollow-design.md, "One body").
+
+An agent is drawn here as it is in Ether Hollow, by the town's own code (web/src/looks/town, copied by
+scripts/town_body.py). That code needs three.js, pinned to the town's version, so web/package.json and its
+lock have it, and the tests of the look's line and menu run with the others. The one route is
+`POST /api/world/living/look`, which puts a body picked here on in town.
+diff --git a/crates/caelza-gateway/src/lib.rs b/crates/caelza-gateway/src/lib.rs
+--- a/crates/caelza-gateway/src/lib.rs
++++ b/crates/caelza-gateway/src/lib.rs
+@@ -2422,6 +2422,7 @@
+         // The new town (api_world_living.rs): the owner's connection key moves the agent in.
+         .route("/api/world/living", post(api_world::living::handle_world_living))
+         .route("/api/world/postcard", get(api_world::living::handle_world_postcard))
++        .route("/api/world/living/look", post(api_world::living::handle_world_living_look))
+         // One-tap sign-in (api_world_link.rs). The town sends the owner's browser to `back`, which
+         // has no login of its own: a single-use secret from the first call stands in for it.
+         .route(
+diff --git a/web/package-lock.json b/web/package-lock.json
+--- a/web/package-lock.json
++++ b/web/package-lock.json
+@@ -24,7 +24,8 @@
+         "react-markdown": "^10.1.0",
+         "react-router-dom": "^7.18.2",
+         "rehype-highlight": "^7.0.2",
+-        "remark-gfm": "^4.0.1"
++        "remark-gfm": "^4.0.1",
++        "three": "0.187.0"
+       },
+       "devDependencies": {
+         "@tailwindcss/vite": "^4.3.1",
+@@ -3989,6 +3990,12 @@
+         "type": "opencollective",
+         "url": "https://opencollective.com/webpack"
+       }
++    },
++    "node_modules/three": {
++      "version": "0.187.0",
++      "resolved": "https://registry.npmjs.org/three/-/three-0.187.0.tgz",
++      "integrity": "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==",
++      "license": "MIT"
+     },
+     "node_modules/tinyglobby": {
+       "version": "0.2.17",
+diff --git a/web/package.json b/web/package.json
+--- a/web/package.json
++++ b/web/package.json
+@@ -14,7 +14,7 @@
+     "typecheck": "npm run check:generated && tsc -b",
+     "build": "npm run check:generated && tsc -b && vite build",
+     "dev": "vite",
+-    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/phone.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/lib/brainScreen.logic.test.ts src/lib/openrouterOauth.logic.test.ts src/lib/ownBrain.logic.test.ts src/looks/looks.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
++    "test": "node --experimental-strip-types --test src/pages/quickstart/runtime-selection.test.ts src/pages/quickstart/doors.logic.test.ts src/pages/setup/setup.logic.test.ts src/pages/setup/ollama.logic.test.ts src/pages/connect/connect.logic.test.ts src/pages/connect/world.logic.test.ts src/lib/identity.logic.test.ts src/lib/activeChat.logic.test.ts src/lib/buddy.logic.test.ts src/lib/starter.logic.test.ts src/lib/waiting.logic.test.ts src/lib/support.logic.test.ts src/lib/persona.logic.test.ts src/lib/voice.logic.test.ts src/lib/update.logic.test.ts src/lib/guideDocs.logic.test.ts src/lib/simple.logic.test.ts src/lib/phone.logic.test.ts src/lib/connections.logic.test.ts src/lib/freeTier.logic.test.ts src/lib/modelPicker.logic.test.ts src/lib/brain.logic.test.ts src/lib/errorReports.logic.test.ts src/lib/backupBrains.logic.test.ts src/lib/plus.logic.test.ts src/lib/brainScreen.logic.test.ts src/lib/openrouterOauth.logic.test.ts src/lib/ownBrain.logic.test.ts src/looks/looks.logic.test.ts src/looks/townBody.logic.test.ts src/looks/townMenu.logic.test.ts src/guide/guide.logic.test.ts src/pages/home.logic.test.ts src/pages/bodies.logic.test.ts src/pages/mind.logic.test.ts src/pages/mind.share.logic.test.ts src/pages/mind.install.logic.test.ts src/pages/quickstart/channel-fields.test.ts src/pages/acp-console/thought-stream.test.ts src/lib/contextBar.test.ts src/components/sections/secretMap.logic.test.ts src/pages/integrations.logic.test.ts src/lib/historyTrimNotice.test.ts src/components/runLogPresentation.test.ts src/pages/pluginCatalog.test.ts && npm run test:sops && npm run test:sop-editor && jiti src/pages/quickstart/channel-form.test.ts",
+     "test:sops": "node --experimental-strip-types --test src/hooks/useRunOverlay.logic.test.ts src/pages/runs.logic.test.ts",
+     "test:sop-editor": "node --experimental-strip-types --test src/pages/sopSavePlan.test.ts",
+     "test:permissions": "jiti src/components/ToolPermissionGrid.logic.test.ts && jiti src/pages/Tools.logic.test.ts && jiti src/lib/toolCatalog.logic.test.ts && jiti src/components/ToolCatalogWarningPanel.test.ts && jiti src/lib/validationWarnings.test.ts && jiti src/components/UpgradeDialog.logic.test.ts && npm run test:navigation",
+@@ -43,7 +43,8 @@
+     "react-markdown": "^10.1.0",
+     "react-router-dom": "^7.18.2",
+     "rehype-highlight": "^7.0.2",
+-    "remark-gfm": "^4.0.1"
++    "remark-gfm": "^4.0.1",
++    "three": "0.187.0"
+   },
+   "devDependencies": {
+     "@tailwindcss/vite": "^4.3.1",

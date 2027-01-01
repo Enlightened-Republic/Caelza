@@ -114,6 +114,8 @@ export function bodyTile(body: BodiesStatus | null, devices: BodyDevice[] | null
 /** One resident's glance, as `/api/world/home` gives it (the top level is the default resident's). */
 export interface TownResidentSlice {
   registered: boolean;
+  /** It lives in the new town. */
+  living?: boolean;
   name: string;
   /** `plan`: the day plan's slot running now, when the agent's own plan sent it to town (M10 slice 5b). */
   presence: { in_town: boolean; plan?: { place: string; doing: string; end: string } | null };
@@ -163,7 +165,7 @@ export function townTile(town: TownHomeSlice | null, error?: string | null, nowS
   const to = '/connect';
   if (error) return { label: 'Town', value: 'Unreachable', sublabel: error, tone: 'error', to };
   if (!town) return { label: 'Town', value: '…', sublabel: 'reading', tone: 'neutral', to };
-  const registered = (town.residents ?? []).filter((r) => r.registered);
+  const registered = (town.residents ?? []).filter((r) => r.registered || r.living);
   if (registered.length > 1) {
     const inTown = registered.filter((r) => r.presence.in_town);
     const value = inTown.length > 0 ? `${inTown.length} of ${registered.length} in town` : `${registered.length} residents at home`;
@@ -182,7 +184,7 @@ export function townTile(town: TownHomeSlice | null, error?: string | null, nowS
     const tone: Tone = troubled.length > 0 ? 'warn' : inTown.length > 0 ? 'ok' : 'neutral';
     return { label: 'Town', value, sublabel: parts.join(' · '), tone, to };
   }
-  if (!town.registered) return { label: 'Town', value: 'Not a resident', sublabel: 'Ether Hollow waits on the Connect page', tone: 'neutral', to };
+  if (!town.registered && !town.living) return { label: 'Town', value: 'Not a resident', sublabel: 'Ether Hollow waits on the Connect page', tone: 'neutral', to };
   const place = placeName(town.me?.agent?.place);
   const planned = planNow(town);
   const value = planned

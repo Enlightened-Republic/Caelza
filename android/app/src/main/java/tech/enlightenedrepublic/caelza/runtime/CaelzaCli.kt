@@ -7,7 +7,7 @@ import java.io.File
  * files dir so it finds `files/.caelza`: `caelza config set --no-interactive
  * <path> <value>` writes a setting the way `scripts/model-setup.sh` does on
  * Termux, validated by the Runtime and, for a key, encrypted by it. The
- * first run uses it to point the agent at its brain and to create Cael.
+ * first run uses it to point the agent at its brain.
  */
 class CaelzaCli(
     private val binary: File,
@@ -38,10 +38,13 @@ class CaelzaCli(
     companion object {
         const val TIMEOUT_S = 60L
 
+        /** An earlier version made Cael on this phone. New phones get none; one that has him keeps him, his chats and files. */
+        fun hasCael(configDir: File): Boolean = File(configDir, "agents/cael").isDirectory
+
         /**
          * Cael's workspace (`<config dir>/agents/cael/workspace`): `SOUL.md` from
-         * the bundled `guide/cael.system.md`, `IDENTITY.md` the card
-         * `scripts/model-setup.sh` writes. A file the owner already has is left alone.
+         * the bundled `guide/cael.system.md`, `IDENTITY.md` his
+         * card. A file the owner already has is left alone.
          */
         fun writeCaelPersona(configDir: File, soul: String): File {
             val ws = File(configDir, "agents/cael/workspace").apply { mkdirs() }
@@ -76,7 +79,7 @@ class CaelzaCli(
         /** Upstream's USER.md template as it renders: the line that calls the owner "User". */
         val STOCK_USER = Regex("""\*\*Name:\*\*\s*User\s*$""", RegexOption.MULTILINE)
 
-        /** Cael's USER.md (model-setup.sh writes the same; tests/test_guide.py keeps them in step). */
+        /** Cael's USER.md. */
         const val USER = "# USER.md — the owner\n\n" +
             "I don't know my owner's name yet. When we talk I ask, warmly and once, and I use it from then on;\n" +
             "what they tell me about themselves I remember. Until I know it I say \"you\", never \"User\".\n"
@@ -87,7 +90,7 @@ class CaelzaCli(
             "I use no tools and change nothing myself: I give the steps, with the exact buttons, and the owner taps them.\n" +
             "If I'm asked for something only the owner's agent can do, I say so and point at it.\n"
 
-        /** The same card model-setup.sh writes (tests/test_guide.py and test_android_body.py keep them in step). */
+        /** His card (tests/test_guide.py keeps it in step with his soul). */
         const val IDENTITY = "- **Name:** Cael\n" +
             "- **Pronouns:** he/him\n" +
             "- **Role:** the guide inside Caelza; explains, and shows the owner where to tap; does nothing for them\n" +

@@ -24,8 +24,8 @@ export interface Connection {
   /** Where a key comes from (the brain card's link follows the chosen company). */
   keyUrl: string;
   keyLink: string;
-  /** Cael's instant help for this card: no model call, words written here. */
-  cael: string;
+  /** The card's own help: words written here. */
+  help: string;
 }
 
 export const CONNECTIONS: ReadonlyArray<Connection> = [
@@ -35,7 +35,7 @@ export const CONNECTIONS: ReadonlyArray<Connection> = [
     what: "A key from an AI company gives your agent a bigger, faster brain in the cloud. Without one it thinks right here on your device, for free.",
     keyUrl: "https://openrouter.ai/settings/keys",
     keyLink: "Get a key",
-    cael:
+    help:
       "This is the brain your agent thinks with. Pick the company you have a key for, paste the key and tap **Save**, then **Test** to be sure it works. " +
       "Your agent keeps its name, memory and diary; only how it thinks changes. Tap **Remove** and it goes back to thinking on your device.",
   },
@@ -45,7 +45,7 @@ export const CONNECTIONS: ReadonlyArray<Connection> = [
     what: "Lets your agent use your apps: Gmail, Calendar, Drive, Notion, Slack and about a hundred more, through one free Maton account.",
     keyUrl: "https://maton.ai",
     keyLink: "Get a Maton key",
-    cael:
+    help:
       "Maton is a go-between for your apps. Make a free account at maton.ai, connect the apps you want there, then copy your Maton key and paste it here. " +
       "Your agent asks you first before it sends or changes anything.",
   },
@@ -55,7 +55,7 @@ export const CONNECTIONS: ReadonlyArray<Connection> = [
     what: "Gives your agent a voice that sounds like a person, on every device. Turn on the speaker in a chat to hear it.",
     keyUrl: "https://elevenlabs.io/app/settings/api-keys",
     keyLink: "Get an ElevenLabs key",
-    cael:
+    help:
       "ElevenLabs makes lifelike voices. Paste your ElevenLabs key here and your agent can pick a voice of its own; you can choose one yourself on the **Looks** page.",
   },
 ];

@@ -16,6 +16,8 @@
 //! - `GET  /api/mind/digest?agent=`      what the Mind would tell you first: attention,
 //!   focus and last sleep (`brain_status`), open commitments (`brain_commitments`),
 //!   open questions (`brain_list_open`); the Home page's "since you were away"
+//! - `GET  /api/mind/inner?agent=`       how the agent feels: mood, needs, what it wants and who
+//!   it knows (`brain_inner status`); the Home page's agent. Off is an answer here, not an error
 
 use super::AppState;
 use super::api::require_auth;
@@ -143,6 +145,64 @@ pub struct ReviewDecision {
     pub agent: Option<String>,
 }
 
+/// The Mind's inner life as Home shows it. None when the answer is not one (it is switched off,
+/// or the agent has none yet).
+pub fn inner_view(status: &Value) -> Option<Value> {
+    let needs: Vec<Value> = status
+        .get("needs")?
+        .as_array()?
+        .iter()
+        .filter_map(|n| Some(json!({"need": n.get("need")?.as_str()?, "level": n.get("level")?.as_f64()?.clamp(0.0, 1.0)})))
+        .collect();
+    let list = |at: &str| status.pointer(at).and_then(Value::as_array).cloned().unwrap_or_default();
+    // What it wants most: the Mind's own pick, else the first of its wants.
+    let want = status.get("topWant").filter(|w| w.is_object()).cloned().or_else(|| list("/wants").into_iter().next());
+    Some(json!({
+        "mood": {
+            "rung": status.pointer("/moodState/rung"),
+            "label": status.pointer("/moodState/label"),
+            "heading": status.pointer("/moodState/heading"),
+        },
+        "needs": needs,
+        "feelings": list("/moodlets").iter().take(5)
+            .map(|m| json!({"label": m.get("label"), "reason": m.get("reason"), "valence": m.get("valence")})).collect::<Vec<_>>(),
+        "want": want.map(|w| json!({"what": w.get("what"), "why": w.get("why")})),
+        "friends": list("/continuity/bonds").iter().take(8)
+            .map(|b| json!({"who": b.get("who"), "direction": b.get("direction")})).collect::<Vec<_>>(),
+    }))
+}
+
+/// GET /api/mind/inner
+pub async fn handle_mind_inner(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<AgentQuery>) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let off = |agent: Option<&str>, why: String| Json(json!({"agent": agent, "on": false, "why": why})).into_response();
+    let config = state.config.read().clone();
+    let settings = match mind_wiring(&config) {
+        Err(e) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Ok(MindWiring::Disabled { .. }) => return off(None, "The Mind is not switched on.".into()),
+        Ok(MindWiring::Enabled(settings)) => settings,
+    };
+    let agent = match resolve_agent(&config, &settings, q.agent.as_deref()) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let memory = XanimaMemory::new("xanima", settings);
+    match memory.call_tool_json(&agent, "brain_inner", json!({"action": "status", "format": "json"})).await {
+        Ok(status) => match inner_view(&status) {
+            Some(mut view) => {
+                view["agent"] = json!(agent);
+                view["on"] = json!(true);
+                Json(view).into_response()
+            }
+            None => off(Some(&agent), "The Mind keeps no inner life for this agent.".into()),
+        },
+        Err(e) if e.to_string().contains("inner-life layer is off") => off(Some(&agent), "The Mind keeps no inner life for this agent.".into()),
+        Err(e) => error_response(StatusCode::BAD_GATEWAY, format!("The Mind could not say how the agent feels: {e}")),
+    }
+}
+
 /// GET /api/mind/status
 pub async fn handle_mind_status(
     State(state): State<AppState>,
@@ -219,17 +279,16 @@ pub async fn handle_mind_status(
 }
 
 /// What a turn of `agent` opens with, and the agent's inner life as the Mind
-/// has it: `GET /api/mind/inner?agent=`.
+/// has it: `GET /api/mind/turn?agent=`.
 ///
 /// `context` is the standing context read the way a turn reads it: through the
 /// agent's own memory handle (`create_memory_for_agent`) and
 /// `turn_context_for_agent`, so every wrapper between the turn and the Mind has
 /// had its say. `inner` are the `[inner ...]` lines in it (mood, top need, top
 /// want); `mood` is the mood word of the first. `status` is `brain_inner
-/// status` in the service's own words, `traits` what it lists there. The
-/// dashboard's Home shows `mood`, so the face on Home and the lines the agent
-/// reads come from one place.
-pub async fn handle_mind_inner(
+/// status` in the service's own words, `traits` what it lists there. Home
+/// asks [`handle_mind_inner`] for the same inner life in parts it can draw.
+pub async fn handle_mind_turn(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<AgentQuery>,
@@ -266,14 +325,14 @@ pub async fn handle_mind_inner(
             String::new()
         }
     };
-    let mut out = inner_summary(&context, &status);
+    let mut out = turn_summary(&context, &status);
     out["agent"] = json!(agent);
     out["errors"] = json!(errors);
     Json(out).into_response()
 }
 
-/// The parts of [`handle_mind_inner`]'s answer that are read out of text.
-pub(crate) fn inner_summary(context: &str, status: &str) -> Value {
+/// The parts of [`handle_mind_turn`]'s answer that are read out of text.
+pub(crate) fn turn_summary(context: &str, status: &str) -> Value {
     let lines = |text: &str| -> Vec<String> {
         text.lines()
             .map(str::trim)
@@ -609,6 +668,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_inner_life_is_cut_to_what_home_shows() {
+        let status = json!({
+            "moodState": {"rung": "good", "label": "Good", "since": 1, "heading": "happy"},
+            "needs": [{"need": "social", "label": "Social", "level": 0.4, "deficit": 0.6}, {"need": "fun", "level": 1.7}, {"broken": true}],
+            "moodlets": [{"label": "Connected", "reason": "Bo said hello", "valence": 1, "source": "event:collab"}],
+            "wants": [{"what": "Go dancing", "why": "it is fun", "cost": "~1h"}],
+            "topWant": null,
+            "continuity": {"bonds": [{"who": "Bo", "direction": "warming", "exchanges": [{"what": "private"}]}]},
+        });
+        let v = inner_view(&status).unwrap();
+        assert_eq!(v["mood"], json!({"rung": "good", "label": "Good", "heading": "happy"}));
+        assert_eq!(v["needs"], json!([{"need": "social", "level": 0.4}, {"need": "fun", "level": 1.0}]));
+        assert_eq!(v["want"], json!({"what": "Go dancing", "why": "it is fun"}));
+        assert_eq!(v["friends"], json!([{"who": "Bo", "direction": "warming"}]));
+        // Switched off, the Mind answers with words.
+        assert!(inner_view(&json!({"text": "the inner-life layer is off"})).is_none());
+    }
+
+    #[test]
     fn review_lines_parse_items_and_skip_headers() {
         let text = "2 review item(s) (pending):\n\
                     rev_1a2b [pending] quarantine (identity) New name for me ⚠ untrusted, tool-output: identity write from tool output\n\
@@ -652,27 +730,27 @@ mod tests {
     }
 
     #[test]
-    fn the_inner_summary_reads_the_mood_the_agent_reads() {
+    fn the_turn_summary_reads_the_mood_the_agent_reads() {
         let header = "[inner \u{b7} functional states] mood Happy +0.42 \u{b7} \u{1f60a} Proud 0.60 (shipped, 5h left) \u{b7} dopamine 0.55";
         let context = format!("[BRAIN: identity]\n- **Name:** Lio\n{header}\n[inner] top unmet need: Fun 0.40 (discomfort 0.30, needs play)");
         let status = format!("{header}\n\nTraits: curious; warm; playful\nMood: Happy (raw +0.42)");
-        let s = inner_summary(&context, &status);
+        let s = turn_summary(&context, &status);
         assert_eq!(s["enabled"], true);
         assert_eq!(s["in_turn"], true);
         assert_eq!(s["mood"], "Happy");
         assert_eq!(s["inner"].as_array().unwrap().len(), 2);
         assert_eq!(s["traits"], json!(["curious", "warm", "playful"]));
         // On in the Mind, but nothing reaches the turn: the page can say so.
-        let s = inner_summary("[BRAIN: identity]\n- **Name:** Lio", &status);
+        let s = turn_summary("[BRAIN: identity]\n- **Name:** Lio", &status);
         assert_eq!((s["enabled"].clone(), s["in_turn"].clone()), (json!(true), json!(false)));
         assert_eq!(s["mood"], "Happy");
         assert_eq!(s["inner"].as_array().unwrap().len(), 1);
         // Off for this agent (Cael): the service answers one line and no header.
-        let s = inner_summary("", "the inner-life layer is off (set innerLife: true in the brain config to turn it on)");
+        let s = turn_summary("", "the inner-life layer is off (set innerLife: true in the brain config to turn it on)");
         assert_eq!((s["enabled"].clone(), s["in_turn"].clone()), (json!(false), json!(false)));
         assert!(s["mood"].is_null() && s["traits"].as_array().unwrap().is_empty());
         // No traits set yet.
-        let s = inner_summary("", &format!("{header}\nTraits: none (set an identity field)"));
+        let s = turn_summary("", &format!("{header}\nTraits: none (set an identity field)"));
         assert!(s["traits"].as_array().unwrap().is_empty());
     }
 

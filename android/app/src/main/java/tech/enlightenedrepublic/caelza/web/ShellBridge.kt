@@ -34,7 +34,7 @@ class ShellBridge(
     }
 
     /**
-     * The dashboard's brain cards (web lib/brain.ts): Set up with Cael straight at a door
+     * The dashboard's brain cards (web lib/brain.ts): Set up straight at a door
      * (`key` or `local`) for the agent that is there, on top of the dashboard.
      */
     @JavascriptInterface

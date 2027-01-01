@@ -164,7 +164,7 @@ function agentGroups(agent: { name: string; provider: string | null }, all: Read
 }
 
 function agentTitle(name: string, owner: string): string {
-  if (name === GUIDE) return "Cael (your guide)";
+  if (name === GUIDE) return "Cael (from an earlier Caelza)";
   if (name === owner) return name === "main" ? "Your agent" : name;
   return name;
 }

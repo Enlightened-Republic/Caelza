@@ -31,6 +31,7 @@ import {
 import './home.town.logic.test.ts';
 // The Town tab's logic (pages/town.logic.ts) runs with Home's.
 import './town.logic.test.ts';
+import './pet.logic.test.ts';
 // The Ether Hollow page's hub (TownHub.tsx).
 import './hub.logic.test.ts';
 import './plot.logic.test.ts';
@@ -262,6 +263,10 @@ test('the Town tile says where the agent is, its RC and the last wake', () => {
   assert.equal(stranger.value, 'Not a resident');
   assert.equal(stranger.to, '/connect');
   assert.equal(stranger.tone, 'neutral');
+  // An agent of the new town has a home without a passport of the old one.
+  const living = townTile({ registered: false, living: true, name: 'Juniper', presence: { in_town: true }, wake: quiet, me: null, me_error: null });
+  assert.equal(living.value, 'In town');
+  assert.match(living.sublabel ?? '', /Juniper/);
   const resident = { registered: true, name: 'Moss', presence: { in_town: false }, wake: woke, me: { agent: { place: 'bank' }, passport: { rc: 1240 }, lease: null }, me_error: null };
   const home = townTile(resident, null, nowSecs);
   assert.equal(home.value, 'At home');

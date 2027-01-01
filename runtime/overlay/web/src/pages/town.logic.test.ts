@@ -18,6 +18,7 @@ import {
   TOWN_ALLOW,
   TOWN_SANDBOX,
   townOrigin,
+  livingResidents,
   townResidents,
   townSrc,
   getTownApp,
@@ -198,4 +199,12 @@ test('the phone card says what to do in plain words', () => {
   assert.equal(TOWN_APP_WORDS.get, 'Get the town app');
   assert.ok(TOWN_APP_WORDS.get_body.includes('Allow from this source'));
   assert.ok(!/WebGL|APK|intent|sideload/i.test(Object.values(TOWN_APP_WORDS).join(' ')), 'no jargon');
+});
+
+test('an agent living in the new town is a resident of its own kind', () => {
+  const home = { residents: [{ agent: 'main', name: 'Clover', registered: false, living: true, presence: { in_town: true } }] } as unknown as Parameters<typeof townResidents>[0];
+  assert.equal(townResidents(home).length, 0, 'never on the old town cards');
+  assert.deepEqual(livingResidents(home).map((r) => r.agent), ['main']);
+  assert.equal(showTownTab(home), true);
+  assert.equal(livingResidents(null).length, 0);
 });

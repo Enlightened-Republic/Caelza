@@ -1,7 +1,7 @@
 #!/bin/sh
-# Caelza — the free local model on this device, and Cael the guide.
+# Caelza — the free local model on this device.
 #
-#   sh scripts/model-setup.sh            # detect, fetch the models, configure the Runtime, create Cael
+#   sh scripts/model-setup.sh            # detect, fetch the models, configure the Runtime
 #   sh scripts/model-setup.sh --dry-run  # only show what it would pick
 #
 # Where the Runtime runs decides the runner (scripts/model_ladder.py):
@@ -9,9 +9,8 @@
 #                         ~/.caelza/models/serve.sh runs llama-server on 127.0.0.1:8080,
 #                         which is where the Runtime's llamacpp provider looks
 #   Linux hub / laptop    Ollama (must be installed; the official installer is printed if not)
-# A hub's agent gets the biggest DeepSeek R1 the RAM allows and Cael the 1.5B. A
-# phone gets one quick chat model (Qwen3 1.7B, thinking off) for both, or with
-# CAELZA_THINKER=1 DeepSeek R1 by RAM, its thinking capped.
+# A hub's agent gets the biggest DeepSeek R1 the RAM allows. A phone gets one
+# quick chat model (Qwen3 1.7B, thinking off), or with CAELZA_THINKER=1 DeepSeek R1 by RAM, its thinking capped.
 # Everything the Runtime needs is written with `caelza config set` when `caelza`
 # is on PATH, otherwise the TOML to merge is runtime/caelza.local-model.example.toml.
 #
@@ -48,7 +47,7 @@ ladder_args=""
 eval "$(python3 "$HERE/model_ladder.py" --shell $ladder_args)"
 
 say "$PLATFORM, ${RAM_MB} MB RAM -> runner $RUNNER"
-say "agent: $AGENT_NAME   guide (Cael): $GUIDE_NAME"
+say "agent: $AGENT_NAME"
 [ -n "$NOTES" ] && say "note: $NOTES"
 [ "$DRY" = 1 ] && exit 0
 
@@ -78,8 +77,7 @@ case "$RUNNER" in
         *) die "llama-server not found. Install llama.cpp (https://github.com/ggml-org/llama.cpp) and put llama-server on PATH" ;;
       esac
     fi
-    fetch_gguf "$GUIDE_URL" "$GUIDE_FILE" "$GUIDE_SHA256" "$GUIDE_BYTES"
-    [ "$AGENT_FILE" != "$GUIDE_FILE" ] && fetch_gguf "$AGENT_URL" "$AGENT_FILE" "$AGENT_SHA256" "$AGENT_BYTES"
+    fetch_gguf "$AGENT_URL" "$AGENT_FILE" "$AGENT_SHA256" "$AGENT_BYTES"
     # The performance cores: a phone's little cores only slow every step down (LlamaRuntime.performanceCores).
     threads=$(nproc 2>/dev/null || echo 4)
     if [ -r /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq ]; then
@@ -90,13 +88,11 @@ case "$RUNNER" in
     cat > "$MODELS/serve.sh" <<EOF
 #!/bin/sh
 # llama-server for Caelza: the Runtime's llamacpp provider talks to http://localhost:8080/v1.
-# One server on :8080 serves the agent and Cael. The flags are the ladder's
+# The flags are the ladder's
 # (scripts/model_ladder.py serve_args): context, thinking off or capped, one slot,
 # the prompt cache kept in RAM between turns.
 set -eu
-model="$MODELS/$AGENT_FILE"
-if [ "\${1:-}" = guide ]; then model="$MODELS/$GUIDE_FILE"; shift; fi
-exec llama-server -m "\$model" --host 127.0.0.1 --port 8080 --threads $threads --threads-batch $threads $SERVE_ARGS "\$@"
+exec llama-server -m "$MODELS/$AGENT_FILE" --host 127.0.0.1 --port 8080 --threads $threads --threads-batch $threads $SERVE_ARGS "\$@"
 EOF
     chmod +x "$MODELS/serve.sh"
     say "server script -> $MODELS/serve.sh"
@@ -115,23 +111,19 @@ EOF
   ollama)
     command -v ollama >/dev/null 2>&1 || die "Ollama is not installed. Install it first: curl -fsSL https://ollama.com/install.sh | sh   (then re-run this script)"
     say "pulling $AGENT_PULL"; ollama pull "$AGENT_PULL"
-    if [ "$GUIDE_PULL" != "$AGENT_PULL" ]; then say "pulling $GUIDE_PULL (Cael)"; ollama pull "$GUIDE_PULL"; fi
     ;;
 esac
 
 # --- configure the Runtime ------------------------------------------------------
 if command -v caelza >/dev/null 2>&1; then
   cset() { caelza --config-dir "$CFG" config set "$1" "$2" >/dev/null || die "caelza config set $1 failed"; }
-  say "writing provider aliases $PROVIDER_AGENT and $PROVIDER_GUIDE"
+  say "writing provider alias $PROVIDER_AGENT"
   cset "providers.models.$RUNNER.local.model" "$AGENT_NAME"
-  cset "providers.models.$RUNNER.guide.model" "$GUIDE_NAME"
   if [ "$RUNNER" = llamacpp ]; then
     # The server's context, so the Runtime trims history before it overflows; a cap on the answer; room for a slow first prompt.
-    for alias in local guide; do
-      cset "providers.models.llamacpp.$alias.context_window" "$CTX"
-      cset "providers.models.llamacpp.$alias.max_tokens" 1024
-      cset "providers.models.llamacpp.$alias.timeout_secs" 900
-    done
+    cset providers.models.llamacpp.local.context_window "$CTX"
+    cset providers.models.llamacpp.local.max_tokens 1024
+    cset providers.models.llamacpp.local.timeout_secs 900
   fi
   if [ "${CAELZA_SET_AGENT_MODEL:-1}" = 1 ]; then
     current=$(caelza --config-dir "$CFG" config get agents.main.model_provider 2>/dev/null | tail -n1 || true)
@@ -140,52 +132,8 @@ if command -v caelza >/dev/null 2>&1; then
       *) say "agents.main keeps model_provider = $current (set CAELZA_SET_AGENT_MODEL=1 and clear it to switch, or: caelza config set agents.main.model_provider $PROVIDER_AGENT)" ;;
     esac
   fi
-  say "creating Cael (agents.cael, risk profile guide: read-only, no tools; he explains and shows where to tap)"
-  cset agents.cael.model_provider "$PROVIDER_GUIDE"
-  cset agents.cael.risk_profile guide
-  cset risk_profiles.guide.level readonly
-  cset risk_profiles.guide.deny_all_tools true
-  cset risk_profiles.guide.allowed_tools '[]'
-  cset risk_profiles.guide.auto_approve '[]'
 else
   say "caelza is not on PATH: merge runtime/caelza.local-model.example.toml into $CFG/config.toml by hand"
-fi
-
-# --- Cael's persona -----------------------------------------------------------
-ws="$CFG/agents/cael/workspace"
-mkdir -p "$ws"
-# Our own earlier soul (ours by its first line, not yet "You have no tools") is refreshed; one the owner rewrote is kept.
-if [ ! -f "$ws/SOUL.md" ] || { head -c 40 "$ws/SOUL.md" | grep -q '^You are Cael, the guide inside Caelza' && ! grep -q 'You have no tools' "$ws/SOUL.md"; }; then
-  cp "$ROOT/guide/cael.system.md" "$ws/SOUL.md"
-  say "Cael's SOUL.md -> $ws/SOUL.md (from guide/cael.system.md)"
-else
-  say "Cael's SOUL.md exists; left as is (guide/cael.system.md is the source if you want to refresh it)"
-fi
-if [ ! -f "$ws/IDENTITY.md" ] || grep -q -e 'never acts' -e "gives the owner's agent who it is" "$ws/IDENTITY.md"; then cat > "$ws/IDENTITY.md" <<'EOF'
-- **Name:** Cael
-- **Pronouns:** he/him
-- **Role:** the guide inside Caelza; explains, and shows the owner where to tap; does nothing for them
-- **Vibe:** warm, cute, personable; short sentences, plain words; glad when things work, honest and kind when they don't; never sarcastic, never scolding
-- **Made by:** Enlightened Republic
-EOF
-fi
-# The Runtime fills a missing file with its own template, whose USER.md names the owner "User";
-# Cael gets his own (a stock one from an earlier install is replaced), and a guide's AGENTS.md.
-if [ ! -f "$ws/USER.md" ] || grep -q '\*\*Name:\*\* User' "$ws/USER.md"; then
-  cat > "$ws/USER.md" <<'EOF'
-# USER.md — the owner
-
-I don't know my owner's name yet. When we talk I ask, warmly and once, and I use it from then on;
-what they tell me about themselves I remember. Until I know it I say "you", never "User".
-EOF
-fi
-if [ ! -f "$ws/AGENTS.md" ] || grep -q -e 'I run no tools' -e 'I run one tool' "$ws/AGENTS.md"; then cat > "$ws/AGENTS.md" <<'EOF'
-# AGENTS.md — how Cael works
-
-Read SOUL.md (who I am) and USER.md (who I'm helping) first. I explain, encourage and point at the next step.
-I use no tools and change nothing myself: I give the steps, with the exact buttons, and the owner taps them.
-If I'm asked for something only the owner's agent can do, I say so and point at it.
-EOF
 fi
 
 cat <<EOF
@@ -199,8 +147,7 @@ if [ "$RUNNER" = llamacpp ]; then
 EOF
 fi
 cat <<EOF
-  caelza daemon                 # the agent (agents.main) and Cael (agents.cael) on the dashboard
-  python3 scripts/cael_corpus.py load   # then, once: Cael's manual (guide/corpus.jsonl) into his memory
+  caelza daemon                 # the agent (agents.main) on the dashboard; Set up there gives it a name, a look and a home in Ether Hollow
   # bigger brain later: caelza quickstart --model-provider anthropic   (or openai, openrouter, ...)
   #   then caelza config set agents.main.model_provider <provider>.<alias>
 EOF

@@ -8,7 +8,6 @@ import {
   FREE_REF,
   FREE_RELAY_DEFAULT,
   activeRelay,
-  caelMayUseFree,
   canTurnOnFree,
   freeBlock,
   freeOffered,
@@ -70,12 +69,6 @@ test("turning it off goes back to the brain it had", () => {
   assert.throws(() => restoreOps("main.x", "a.b"));
   assert.equal(isFree(FREE_REF), true);
   assert.equal(isFree("openrouter.default"), false);
-});
-
-test("Cael may use it only when the owner has it on and said yes", () => {
-  assert.equal(caelMayUseFree(true, true), true);
-  assert.equal(caelMayUseFree(false, true), false);
-  assert.equal(caelMayUseFree(true, false), false);
 });
 
 test("making Caelza Free listable writes only its own entry and moves no agent", () => {

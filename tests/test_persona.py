@@ -125,7 +125,7 @@ def test_a_new_agent_starts_with_its_wants_and_the_docs_agree():
     assert (REPO_ROOT / patch).is_file() and patch.endswith("0023-persona.patch")
     assert FAQ_TITLE in FAQ
     entry = " ".join(FAQ.split(FAQ_TITLE)[1].split("\n## ")[0].split())
-    for phrase in ("Let it be itself", "Looks", "`look`", "`identity`", "Name line", "Cael"):
+    for phrase in ("Let it be itself", "Looks", "`look`", "`identity`", "Name line"):
         assert phrase in entry, phrase
     assert "Let it be itself" in README
     p2 = NOTE.split("**P2 · Wants, a look and a voice")[1].split("**P3 ·")[0]

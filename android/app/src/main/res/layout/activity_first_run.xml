@@ -37,13 +37,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:letterSpacing="0.14"
-            android:text="@string/fr_cael_says"
+            android:text="@string/fr_says"
             android:textColor="@color/violet"
             android:textSize="11sp" />
 
         <!-- Cael's bubble. -->
         <TextView
-            android:id="@+id/cael"
+            android:id="@+id/says"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"

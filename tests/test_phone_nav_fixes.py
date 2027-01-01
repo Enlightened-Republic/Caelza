@@ -44,7 +44,7 @@ BACK_TS = read(WEB / "lib" / "backClose.ts")
 BACK_LOGIC = read(WEB / "lib" / "backClose.logic.ts")
 REPORT = read(WEB / "components" / "ReportProblem.tsx")
 SKILLS = read(WEB / "components" / "SkillsHub.tsx")
-CAEL_BUTTON = read(WEB / "guide" / "CaelButton.tsx")
+HELP_BUTTON = read(WEB / "guide" / "HelpButton.tsx")
 NAMES = read(WEB / "lib" / "agentName.tsx")
 NAMES_LOGIC = read(WEB / "lib" / "agentName.logic.ts")
 STATUS_LOGIC = read(WEB / "lib" / "agentStatus.logic.ts")
@@ -177,9 +177,9 @@ def test_every_sheet_dialog_and_the_search_box_says_when_it_is_open():
     assert "+  useBackCloses(open, onClose);" in hunks_of("web/src/components/CommandPalette.tsx")
     assert "+  useBackCloses(open, onClose);" in hunks_of("web/src/components/SettingsModal.tsx")
     assert ADDED.count("import { useBackCloses } from '@/lib/backClose';") == 4
-    # Overlay: the Skills sheets, Cael's panel, the bug report form.
+    # Overlay: the Skills sheets, the Help panel, the bug report form.
     assert SKILLS.count("useBackCloses(true, onClose);") == 2
-    assert "useBackCloses(true, onClose);" in CAEL_BUTTON
+    assert "useBackCloses(true, onClose);" in HELP_BUTTON
     assert "useBackCloses(true, onClose);" in REPORT
     # The ask dialog goes through the shared trap.
     assert "useFocusTrap(panelRef, { onClose: cancel" in read(WEB / "components" / "AskHost.tsx")
@@ -229,7 +229,7 @@ def test_disabled_is_said_in_plain_words_where_it_is_shown():
         assert "data-agent-status-note" in part
     assert 'if (alias === "cael") return { badge: "guide", note: GUIDE_NOTE, tone: "neutral" };' in STATUS_LOGIC
     assert 'return { badge: "chat only", note: CHAT_ONLY_NOTE, tone: "neutral" };' in STATUS_LOGIC
-    assert "He explains the app when you ask and does nothing on his own." in STATUS_LOGIC
+    assert "Your chats with him stay here." in STATUS_LOGIC
 
 
 def test_no_em_dashes_in_what_the_owner_reads():

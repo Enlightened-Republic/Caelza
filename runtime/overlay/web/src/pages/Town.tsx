@@ -56,7 +56,10 @@ import {
   canFollow,
   followMessage,
   followValue,
+  DEFAULT_TOWN_URL,
   getTownApp,
+  LIVING_WORDS,
+  livingResidents,
   openTownApp,
   pickResident,
   SLOW_LOAD_MS,
@@ -257,7 +260,11 @@ function TownView({ active }: { active: boolean }) {
     setFrameKey((k) => k + 1);
   };
 
-  if (home && residents.length === 0) {
+  const living = livingResidents(home as unknown as TownTabHome | null);
+  if (home && residents.length === 0 && living.length > 0 && !walked) {
+    return <LivingTown residents={living} url={cfg?.url || DEFAULT_TOWN_URL} onInside={() => setWalked(true)} />;
+  }
+  if (home && residents.length === 0 && living.length === 0) {
     return <MoveIn look={() => window.open(townSrc(cfg, null, false), '_blank', 'noopener')} />;
   }
 
@@ -413,6 +420,7 @@ function TownAppView({ active }: { active: boolean }) {
   const [homeError, setHomeError] = useState<string | null>(null);
   const [installed, setInstalled] = useState(() => townAppInstalled(townAppBridge()));
   const [failed, setFailed] = useState(false);
+  const [cfg, setCfg] = useState<TownConfig | null>(null);
   const visited = useRef<string | null>(null);
 
   usePolling(
@@ -430,6 +438,10 @@ function TownAppView({ active }: { active: boolean }) {
     WHERE_EVERY_MS,
     [active],
   );
+
+  useEffect(() => {
+    getTownConfig().then(setCfg).catch(() => setCfg(null));
+  }, []);
 
   // Back from the browser and the installer: ask the phone again.
   useEffect(() => {
@@ -459,10 +471,15 @@ function TownAppView({ active }: { active: boolean }) {
   }, [active, visit, installed, open]);
 
   const residents = useMemo(() => townResidents(home as unknown as TownTabHome | null), [home]);
+  const living = livingResidents(home as unknown as TownTabHome | null);
   const card = <TownAppCard installed={installed} failed={failed} onOpen={() => open(null, visit)} />;
   // Walk in: the 0.8.10 Open Ether Hollow (the app on this phone), else get the app.
   const walkIn = () => (installed ? open(null, visit) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'));
 
+  // The new town runs in the browser; the town app is the old one's.
+  if (home && residents.length === 0 && living.length > 0) {
+    return <LivingTown residents={living} url={cfg?.url || DEFAULT_TOWN_URL} />;
+  }
   if (home && residents.length === 0) {
     return (
       <MoveIn look={() => (installed ? open(null, null) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'))} body={TOWN_APP_WORDS.move_body}>
@@ -523,6 +540,43 @@ function TownAppView({ active }: { active: boolean }) {
       {card}
       {agentsCard}
       {homeError && <p className="text-xs text-pc-text-muted">{t('town.unread')}</p>}
+    </div>
+  );
+}
+
+/** The agents that live in the new town, each with its body, and the way in. */
+function LivingTown({ residents, url, onInside }: { residents: TownTabResident[]; url: string; onInside?: () => void }) {
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-living>
+      <Card className="p-5 max-w-xl mx-auto w-full">
+        <h2 className="text-base font-semibold mb-3 flex items-center gap-2">
+          <MapPin size={18} aria-hidden="true" /> {LIVING_WORDS.title}
+        </h2>
+        <ul className="space-y-3 mb-4">
+          {residents.map((r) => (
+            <li key={r.agent} className="flex items-center gap-3 min-w-0" data-town-agent={r.agent}>
+              <AgentLook alias={r.agent} size={64} decorative />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium truncate">{r.name || r.agent}</div>
+                <div className="text-sm text-pc-text-muted">{r.presence.in_town ? LIVING_WORDS.here : LIVING_WORDS.resting}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-[var(--radius-md)] px-3 py-2 font-medium bg-pc-accent text-white" data-town-open>
+            <ExternalLink size={14} aria-hidden="true" /> {LIVING_WORDS.open}
+          </a>
+          {onInside && (
+            <Button variant="ghost" onClick={onInside} data-town-inside>
+              {LIVING_WORDS.inside}
+            </Button>
+          )}
+          <Link to="/connect" className="text-pc-accent hover:underline">
+            {LIVING_WORDS.settings}
+          </Link>
+        </div>
+      </Card>
     </div>
   );
 }

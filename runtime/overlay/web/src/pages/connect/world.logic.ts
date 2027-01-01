@@ -107,6 +107,36 @@ export function spendOps(on: boolean, path = "/ether_hollow"): PatchOp[] {
   return [{ op: "add", path: `${table}/spend`, value: on }];
 }
 
+/** The town's page where its owner makes a connection key for an agent. */
+export function townKeyPage(url: string): string {
+  return `${townSite(url).replace(/\/+$/, "")}/ai`;
+}
+
+/** What is wrong with a pasted connection key; null when it may be right (the town decides). */
+export function townKeyProblem(key: string): string | null {
+  const k = key.trim();
+  if (!k) return "Paste the connection key first.";
+  if (k.startsWith("ehk_")) return "That is a key for the old town. Make a connection key on the new town's AI page.";
+  if (!/^eh_[A-Za-z0-9_-]{21,197}$/.test(k)) return "That does not look like a whole connection key. It starts with eh_ and has no spaces.";
+  return null;
+}
+
+/** The town's page to send the owner to: a web address and nothing else. */
+export function townPageOk(url: string): boolean {
+  return /^https?:\/\/[^\s"'<>]+$/.test(url);
+}
+
+/** One line on how it is doing in the new town. */
+export function livingLine(name: string, life: { around: string | null; last_ok: number | null; last_error: string | null; key_refused: boolean }, inTown: boolean): string {
+  if (life.key_refused) return `The town does not know ${name}'s key any more. Sign it in again below.`;
+  if (life.last_error) return `${name} lives in Ether Hollow, but the town did not answer just now: ${life.last_error} Caelza keeps trying.`;
+  if (!inTown) return `${name} lives in Ether Hollow and is resting at home right now.`;
+  const where = life.around?.split("\n").find((l) => l.startsWith("You are "));
+  if (!where) return `${name} is on the way into Ether Hollow.`;
+  const place = /^You are ([^.]*)\./.exec(where)?.[1]?.trim();
+  return place ? `${name} is ${place}.` : `${name} is out in Ether Hollow.`;
+}
+
 /** The agents the card may pick as residents: every agent but Cael, the guide, in config order. */
 export function residentCandidates(agents: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -407,6 +437,23 @@ export function livesOps(on: boolean, every: number, path = "/ether_hollow"): Pa
     { op: "add", path: `${table}/lives_here`, value: on },
     { op: "add", path: `${table}/checkin_minutes`, value: checkinEvery(every) },
   ];
+}
+
+/** A new resident is up from eight to ten, and home in bed after that. */
+const AWAKE: readonly string[] = PLAN_DAYS.map((d) => `${d} 08:00-22:00`);
+
+/** How much a new resident does on its own: how often it looks around, and the most turns a month (with some over for people who talk to it). */
+export const PACES = [
+  { id: "calm", label: "Calm", every: 240, visits: 150, says: "about four times a day" },
+  { id: "daily", label: "Everyday", every: 120, visits: 250, says: "about seven times a day" },
+  { id: "lively", label: "Lively", every: 60, visits: 480, says: "about fourteen times a day" },
+] as const;
+export type PaceId = (typeof PACES)[number]["id"];
+
+/** Living in town at that pace: it stays there, checks in by itself, and stops at the month's limit. Hours its owner set already are kept. */
+export function paceOps(pace: PaceId, path = "/ether_hollow", hours: readonly string[] = []): PatchOp[] {
+  const p = PACES.find((x) => x.id === pace) ?? PACES[1];
+  return [...livesOps(true, p.every, path), ...planOps(hours.length ? hours : AWAKE, p.visits, path)];
 }
 
 /**

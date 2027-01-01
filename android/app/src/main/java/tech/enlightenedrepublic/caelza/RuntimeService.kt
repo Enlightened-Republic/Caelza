@@ -753,10 +753,10 @@ class RuntimeService : Service() {
     /**
      * Cael's own files (SOUL.md, IDENTITY.md, AGENTS.md...) from this version's texts, when they
      * are still ours: an update reaches a Cael an earlier first run made (CaelzaCli.writeCaelPersona
-     * leaves a file the owner rewrote alone). Nothing happens before the first run has made him.
+     * leaves a file the owner rewrote alone). A phone without him gets nothing.
      */
     private fun refreshCaelPersona() {
-        if (!File(store.configDir, "agents/cael").isDirectory) return
+        if (!CaelzaCli.hasCael(store.configDir)) return
         try {
             CaelzaCli.writeCaelPersona(store.configDir, assets.open(CaelzaCli.SOUL_ASSET).bufferedReader().readText())
         } catch (e: Exception) {
@@ -766,10 +766,11 @@ class RuntimeService : Service() {
 
     /**
      * Cael's manual into his memory once the gateway answers: the bundled corpus, one upsert
-     * per chunk, remembered by fingerprint so each version goes in once (CaelCorpus). Before
-     * the first run has created agents.cael the gateway says so and the next start tries again.
+     * per chunk, remembered by fingerprint so each version goes in once (CaelCorpus). Only on
+     * a phone an earlier version made him on.
      */
     private suspend fun loadCaelCorpus() {
+        if (!CaelzaCli.hasCael(store.configDir)) return
         val port = Gateway.port(store.configDir)
         repeat(CORPUS_HEALTH_TRIES) {
             if (stopping) return

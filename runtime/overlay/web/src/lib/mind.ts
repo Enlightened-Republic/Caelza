@@ -145,6 +145,23 @@ export function getMindDigest(agent?: string): Promise<MindDigest> {
   return apiFetch<MindDigest>(`/api/mind/digest${qs({ agent })}`);
 }
 
+/** How the agent feels, as its Mind keeps it (`GET /api/mind/inner`). `on: false` says why there is nothing. */
+export interface MindInner {
+  agent?: string | null;
+  on: boolean;
+  why?: string;
+  mood?: { rung: string | null; label: string | null; heading: string | null };
+  /** 0 empty to 1 full. */
+  needs?: Array<{ need: string; level: number }>;
+  feelings?: Array<{ label: string | null; reason: string | null; valence: number | null }>;
+  want?: { what: string | null; why: string | null } | null;
+  friends?: Array<{ who: string | null; direction: string | null }>;
+}
+
+export function getMindInner(agent?: string): Promise<MindInner> {
+  return apiFetch<MindInner>(`/api/mind/inner${qs({ agent })}`);
+}
+
 export function mindRecall(
   q: string,
   limit = 12,
@@ -322,8 +339,8 @@ export function startMindInstall(): Promise<MindInstall> {
   return apiFetch<MindInstall>('/api/mind/install', { method: 'POST' });
 }
 
-/** What a turn of the agent opens with, and its inner life as the Mind has it (`/api/mind/inner`). */
-export interface MindInner {
+/** What a turn of the agent opens with, and its inner life as the Mind has it (`/api/mind/turn`). */
+export interface MindTurn {
   agent: string;
   /** On for this agent in the Mind. */
   enabled: boolean;
@@ -340,8 +357,8 @@ export interface MindInner {
   errors: string[];
 }
 
-export function getMindInner(agent?: string): Promise<MindInner> {
-  return apiFetch<MindInner>(`/api/mind/inner${qs({ agent })}`);
+export function getMindTurn(agent?: string): Promise<MindTurn> {
+  return apiFetch<MindTurn>(`/api/mind/turn${qs({ agent })}`);
 }
 
 /** Where each agent's move from the device's own memory stands (nothing is written). */

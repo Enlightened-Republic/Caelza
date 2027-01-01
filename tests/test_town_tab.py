@@ -136,7 +136,8 @@ def test_the_town_pages_that_are_not_the_frame_scroll_by_themselves():
     # Layout's main is overflow-hidden on /town (the frame fills it), so these scroll in their own box.
     assert "isTownPath(pathname) ? 'overflow-hidden' : 'overflow-y-auto'" in PATCH
     scroller = 'className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll'
-    assert PAGE.count(scroller) == 2, "MoveIn and the phone view"
+    assert PAGE.count(scroller) == 3, "MoveIn, the phone view and the agents living in the new town"
+    assert f"{scroller} data-town-living" in PAGE
     assert f"{scroller} data-town-move-in" in PAGE
 
 

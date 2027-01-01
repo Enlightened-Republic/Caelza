@@ -58,3 +58,17 @@ def test_patch_0073_wires_the_shell_and_routes():
 def test_phone_css_carries_the_grid_and_dock():
     assert ".eh-grid" in CSS and ".eh-dock" in CSS and ".eh-pet" in CSS
     assert "#fff6e4" in CSS or "var(--cz-pet" in CSS
+
+
+def test_the_phone_frame_keeps_what_the_top_bar_did():
+    # The top bar is hidden here: without these a new agent never gets its Mind and looks never reach the town.
+    chrome = (WEB / "components" / "phone" / "PhoneChrome.tsx").read_text(encoding="utf-8")
+    for part in ("<MindKeeper />", "<TownLookSync />", "<HelpButton />"):
+        assert part in chrome, part
+    assert "<HelpButton />" in HOME
+
+
+def test_the_agents_own_card_sits_above_the_apps():
+    pet = (WEB / "pages" / "HomePet.tsx").read_text(encoding="utf-8")
+    assert "<HomePet " in HOME and "{apps}" in HOME
+    assert pet.index("data-pet-meters") < pet.index("{children}") < pet.index("data-pet-place")
