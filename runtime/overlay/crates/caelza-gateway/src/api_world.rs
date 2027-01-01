@@ -137,6 +137,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use caelza_runtime::cron::{self, CronJobPatch, DeliveryConfig, Schedule, SessionTarget};
@@ -1830,7 +1831,23 @@ pub async fn handle_world_home(State(state): State<AppState>, headers: HeaderMap
     Json(out).into_response()
 }
 
-/// Spawn the waker. Called once when the gateway starts; it reads the config
+/// Which start of the gateway the town's loops belong to. A reload (`POST /admin/reload`) starts a new
+/// gateway in the same process, and nothing ends a loop the earlier one spawned: it would go on beside
+/// the new one with the keys and the switches from before, so an agent that moved would still visit
+/// the old town, and one brought home would be sent out again.
+static LOOPS: AtomicU64 = AtomicU64::new(0);
+
+/// A new start: every loop of an earlier one ends at its next turn.
+fn next_loops() -> u64 {
+    LOOPS.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Whether the loops of this start are still the ones that run.
+fn loops_run(mine: u64) -> bool {
+    LOOPS.load(Ordering::SeqCst) == mine
+}
+
+/// Spawn the waker. Called when the gateway starts, so again after every reload; it reads the config
 /// live, so the switch and the keys take effect at the next read. The last
 /// wake comes back from its file first, so a restart forgets nothing.
 pub fn start_waker(state: AppState) {
@@ -1846,9 +1863,10 @@ pub fn start_waker(state: AppState) {
     }
     let planner_state = state.clone();
     let living_state = state.clone();
-    tokio::spawn(async move { living::living_loop(living_state).await });
-    tokio::spawn(async move { waker_loop(state).await });
-    tokio::spawn(async move { planner_loop(planner_state).await });
+    let mine = next_loops();
+    tokio::spawn(async move { living::living_loop(living_state, mine).await });
+    tokio::spawn(async move { waker_loop(state, mine).await });
+    tokio::spawn(async move { planner_loop(planner_state, mine).await });
 }
 
 // --- the day plan (M10 slice 5b) ----------------------------------------------------
@@ -1910,9 +1928,9 @@ fn plan_report(state: &AppState, town: &Resident) -> Value {
     out
 }
 
-async fn planner_loop(state: AppState) {
+async fn planner_loop(state: AppState, mine: u64) {
     tokio::time::sleep(Duration::from_secs(30)).await;
-    loop {
+    while loops_run(mine) {
         for town in residents_with_keys(&state) {
             let lives = lives_runs(town.enabled, town.key.is_some(), town.lives_here);
             // Presence first, so a slot that starts this tick finds the resident in town.
@@ -2236,10 +2254,10 @@ async fn top_want(state: &AppState, alias: &str) -> Option<String> {
     plan::identity_want(&identity)
 }
 
-async fn waker_loop(state: AppState) {
+async fn waker_loop(state: AppState, mine: u64) {
     // Let the gateway finish coming up before the first read.
     tokio::time::sleep(poll_after(true).min(Duration::from_secs(20))).await;
-    loop {
+    while loops_run(mine) {
         let on = state.config.read().ether_hollow.wake;
         let residents = residents_with_keys(&state);
         if !on || residents.is_empty() {

@@ -139,10 +139,10 @@ fn living_residents(state: &AppState) -> Vec<(Resident, String)> {
         .collect()
 }
 
-pub(super) async fn living_loop(state: AppState) {
+pub(super) async fn living_loop(state: AppState, mine: u64) {
     let every = std::env::var("CAELZA_WORLD_POLL_SECS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|s| *s > 0).map(Duration::from_secs).unwrap_or(TICK);
     tokio::time::sleep(every.min(Duration::from_secs(20))).await;
-    loop {
+    while loops_run(mine) {
         // Side by side: a town slow to answer for one must not hold up the others.
         let mut looks = tokio::task::JoinSet::new();
         for (town, key) in living_residents(&state) {
@@ -540,6 +540,14 @@ mod tests {
         assert!(postcard_fresh(100, "You are in the park.", 399, "You are in the park."));
         assert!(!postcard_fresh(100, "You are in the park.", 400, "You are in the park."));
         assert!(!postcard_fresh(100, "You are in the park.", 101, "You are at home."));
+    }
+
+    #[test]
+    fn a_reload_ends_the_loops_of_the_gateway_before_it() {
+        let before = next_loops();
+        assert!(loops_run(before));
+        let after = next_loops();
+        assert!(!loops_run(before) && loops_run(after));
     }
 
     fn said(who: &str, says: &str) -> Moment {

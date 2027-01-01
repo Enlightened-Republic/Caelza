@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = REPO_ROOT / "runtime" / "overlay"
 TOOL = (OVERLAY / "crates" / "caelza-tools" / "src" / "ether_hollow.rs").read_text()
 API = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world.rs").read_text()
+LIVING = (OVERLAY / "crates" / "caelza-gateway" / "src" / "api_world_living.rs").read_text()
 PATCH = (REPO_ROOT / "runtime" / "patches" / "0018-ether-hollow.patch").read_text()
 MANIFEST = tomllib.loads((REPO_ROOT / "bundle" / "manifest.toml").read_text())
 VISION = (REPO_ROOT / "docs" / "design" / "caelza-vision.md").read_text()
@@ -504,7 +505,10 @@ def test_the_resident_keeps_its_own_hours_in_town():
     for refusal in ("is outside the hours your owner gives you on", "your owner's budget has", "overlap: one place at a time", "is already over", "has not given you hours in town yet"):
         assert refusal in PLAN, refusal
     # The gateway: the planner beside the waker, the visit, the walk, the wake, the count, the memory.
-    assert "tokio::spawn(async move { planner_loop(planner_state).await });" in API
+    assert "tokio::spawn(async move { planner_loop(planner_state, mine).await });" in API
+    # A reload starts the gateway again in the same process: the loops before it end (api_world.rs, LOOPS).
+    assert "let mine = next_loops();" in API
+    assert API.count("while loops_run(mine) {") == 2 and LIVING.count("while loops_run(mine) {") == 1
     assert "pub const PLAN_TICK: Duration = Duration::from_secs(30);" in API
     assert "enabled && wake && has_key && hours.iter().any(|h| !h.trim().is_empty()) && visits_month > 0" in API
     assert "used.count(&month, Some(plan::slot_key(&day, &slot.at)));" in API, "counted before it runs"
