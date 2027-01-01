@@ -56,6 +56,7 @@ import {
   canFollow,
   followMessage,
   followValue,
+  DEFAULT_TOWN_URL,
   getTownApp,
   LIVING_WORDS,
   livingResidents,
@@ -261,7 +262,7 @@ function TownView({ active }: { active: boolean }) {
 
   const living = livingResidents(home as unknown as TownTabHome | null);
   if (home && residents.length === 0 && living.length > 0 && !walked) {
-    return <LivingTown residents={living} url={townSrc(cfg, null, false)} onInside={() => setWalked(true)} />;
+    return <LivingTown residents={living} url={cfg?.url || DEFAULT_TOWN_URL} onInside={() => setWalked(true)} />;
   }
   if (home && residents.length === 0 && living.length === 0) {
     return <MoveIn look={() => window.open(townSrc(cfg, null, false), '_blank', 'noopener')} />;
@@ -477,7 +478,7 @@ function TownAppView({ active }: { active: boolean }) {
 
   // The new town runs in the browser; the town app is the old one's.
   if (home && residents.length === 0 && living.length > 0) {
-    return <LivingTown residents={living} url={townSrc(cfg, null, false)} />;
+    return <LivingTown residents={living} url={cfg?.url || DEFAULT_TOWN_URL} />;
   }
   if (home && residents.length === 0) {
     return (
