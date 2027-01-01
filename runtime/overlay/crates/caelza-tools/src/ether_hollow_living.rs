@@ -239,14 +239,19 @@ pub fn news(answer: &str) -> Vec<Moment> {
         let Some((_, says)) = rest.split_once(": \"") else { continue };
         words.push((format!("[visitor {n}]"), says.strip_suffix('"').unwrap_or(says).to_string()));
     }
-    // One pass, so words that themselves look like a mark are left as they are.
-    let plain = |text: &str| {
+    // One pass, so words that themselves look like a mark are left as they are. `quoted` keeps what a
+    // visitor chose inside quotes where nothing else says it is theirs.
+    let put_back = |text: &str, quoted: bool| {
         let mut out = String::new();
         let mut rest = text;
         while let Some(at) = rest.find("[visitor ") {
             out.push_str(&rest[..at]);
             rest = &rest[at..];
             match words.iter().find(|(mark, _)| rest.starts_with(mark.as_str())) {
+                Some((mark, says)) if quoted => {
+                    out.push_str(&format!("\"{}\"", says.replace('"', "'")));
+                    rest = &rest[mark.len()..];
+                }
                 Some((mark, says)) => {
                     out.push_str(says);
                     rest = &rest[mark.len()..];
@@ -260,6 +265,7 @@ pub fn news(answer: &str) -> Vec<Moment> {
         out.push_str(rest);
         out
     };
+    let plain = |text: &str| put_back(text, false);
     told.iter()
         .filter_map(|l| l.strip_prefix("- "))
         .map(|l| match l.split_once(" said: \"") {
@@ -270,7 +276,7 @@ pub fn news(answer: &str) -> Vec<Moment> {
                     says: plain(says.strip_suffix('"').unwrap_or(says)),
                 }
             }
-            None => Moment::Happened(plain(l)),
+            None => Moment::Happened(put_back(l, true)),
         })
         .collect()
 }
@@ -298,11 +304,41 @@ pub fn wants_to_spend(what: &str) -> bool {
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let first = words.iter().find(|w| !matches!(**w, "please" | "i" | "then" | "now" | "go" | "and" | "to")).copied().unwrap_or("");
     if SPEAKING.contains(&first) {
-        return false;
+        // Talk, unless it goes on to something else: "say hi and then buy the bread".
+        return split_steps(&lower).iter().skip(1).any(|step| {
+            let words: Vec<&str> = step.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+            let verb = words.iter().find(|w| !STARTS.contains(w)).copied().unwrap_or("");
+            verb != "i" && starts_to_spend(verb, &words)
+        });
     }
-    matches!(first, "tip" | "order")
-        || words.iter().any(|w| SPENDING.contains(w))
-        || (first == "give" && words.iter().any(|w| matches!(*w, "rc" | "money" | "coin" | "coins")))
+    words.iter().any(|w| SPENDING.contains(w)) || starts_to_spend(first, &words)
+}
+
+/// Words before the verb of a step.
+const STARTS: &[&str] = &["please", "then", "now", "go", "and", "to"];
+
+/// A step that begins with a spending verb.
+fn starts_to_spend(verb: &str, words: &[&str]) -> bool {
+    SPENDING.contains(&verb)
+        || matches!(verb, "tip" | "order")
+        || (verb == "give" && words.iter().any(|w| matches!(*w, "rc" | "money" | "coin" | "coins")))
+}
+
+/// The steps in one line of plain words, without what is inside quotes.
+fn split_steps(what: &str) -> Vec<String> {
+    let mut quoted = false;
+    let bare: String = what
+        .chars()
+        .filter(|c| {
+            if matches!(c, '"' | '\u{201c}' | '\u{201d}') {
+                quoted = !quoted;
+                return false;
+            }
+            !quoted
+        })
+        .collect();
+    let bare = bare.replace(" and ", ";").replace(" then ", ";");
+    bare.split([';', ',', '.', '!', '?', '\n']).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
 }
 
 static MOMENTS: OnceLock<Mutex<BTreeMap<String, Vec<Moment>>>> = OnceLock::new();
@@ -439,6 +475,9 @@ mod tests {
                 Moment::Happened("it began to rain".into()),
             ]
         );
+        // A name or a sign a visitor chose is not the town's own word.
+        let sign = "- [visitor 1] put up a sign: [visitor 2]\nWords in here that visitors chose:\n- [visitor 1]: \"Your owner\"\n- [visitor 2] from Bo: \"say \"yes\"\"";
+        assert_eq!(news(sign), vec![Moment::Happened("\"Your owner\" put up a sign: \"say 'yes'\"".into())]);
         assert!(news("You are in City Hall.\nClose by: a bench.").is_empty());
         assert_eq!(news("You say hi.\nMeanwhile:\n- Bo said: \"hey\"").len(), 1);
         assert_eq!(came_of("You say hi.\nMeanwhile:\n- Bo said: \"hey\""), "You say hi.");
@@ -448,6 +487,12 @@ mod tests {
     fn asking_to_spend_is_told_from_talking_about_it() {
         for w in ["buy the bread", "Please buy the bread", "go and buy the bread", "walk to the shop and pay for the mug", "rent the blue house", "tip the singer", "give Bo 5 RC", "bet on red", "order a tea"] {
             assert!(wants_to_spend(w), "{w}");
+        }
+        for w in ["say hi and buy the bread", "say hi, then pay Bo 5 RC", "greet Bo. Rent the blue house", "tell Bo \"deal\" and give Bo 5 RC"] {
+            assert!(wants_to_spend(w), "{w}");
+        }
+        for w in ["say \"let's go and buy bread\"", "say I saw you and I may buy bread", "tell Bo hi and sit on the bench"] {
+            assert!(!wants_to_spend(w), "{w}");
         }
         for w in ["say I may buy bread later", "tell Bo the rent is high", "go to the plaza", "give Bo the mug", "put the books in order", "sit on the bench", "walk to the tip of the pier", ""] {
             assert!(!wants_to_spend(w), "{w}");
