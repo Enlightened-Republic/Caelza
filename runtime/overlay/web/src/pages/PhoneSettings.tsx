@@ -1,12 +1,12 @@
 // Settings: Brain & Credits, connections, the light/dark toggle, and Advanced
 // tucked behind one entry so the engine stays out of the way.
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { LayoutSwitch } from "@/components/LayoutSwitch";
-import { SimpleDashboard } from "@/components/SimpleDashboard";
 import { setLayoutMode } from "@/lib/simple";
 import { useTheme } from "@/hooks/useTheme";
 import Connections from "@/pages/connections/Connections";
+import Brain from "@/pages/Brain";
 
 export default function PhoneSettings() {
   const [params, setParams] = useSearchParams();
@@ -35,18 +35,7 @@ export default function PhoneSettings() {
         ))}
       </div>
 
-      {tab === "brain" && (
-        <section>
-          <h2 className="eh-greeting">Brain & Credits</h2>
-          <p className="eh-pet-role">Choose how your agent thinks and talks.</p>
-          <SimpleDashboard />
-          <p>
-            <Link to="/bank" className="eh-inline-link">
-              Open Bank ›
-            </Link>
-          </p>
-        </section>
-      )}
+      {tab === "brain" && <Brain />}
 
       {tab === "connections" && <Connections />}
 

@@ -150,6 +150,7 @@ test("the relay's /v1/me becomes the card's numbers", () => {
   assert.equal(groupTitle({ ...me, tier: "pro" }), "Caelza Pro");
   assert.equal(groupTitle(null), "Caelza Plus");
   assert.equal(parseMe({ tier: "gold" }), null);
+  assert.equal(parseMe({ ...ME, tier: "credits", name: "Caelza AI Credits", credits: { plan: 0, used: 0, left: 0, pack: 5.5 } })!.tier, "credits");
   assert.equal(parseMe(null), null);
 });
 

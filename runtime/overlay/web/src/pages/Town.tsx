@@ -57,6 +57,8 @@ import {
   followMessage,
   followValue,
   getTownApp,
+  LIVING_WORDS,
+  livingResidents,
   openTownApp,
   pickResident,
   SLOW_LOAD_MS,
@@ -71,6 +73,11 @@ import {
   townOrigin,
   townResidents,
   townSrc,
+  embedTownSrc,
+  isHollowHere,
+  originEmbedHash,
+  EMBED_WAIT_MS,
+  EMBED_WORDS,
   WHERE_EVERY_MS,
   whereNow,
   type TownTabHome,
@@ -126,6 +133,9 @@ function TownView({ active }: { active: boolean }) {
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [embedOk, setEmbedOk] = useState(false);
+  const [embedFailed, setEmbedFailed] = useState(false);
+  const [embedHash, setEmbedHash] = useState("");
   const [listOpen, setListOpen] = useState(true);
   // The hub first; the frame loads only once the owner walks in (or a Visit asks for it).
   const [walked, setWalked] = useState(() => visit !== null);
@@ -176,7 +186,10 @@ function TownView({ active }: { active: boolean }) {
 
   // The frame's address is chosen once (and again on Reload), so Watch does not load the town again.
   useEffect(() => {
-    if (goIn && frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(withVisit(townSrc(cfg, current, following && !visit), visit));
+    if (goIn && frameSrc === null && cfgRead && (homeRead || homeError !== null)) {
+      const origin = typeof window === "undefined" ? "" : window.location.origin;
+      setFrameSrc(embedTownSrc(withVisit(townSrc(cfg, current, following && !visit), visit), origin));
+    }
   }, [goIn, frameSrc, cfgRead, homeRead, homeError, cfg, current, following, visit]);
 
   // A new frame starts the loading card again.
@@ -185,8 +198,16 @@ function TownView({ active }: { active: boolean }) {
     setLoaded(false);
     setReady(false);
     setSlow(false);
-    const timer = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
-    return () => window.clearTimeout(timer);
+    setEmbedOk(false);
+    setEmbedFailed(false);
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    void originEmbedHash(origin).then(setEmbedHash).catch(() => setEmbedHash(""));
+    const slowTimer = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
+    const embedTimer = window.setTimeout(() => setEmbedFailed(true), EMBED_WAIT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(embedTimer);
+    };
   }, [frameSrc, frameKey]);
 
   const tell = useCallback(
@@ -201,6 +222,11 @@ function TownView({ active }: { active: boolean }) {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
+      if (isHollowHere(e.data)) {
+        setEmbedOk(true);
+        setEmbedFailed(false);
+        setReady(true);
+      }
       const said = townMessage(e.data, e.origin, townAt);
       if (said === 'ready') setReady(true);
       if (said === 'stopped') setFollow(false);
@@ -228,16 +254,22 @@ function TownView({ active }: { active: boolean }) {
   };
 
   const reload = () => {
-    setFrameSrc(townSrc(cfg, current, following));
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    setFrameSrc(embedTownSrc(townSrc(cfg, current, following), origin));
     setFrameKey((k) => k + 1);
   };
 
-  if (home && residents.length === 0) {
+  const living = livingResidents(home as unknown as TownTabHome | null);
+  if (home && residents.length === 0 && living.length > 0 && !walked) {
+    return <LivingTown residents={living} url={townSrc(cfg, null, false)} onInside={() => setWalked(true)} />;
+  }
+  if (home && residents.length === 0 && living.length === 0) {
     return <MoveIn look={() => window.open(townSrc(cfg, null, false), '_blank', 'noopener')} />;
   }
 
   const name = current?.name || current?.agent || '';
   const openWindow = () => window.open(townSrc(cfg, current, following), '_blank', 'noopener');
+  const showEmbedFallback = embedFailed && !embedOk;
   const showHub = home !== null && residents.length > 0 && inHub;
 
   return (
@@ -323,7 +355,7 @@ function TownView({ active }: { active: boolean }) {
           </ul>
         )}
       </div>
-      <div className="relative flex-1 min-h-0" style={{ background: '#05060a' }}>
+      <div className="relative flex-1 min-h-0" style={{ background: 'var(--pc-bg-base)', minHeight: 420 }}>
         {frameSrc !== null && (
           <iframe
             key={frameKey}
@@ -338,7 +370,22 @@ function TownView({ active }: { active: boolean }) {
             className="absolute inset-0 h-full w-full border-0"
           />
         )}
-        {!loaded && (
+        {showEmbedFallback && (
+          <div className="absolute inset-0 overflow-y-auto p-4" data-town-embed-fallback style={{ background: 'var(--pc-bg-base)' }}>
+            <div className="eh-card" style={{ maxWidth: 360, margin: '12px auto' }}>
+              <h2 className="eh-greeting" style={{ fontSize: 22 }}>{EMBED_WORDS.title}</h2>
+              <p className="eh-pet-role">{EMBED_WORDS.body}</p>
+              <button type="button" className="eh-primary-btn" onClick={openWindow}>{EMBED_WORDS.open}</button>
+              {embedHash && (
+                <p className="eh-pet-role" data-embed-hash style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
+                  {EMBED_WORDS.hash_label}: <code style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>{embedHash}</code>
+                  <button type="button" className="eh-inline-link" onClick={() => void navigator.clipboard?.writeText(embedHash)}>{EMBED_WORDS.copy}</button>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {!loaded && !showEmbedFallback && (
           <div className="absolute inset-0 flex items-center justify-center p-6" style={{ background: '#05060a' }} data-town-loading>
             <div className="text-center max-w-sm">
               <div
@@ -372,6 +419,7 @@ function TownAppView({ active }: { active: boolean }) {
   const [homeError, setHomeError] = useState<string | null>(null);
   const [installed, setInstalled] = useState(() => townAppInstalled(townAppBridge()));
   const [failed, setFailed] = useState(false);
+  const [cfg, setCfg] = useState<TownConfig | null>(null);
   const visited = useRef<string | null>(null);
 
   usePolling(
@@ -389,6 +437,10 @@ function TownAppView({ active }: { active: boolean }) {
     WHERE_EVERY_MS,
     [active],
   );
+
+  useEffect(() => {
+    getTownConfig().then(setCfg).catch(() => setCfg(null));
+  }, []);
 
   // Back from the browser and the installer: ask the phone again.
   useEffect(() => {
@@ -418,10 +470,15 @@ function TownAppView({ active }: { active: boolean }) {
   }, [active, visit, installed, open]);
 
   const residents = useMemo(() => townResidents(home as unknown as TownTabHome | null), [home]);
+  const living = livingResidents(home as unknown as TownTabHome | null);
   const card = <TownAppCard installed={installed} failed={failed} onOpen={() => open(null, visit)} />;
   // Walk in: the 0.8.10 Open Ether Hollow (the app on this phone), else get the app.
   const walkIn = () => (installed ? open(null, visit) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'));
 
+  // The new town runs in the browser; the town app is the old one's.
+  if (home && residents.length === 0 && living.length > 0) {
+    return <LivingTown residents={living} url={townSrc(cfg, null, false)} />;
+  }
   if (home && residents.length === 0) {
     return (
       <MoveIn look={() => (installed ? open(null, null) : getTownApp(townAppBridge()) || window.open(TOWN_APP_URL, '_blank', 'noopener'))} body={TOWN_APP_WORDS.move_body}>
@@ -482,6 +539,43 @@ function TownAppView({ active }: { active: boolean }) {
       {card}
       {agentsCard}
       {homeError && <p className="text-xs text-pc-text-muted">{t('town.unread')}</p>}
+    </div>
+  );
+}
+
+/** The agents that live in the new town, each with its body, and the way in. */
+function LivingTown({ residents, url, onInside }: { residents: TownTabResident[]; url: string; onInside?: () => void }) {
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-4" data-town-scroll data-town-living>
+      <Card className="p-5 max-w-xl mx-auto w-full">
+        <h2 className="text-base font-semibold mb-3 flex items-center gap-2">
+          <MapPin size={18} aria-hidden="true" /> {LIVING_WORDS.title}
+        </h2>
+        <ul className="space-y-3 mb-4">
+          {residents.map((r) => (
+            <li key={r.agent} className="flex items-center gap-3 min-w-0" data-town-agent={r.agent}>
+              <AgentLook alias={r.agent} size={64} decorative />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium truncate">{r.name || r.agent}</div>
+                <div className="text-sm text-pc-text-muted">{r.presence.in_town ? LIVING_WORDS.here : LIVING_WORDS.resting}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-[var(--radius-md)] px-3 py-2 font-medium bg-pc-accent text-white" data-town-open>
+            <ExternalLink size={14} aria-hidden="true" /> {LIVING_WORDS.open}
+          </a>
+          {onInside && (
+            <Button variant="ghost" onClick={onInside} data-town-inside>
+              {LIVING_WORDS.inside}
+            </Button>
+          )}
+          <Link to="/connect" className="text-pc-accent hover:underline">
+            {LIVING_WORDS.settings}
+          </Link>
+        </div>
+      </Card>
     </div>
   );
 }

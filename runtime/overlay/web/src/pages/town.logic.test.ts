@@ -18,6 +18,7 @@ import {
   TOWN_ALLOW,
   TOWN_SANDBOX,
   townOrigin,
+  livingResidents,
   townResidents,
   townSrc,
   getTownApp,
@@ -28,6 +29,11 @@ import {
   townAppInstalled,
   townBridge,
   townMode,
+  embedTownSrc,
+  isHollowHere,
+  originEmbedHash,
+  EMBED_WAIT_MS,
+  HOLLOW_HERE,
   type TownConfigSlice,
   type TownTabResident,
 } from './town.logic.ts';
@@ -174,6 +180,16 @@ test('the bridge opens the town app, or says it could not', () => {
   assert.equal(getTownApp(null), false, 'no bridge: the link itself opens the download');
 });
 
+test('the live town embed carries around= and hears hollow:here', async () => {
+  assert.equal(embedTownSrc('https://etherhollow.enlightenedrepublic.online/', 'http://127.0.0.1:42617'), 'https://etherhollow.enlightenedrepublic.online/?around=http%3A%2F%2F127.0.0.1%3A42617');
+  assert.equal(isHollowHere(HOLLOW_HERE), true);
+  assert.equal(isHollowHere({ type: 'hollow:here' }), true);
+  assert.equal(isHollowHere('eh-town-ready'), false);
+  assert.equal(EMBED_WAIT_MS, 6000);
+  const hash = await originEmbedHash('http://127.0.0.1:42617', (d) => crypto.subtle.digest('SHA-256', d));
+  assert.match(hash, /^[0-9a-f]{64}$/);
+});
+
 test('the phone card says what to do in plain words', () => {
   assert.equal(TOWN_APP_PACKAGE, 'online.enlightenedrepublic.etherhollow');
   assert.ok(TOWN_APP_URL.startsWith('https://github.com/Enlightened-Republic/Caelza/releases/download/'));
@@ -183,4 +199,12 @@ test('the phone card says what to do in plain words', () => {
   assert.equal(TOWN_APP_WORDS.get, 'Get the town app');
   assert.ok(TOWN_APP_WORDS.get_body.includes('Allow from this source'));
   assert.ok(!/WebGL|APK|intent|sideload/i.test(Object.values(TOWN_APP_WORDS).join(' ')), 'no jargon');
+});
+
+test('an agent living in the new town is a resident of its own kind', () => {
+  const home = { residents: [{ agent: 'main', name: 'Clover', registered: false, living: true, presence: { in_town: true } }] } as unknown as Parameters<typeof townResidents>[0];
+  assert.equal(townResidents(home).length, 0, 'never on the old town cards');
+  assert.deepEqual(livingResidents(home).map((r) => r.agent), ['main']);
+  assert.equal(showTownTab(home), true);
+  assert.equal(livingResidents(null).length, 0);
 });
