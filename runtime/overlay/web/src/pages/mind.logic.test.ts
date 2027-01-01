@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { brainTotals, brainTone, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic.ts';
+import { brainTotals, brainTone, plainMindErrors, preview, scoreLabel, serviceLine, statusHighlights } from './mind.logic.ts';
 
 test('brain totals sum every brain the service reports', () => {
   const totals = brainTotals([
@@ -60,4 +60,26 @@ test('labels and previews are tidy', () => {
   assert.ok(long.text.endsWith('…'));
   assert.ok(long.text.length <= 282);
   assert.ok(!long.text.includes('second paragraph'));
+});
+
+test("the Mind's errors are said in the owner's words, once, with no command line", () => {
+  // What the first phone test showed, twice, in an orange box.
+  const raw = 'xanima: the token for agent "main" was rejected (401) by http://127.0.0.1:18790/mcp; mint a new one: xanima-server token mint --agent main --scopes read,write';
+  const said = plainMindErrors([raw, raw], 'Lio');
+  assert.equal(said.length, 1, 'the same thing is said once');
+  assert.match(said[0]!, /did not accept Lio's key/);
+  assert.match(said[0]!, /Stop and start Caelza/);
+  assert.ok(!/token mint|xanima-server|401|\bmain\b/.test(said[0]!), said[0]);
+  assert.match(
+    plainMindErrors(['xanima: brain_stats: POST http://127.0.0.1:18790/mcp failed (is xanima-server running?)'], 'Lio')[0]!,
+    /not answering right now\. Caelza starts it again by itself/,
+  );
+  assert.match(plainMindErrors(['xanima: no token for agent "lio"'], 'Lio')[0]!, /Lio has no key .* yet/);
+  // Anything else keeps its own words, without the prefix.
+  assert.deepEqual(plainMindErrors(['xanima: brain_status: HTTP 500 from the service'], 'Lio'), ['brain_status: HTTP 500 from the service']);
+  assert.deepEqual(plainMindErrors(undefined, 'Lio'), []);
+  // The status pill names the agent as the owner does.
+  const ok = { enabled: true, healthy: true, has_token: true, url: 'http://127.0.0.1:18790', agent: 'main', scope: 'all' } as Parameters<typeof serviceLine>[0];
+  assert.equal(serviceLine(ok, 'Lio').text, 'http://127.0.0.1:18790 · Lio · all');
+  assert.equal(serviceLine(ok).text, 'http://127.0.0.1:18790 · main · all');
 });

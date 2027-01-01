@@ -182,6 +182,17 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
         run: "cargo test --locked -p caelza-gateway --lib api_caelza_telegram::"
+      # The memory mover (runtime/overlay/crates/caelza-gateway/src/api_mind_move.rs): an agent's own
+      # memories written into its brain against a canned Mind: each entry once, with its time and its
+      # source; a second run sends nothing; a failure part-way keeps what was moved and resumes; a
+      # read-only brain is left alone; another app's Mind on the same port (it answers, and refuses
+      # our keys) is told from our own before anything moves or is switched. And the inner summary
+      # (api_mind.rs): Home's mood is the word in the line the agent's own turn opens with.
+      - name: The memory mover's tests
+        working-directory: runtime/.build/src
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime/.build/target
+        run: "cargo test --locked -p caelza-gateway --lib api_mind_move:: && cargo test --locked -p caelza-gateway --lib api_mind::tests::the_inner_summary"
       # The agent's Job Board (runtime/overlay/crates/caelza-tools/src/ether_hollow.rs and the
       # gateway's api_world_jobs.rs): the ether_hollow tool's job actions, `me`/`news` naming the job
       # in progress, and the note the resident keeps of a job its owner took for it.

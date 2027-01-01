@@ -49,6 +49,10 @@ pub const DEFAULT_TOKEN_FILE: &str = "~/.xanima/tokens/{agent}.token";
 /// --scopes provision`): with it the backend mints a brain and a token for an
 /// agent that has none.
 pub const DEFAULT_PROVISION_TOKEN_FILE: &str = "~/.xanima/tokens/provision.token";
+/// Where a Mind run by the Caelza app writes the URL it listens on when the
+/// default port was taken by something else on the device (another app's
+/// Mind): one line, `http://127.0.0.1:<port>`. Absent everywhere else.
+pub const LIVE_URL_FILE: &str = "~/.xanima/caelza-mind-url";
 /// Cap on the standing context, in characters.
 pub const DEFAULT_TURN_CONTEXT_MAX_CHARS: usize = 1_500;
 
@@ -150,6 +154,54 @@ impl XanimaSettings {
             provision_token_file,
         })
     }
+}
+
+/// What [`XanimaMemory::import_entry`] did with one entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Imported {
+    /// Written as a node (`brain_write`).
+    Node,
+    /// Appended as an episode (`brain_episode_append`).
+    Episode,
+    /// Not stored, and why: nothing in it, or the service's own noise filter.
+    Skipped(String),
+}
+
+/// The URL to use for `configured`: itself, unless it is the loopback default
+/// and `file` names another loopback port (see [`LIVE_URL_FILE`]). Anything
+/// else in the file is ignored: it can only ever move the port on this device.
+pub fn live_url(configured: &str, file: &Path) -> String {
+    if configured != DEFAULT_URL {
+        return configured.to_string();
+    }
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return configured.to_string();
+    };
+    let url = text.trim().trim_end_matches('/');
+    let port_only = url
+        .strip_prefix("http://127.0.0.1:")
+        .is_some_and(|p| !p.is_empty() && p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()));
+    if port_only { url.to_string() } else { configured.to_string() }
+}
+
+/// A tag the service accepts (`brain_write`'s `tags`: up to 48 of letters,
+/// digits, space `_ . : / -`, the first a letter or digit): `prefix` + `value`
+/// with every other character as `-`, or none when nothing is left.
+pub fn brain_tag(prefix: &str, value: &str) -> Option<String> {
+    let cleaned: String = format!("{prefix}{}", value.trim())
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | ':' | '/' | '-') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(48)
+        .collect();
+    let cleaned = cleaned.trim_end().to_string();
+    let first = cleaned.chars().next()?;
+    (first.is_ascii_alphanumeric() && cleaned.len() > prefix.len()).then_some(cleaned)
 }
 
 /// The xanima brain service as a memory backend.
@@ -354,6 +406,13 @@ impl XanimaMemory {
         );
     }
 
+    /// Where the service is reached right now: the configured URL, or, when that is
+    /// the loopback default, the one a Mind that had to move wrote down
+    /// ([`LIVE_URL_FILE`]). Read on every call, so a move needs no restart.
+    pub fn url(&self) -> String {
+        live_url(&self.settings.url, &expand_home(LIVE_URL_FILE))
+    }
+
     /// The agent whose brain answers operations that name no agent.
     pub fn agent(&self) -> &str {
         &self.settings.agent
@@ -369,7 +428,7 @@ impl XanimaMemory {
     /// `addresses` (every `host:port` it is bound to). Unauthenticated, so it
     /// says whether a service is there before any token is tried.
     pub async fn health_info(&self) -> Result<Value> {
-        let url = format!("{}/health", self.settings.url);
+        let url = format!("{}/health", self.url());
         let response = self
             .client
             .get(&url)
@@ -395,6 +454,85 @@ impl XanimaMemory {
         Ok(serde_json::from_str::<Value>(&text).unwrap_or_else(|_| json!({"text": text})))
     }
 
+    /// One entry of another store written into `agent`'s brain as it stands: the
+    /// memory mover's write (the gateway's `api_mind_move.rs`). The calls are the
+    /// ones `store` makes, a conversation turn as an episode and anything else as
+    /// a node, with what a plain `store` drops: the entry's own importance and
+    /// kind, and where it came from. `marker` is the source (a tag on a node,
+    /// `meta.source` on an episode). The service stamps its own time on what it
+    /// writes and takes none from a caller, so the entry's own time travels as
+    /// the `at:` tag on a node and `meta.original_timestamp` on an episode.
+    pub async fn import_entry(&self, agent: &str, entry: &MemoryEntry, marker: &str) -> Result<Imported> {
+        let content = entry.content.trim();
+        if content.is_empty() {
+            return Ok(Imported::Skipped("empty".to_string()));
+        }
+        let importance = entry
+            .importance
+            .map(clamp01)
+            .or(entry.pinned.then_some(1.0));
+        if matches!(entry.category, MemoryCategory::Conversation) {
+            let role = if crate::is_assistant_autosave_key(&entry.key) {
+                "assistant"
+            } else if crate::is_user_autosave_key(&entry.key) {
+                "user"
+            } else {
+                "tool"
+            };
+            let session = entry
+                .session_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("caelza:{agent}"));
+            let mut args = json!({
+                "session_id": truncate(&session, SESSION_MAX),
+                "role": role,
+                "content": truncate(content, EPISODE_MAX),
+                "meta": {
+                    "key": entry.key,
+                    "source": marker,
+                    "moved": true,
+                    "original_timestamp": entry.timestamp,
+                },
+            });
+            if let Some(i) = importance {
+                args["importance"] = json!(i);
+            }
+            let reply = self.call_tool(agent, "brain_episode_append", args).await?;
+            // The service's own noise filter (heartbeats, cron wakes, NO_REPLY) answers without storing.
+            if reply.trim_start().starts_with("Skipped") {
+                return Ok(Imported::Skipped(snippet(&reply)));
+            }
+            return Ok(Imported::Episode);
+        }
+        let label = if entry.key.trim().is_empty() {
+            truncate(content, 60)
+        } else {
+            truncate(entry.key.trim(), LABEL_MAX)
+        };
+        let tags: Vec<String> = [
+            brain_tag("", marker),
+            brain_tag("category:", &entry.category.to_string()),
+            brain_tag("at:", &truncate(entry.timestamp.trim(), 19)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut args = json!({
+            "type": node_type_for(&entry.category, entry.kind.as_ref()),
+            "label": label,
+            "content": truncate(content, CONTENT_MAX),
+            "tags": tags,
+        });
+        if let Some(i) = importance {
+            args["importance"] = json!(i);
+        }
+        self.call_tool(agent, "brain_write", args).await?;
+        Ok(Imported::Node)
+    }
+
     /// One MCP `tools/call` round trip as `agent`. Returns the joined text content.
     async fn call_tool(&self, agent: &str, tool: &str, arguments: Value) -> Result<String> {
         let token = self.require_token(agent).await?;
@@ -417,7 +555,7 @@ impl XanimaMemory {
             "method": "tools/call",
             "params": {"name": tool, "arguments": arguments},
         });
-        let url = format!("{}/mcp", self.settings.url);
+        let url = format!("{}/mcp", self.url());
         let response = self
             .client
             .post(&url)
@@ -932,7 +1070,7 @@ impl Memory for XanimaMemory {
     }
 
     async fn health_check(&self) -> bool {
-        let url = format!("{}/health", self.settings.url);
+        let url = format!("{}/health", self.url());
         match self.client.get(&url).timeout(self.settings.timeout).send().await {
             Ok(response) if response.status().is_success() => true,
             Ok(response) => {

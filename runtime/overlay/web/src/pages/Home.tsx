@@ -11,7 +11,7 @@ import { getMapKeys, getSessions } from '@/lib/api';
 import { loadAgentName, useAgentName } from '@/lib/agentName';
 import { getIdentity } from '@/lib/identity';
 import { parseName } from '@/lib/identity.logic';
-import { lastTalk, moodFor } from '@/lib/simple.logic';
+import { lastTalk, mindMood, moodFor } from '@/lib/simple.logic';
 import { GUIDE } from '@/lib/cael.logic';
 import { upgradeStarterFilesOnce } from '@/lib/starter';
 import {
@@ -20,7 +20,7 @@ import {
   needBars,
   waitingLabel,
 } from '@/lib/phone.logic';
-import { getMindStatus, type MindStatus } from '@/lib/mind';
+import { getMindInner, getMindStatus, type MindStatus } from '@/lib/mind';
 import { listRuns, type SopRunSummary } from '@/lib/sops';
 import { getWorldHome, type WorldHome } from '@/lib/world';
 import { AgentLook } from '@/looks/Look';
@@ -121,6 +121,23 @@ export default function Home() {
     if (mine) void loadAgentName(mine);
   }, [mine]);
 
+  // The mood the agent itself reads at the top of its turn (the Mind's `[inner]` line), when the
+  // Mind is this device's memory; without it, a small guess from when you last talked.
+  const [felt, setFelt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!mine) return;
+    let cancelled = false;
+    setFelt(null);
+    getMindInner(mine)
+      .then((inner) => {
+        if (!cancelled) setFelt(inner.enabled ? inner.mood : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mine]);
+
   if (params.get('tab')) {
     return <Navigate to={{ pathname: '/dashboard', search: location.search }} replace />;
   }
@@ -131,7 +148,7 @@ export default function Home() {
   const waitingCount = buckets.waiting.length + reviewPending;
   const now = Date.now();
   const last = mine ? lastTalk(mine, sessions.data ?? []) : null;
-  const mood = moodFor(last, now);
+  const mood = mindMood(felt) ?? moodFor(last, now);
   const inTown = !!(town.data?.registered || town.data?.presence?.in_town);
   const place = town.data?.me?.agent?.place || (inTown ? 'Ether Hollow' : 'this phone');
   const bars = needBars({ lastTalkMs: last, nowMs: now, moodWord: mood.word, inTown });

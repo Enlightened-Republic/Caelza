@@ -27,8 +27,15 @@ import tech.enlightenedrepublic.caelza.firstrun.FirstRun
 import tech.enlightenedrepublic.caelza.firstrun.FirstRunActivity
 import tech.enlightenedrepublic.caelza.logs.BugReport
 import tech.enlightenedrepublic.caelza.logs.LogsActivity
+import tech.enlightenedrepublic.caelza.mind.MindJob
+import tech.enlightenedrepublic.caelza.mind.MindProbe
+import tech.enlightenedrepublic.caelza.mind.MindTraits
+import tech.enlightenedrepublic.caelza.mind.MindRuntime
+import tech.enlightenedrepublic.caelza.mind.MindSetup
+import tech.enlightenedrepublic.caelza.runtime.Bundled
 import tech.enlightenedrepublic.caelza.runtime.Gateway
 import tech.enlightenedrepublic.caelza.runtime.GatewayPairing
+import tech.enlightenedrepublic.caelza.runtime.HttpFetch
 import tech.enlightenedrepublic.caelza.runtime.ProcessProber
 import tech.enlightenedrepublic.caelza.runtime.ReleaseInstaller
 import tech.enlightenedrepublic.caelza.runtime.RuntimeStore
@@ -93,7 +100,13 @@ class MainActivity : AppCompatActivity() {
             WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             // The WebView has no speechSynthesis; the dashboard speaks through the phone's engine instead.
             voiceBridge = VoiceBridge(this@MainActivity, this).also { addJavascriptInterface(it, VoiceBridge.JS_NAME) }
-            shell = ShellBridge(this@MainActivity, onOpenSetup = { door -> openSetup(door) }, onUpdate = { v -> oneUpdate(v) }) { renderStrip() }
+            shell = ShellBridge(
+                this@MainActivity,
+                onOpenSetup = { door -> openSetup(door) },
+                onUpdate = { v -> oneUpdate(v) },
+                onMindInstall = { mindInstall() },
+                mindReport = { mindReport() },
+            ) { renderStrip() }
                 .also { addJavascriptInterface(it, ShellBridge.JS_NAME) }
         }
         // The Town tab on a phone opens Ether Hollow's own app (`window.caelzaTown`) instead of framing the web town.
@@ -274,6 +287,103 @@ class MainActivity : AppCompatActivity() {
         UpdateJob.handedOff("restarting", "the engine restarts on ${r.version}")
         RuntimeService.restart(this)
         reloadDashboardOnNewRuntime()
+    }
+
+    /**
+     * The Memory page's Turn on memory on this phone (`window.caelzaShell.mindInstall`): unpack the
+     * release's Mind for this phone, mint the agents' tokens, turn on the inner life, and have the
+     * service start it ([MindSetup]); the page watches [MindJob] and then points the Runtime at it.
+     * Only in a build that carries the switch (BuildConfig.MIND_ON_PHONE); the brains under
+     * `.xanima` are never touched by an install.
+     */
+    private fun mindInstall() {
+        if (!BuildConfig.MIND_ON_PHONE || !MindJob.begin()) return
+        val installLog = File(store.logsDir, BugReport.INSTALL_LOG)
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    BugReport.append(installLog, "== the Mind on this phone")
+                    val mind = MindRuntime(filesDir)
+                    // A developer's own pack, pushed into a debug build's files dir, installs without a release.
+                    val sideload = File(filesDir, MIND_SIDELOAD).takeIf { BuildConfig.DEBUG && it.isFile }
+                    // A test build made from a branch carries its Mind (assets/bundled): no release holds one for it.
+                    val bundledNames = try {
+                        assets.list(Bundled.DIR)?.toList().orEmpty()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    val bundledName = if (sideload == null) Bundled.mindAsset(bundledNames) else null
+                    val bundledDir = File(cacheDir, "bundled-mind")
+                    val archive = sideload ?: bundledName?.let { Bundled.extract(it, bundledNames, { path -> assets.open(path) }, bundledDir) }
+                    val version = when {
+                        sideload != null -> "sideload"
+                        bundledName != null -> Bundled.mindVersion(bundledName) ?: "bundled"
+                        else -> BuildConfig.VERSION_NAME.substringBefore('+')
+                    }
+                    try {
+                        MindSetup(
+                            mind, HttpFetch(), cacheDir,
+                            log = { line -> MindJob.log(line); BugReport.append(installLog, line) },
+                            stage = { stage, detail -> MindJob.stage(stage, detail) },
+                        ).run(version, MindSetup.agentsIn(store.configDir), archive = archive)
+                    } finally {
+                        bundledDir.deleteRecursively()
+                    }
+                    // The agent's personality as its traits, before the Mind starts and reads its config:
+                    // the inner life (moods, needs, wants) follows who the agent is.
+                    val gatewayPort = Gateway.port(store.configDir)
+                    val gatewayToken = when (val paired = GatewayPairing.forStore(store).ensureToken(gatewayPort)) {
+                        is GatewayPairing.Outcome.Paired -> paired.token
+                        else -> null
+                    }
+                    val traits = MindTraits().sync(gatewayPort, gatewayToken)
+                    MindJob.log(traits.detail)
+                    BugReport.append(installLog, traits.detail)
+                    MindJob.stage("start", "starting the Mind")
+                }
+                RuntimeService.start(this@MainActivity)
+                // Up means this app's own Mind: it serves, and it accepts the key of every agent that will use it.
+                // Something else answering on the port (another app's Mind) is not that, and nothing is switched.
+                val mind = MindRuntime(filesDir)
+                var refused: List<String> = emptyList()
+                val up = withContext(Dispatchers.IO) {
+                    var ok = false
+                    for (i in 0 until MIND_HEALTH_TRIES) {
+                        val state = RuntimeService.mind.value
+                        if (state.serving) {
+                            refused = MindProbe.refused(state.port, mind.tokens())
+                            if (refused.isEmpty()) {
+                                ok = true
+                                break
+                            }
+                        }
+                        delay(1_000)
+                    }
+                    ok
+                }
+                val port = RuntimeService.mind.value.port
+                if (up) {
+                    BugReport.append(installLog, "the Mind serves on port $port and accepts every agent's key")
+                    MindJob.done("the Mind is installed and running on this phone")
+                } else if (refused.isNotEmpty()) {
+                    BugReport.append(installLog, "port $port: the keys of ${refused.joinToString(", ")} were refused")
+                    MindJob.fail(MindProbe.notOurs(port, refused))
+                } else {
+                    MindJob.fail("The Mind did not start within $MIND_HEALTH_TRIES seconds, so memory was not turned on and nothing was changed. ${RuntimeService.mind.value.detail}".trim())
+                }
+            } catch (e: Exception) {
+                Log.w("CaelzaMind", "the Mind was not turned on: ${e.message}")
+                BugReport.append(installLog, "failed: ${e.message ?: e.javaClass.simpleName}")
+                MindJob.fail("Memory was not turned on and nothing was changed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** What `window.caelzaShell.mindStatus` answers: empty in a build without the Mind, so the page keeps the gateway's word. */
+    private fun mindReport(): String {
+        if (!BuildConfig.MIND_ON_PHONE) return ""
+        val state = RuntimeService.mind.value
+        return MindJob.json(MindRuntime(filesDir), BuildConfig.VERSION_NAME, state.serving, port = state.port)
     }
 
     /** The dashboard comes from the Runtime: after a new one, drop the old screens and load them again once it answers. */
@@ -637,5 +747,9 @@ class MainActivity : AppCompatActivity() {
         private const val UPDATE_DECLINED = "declined_tag"
         /** The Runtime whose dashboard the WebView last loaded. */
         private const val DASHBOARD_RUNTIME = "dashboard_runtime"
+        /** A Mind archive a developer pushed into a debug build's files dir (`adb shell run-as`), installed instead of the release's. */
+        private const val MIND_SIDELOAD = "caelza-mind-android-arm64.tar.gz"
+        /** How long Turn on memory waits for the Mind's /health, in seconds. */
+        private const val MIND_HEALTH_TRIES = 60
     }
 }

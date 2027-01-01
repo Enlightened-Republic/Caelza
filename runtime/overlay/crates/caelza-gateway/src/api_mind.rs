@@ -204,7 +204,7 @@ pub async fn handle_mind_status(
     Json(json!({
         "enabled": true,
         "healthy": healthy,
-        "url": settings.url,
+        "url": memory.url(),
         "scope": settings.scope,
         "agent": agent,
         "default_agent": settings.agent,
@@ -216,6 +216,98 @@ pub async fn handle_mind_status(
         "errors": errors,
     }))
     .into_response()
+}
+
+/// What a turn of `agent` opens with, and the agent's inner life as the Mind
+/// has it: `GET /api/mind/inner?agent=`.
+///
+/// `context` is the standing context read the way a turn reads it: through the
+/// agent's own memory handle (`create_memory_for_agent`) and
+/// `turn_context_for_agent`, so every wrapper between the turn and the Mind has
+/// had its say. `inner` are the `[inner ...]` lines in it (mood, top need, top
+/// want); `mood` is the mood word of the first. `status` is `brain_inner
+/// status` in the service's own words, `traits` what it lists there. The
+/// dashboard's Home shows `mood`, so the face on Home and the lines the agent
+/// reads come from one place.
+pub async fn handle_mind_inner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<AgentQuery>,
+) -> Response {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let (config, settings, memory) = match open_mind(&state) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let agent = match resolve_agent(&config, &settings, q.agent.as_deref()) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let mut errors: Vec<String> = Vec::new();
+    let context = match caelza_memory::create_memory_for_agent(&config, &agent, None).await {
+        Ok(handle) => match handle.turn_context_for_agent(Some(&agent), None, "", false).await {
+            Ok(text) => text,
+            Err(e) => {
+                errors.push(format!("{e:#}"));
+                String::new()
+            }
+        },
+        Err(e) => {
+            errors.push(format!("{e:#}"));
+            String::new()
+        }
+    };
+    let status = match memory.call_tool_json(&agent, "brain_inner", json!({"action": "status"})).await {
+        Ok(v) => v.get("text").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| v.to_string()),
+        Err(e) => {
+            errors.push(format!("{e:#}"));
+            String::new()
+        }
+    };
+    let mut out = inner_summary(&context, &status);
+    out["agent"] = json!(agent);
+    out["errors"] = json!(errors);
+    Json(out).into_response()
+}
+
+/// The parts of [`handle_mind_inner`]'s answer that are read out of text.
+pub(crate) fn inner_summary(context: &str, status: &str) -> Value {
+    let lines = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("[inner"))
+            .map(str::to_string)
+            .collect()
+    };
+    let in_turn = lines(context);
+    let in_status = lines(status);
+    // "[inner · functional states] mood Okay +0.00 · baseline ...": the word after "mood".
+    let mood = in_turn
+        .first()
+        .or(in_status.first())
+        .and_then(|l| l.split_once(" mood "))
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .filter(|w| w.chars().all(char::is_alphabetic))
+        .map(str::to_string);
+    let traits: Vec<String> = status
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Traits:"))
+        .filter(|t| !t.trim_start().starts_with("none"))
+        .map(|t| t.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    json!({
+        // On for this agent in the Mind (off: the service says so in one line with no header).
+        "enabled": !in_status.is_empty(),
+        // Whether the lines reach a turn of this agent.
+        "in_turn": !in_turn.is_empty(),
+        "inner": if in_turn.is_empty() { in_status } else { in_turn },
+        "mood": mood,
+        "traits": traits,
+        "context": context,
+        "status": status,
+    })
 }
 
 /// GET /api/mind/recall?q=&limit=&agent=
@@ -557,6 +649,31 @@ mod tests {
         assert_eq!(digest_items(&commitments, "commitments").len(), 2);
         assert!(digest_items(&json!({"text": "No commitments match."}), "commitments").is_empty());
         assert!(digest_items(&Value::Null, "items").is_empty());
+    }
+
+    #[test]
+    fn the_inner_summary_reads_the_mood_the_agent_reads() {
+        let header = "[inner \u{b7} functional states] mood Happy +0.42 \u{b7} \u{1f60a} Proud 0.60 (shipped, 5h left) \u{b7} dopamine 0.55";
+        let context = format!("[BRAIN: identity]\n- **Name:** Lio\n{header}\n[inner] top unmet need: Fun 0.40 (discomfort 0.30, needs play)");
+        let status = format!("{header}\n\nTraits: curious; warm; playful\nMood: Happy (raw +0.42)");
+        let s = inner_summary(&context, &status);
+        assert_eq!(s["enabled"], true);
+        assert_eq!(s["in_turn"], true);
+        assert_eq!(s["mood"], "Happy");
+        assert_eq!(s["inner"].as_array().unwrap().len(), 2);
+        assert_eq!(s["traits"], json!(["curious", "warm", "playful"]));
+        // On in the Mind, but nothing reaches the turn: the page can say so.
+        let s = inner_summary("[BRAIN: identity]\n- **Name:** Lio", &status);
+        assert_eq!((s["enabled"].clone(), s["in_turn"].clone()), (json!(true), json!(false)));
+        assert_eq!(s["mood"], "Happy");
+        assert_eq!(s["inner"].as_array().unwrap().len(), 1);
+        // Off for this agent (Cael): the service answers one line and no header.
+        let s = inner_summary("", "the inner-life layer is off (set innerLife: true in the brain config to turn it on)");
+        assert_eq!((s["enabled"].clone(), s["in_turn"].clone()), (json!(false), json!(false)));
+        assert!(s["mood"].is_null() && s["traits"].as_array().unwrap().is_empty());
+        // No traits set yet.
+        let s = inner_summary("", &format!("{header}\nTraits: none (set an identity field)"));
+        assert!(s["traits"].as_array().unwrap().is_empty());
     }
 
     #[test]
