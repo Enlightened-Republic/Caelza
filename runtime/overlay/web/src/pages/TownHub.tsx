@@ -32,6 +32,7 @@ import {
   lastWake,
   mailLines,
   mapView,
+  noPlanLine,
   passportHead,
   planRows,
   plotPlace,
@@ -298,7 +299,7 @@ function DayPage({ hub, resident }: { hub: TownHubData | null; resident: WorldHo
         <div data-town-hub-plan>
           <Head>{HUB_WORDS.plan_title}</Head>
           {plan.length === 0 ? (
-            <p className="text-sm" style={{ color: C.muted }}>{HUB_WORDS.no_plan}</p>
+            <p className="text-sm" style={{ color: C.muted }} data-town-hub-no-plan>{noPlanLine(hub)}</p>
           ) : (
             <ul className="space-y-1">
               {plan.map((p) => (

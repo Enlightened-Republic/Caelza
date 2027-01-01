@@ -688,6 +688,326 @@ def _accessory_coin(c: Canvas, _f: str) -> None:
     c.p(33, 15, "st")
 
 
+# ---- the Cat Crew: Gion's four cats, drawn for the grid -------------------------------
+# Gamer Cat, Knight Cat, Cowboy Cat and Chef Cat (Gion's PNGTubers), redrawn as look
+# pieces instead of flat pictures, so an owner dresses them, mixes them and recolours
+# them. Each cat is a pack (`eh_cat_<name>`, sold in RC by the Cat Crew shelf): a cat head
+# on the body layer (the fur is the `skin` key, so any fur colour; the ears, muzzle and
+# whisker marks are its tones) and that cat's costume, one piece per layer. The costume is
+# on the same keys (`accent` for the headgear and trim, `outfit` for the clothes), so any
+# of it is worn on any body, and any head wears any other cat's clothes. The costume's cat
+# ears are part of the headgear (the source art's ears are a hat's), so a helm or a toque
+# keeps its ears on a plain head too.
+
+def _cat_ear(c: Canvas, rows: list[tuple[int, int, int]], inner: list[tuple[int, int, int]], tone: str, inner_tone: str) -> None:
+    """An ear as (y, x0, x1) rows on the left side, and its mirror on the right (x -> 39 - x)."""
+    for y, x0, x1 in rows:
+        c.r(x0, y, x1 - x0 + 1, 1, tone)
+        c.r(39 - x1, y, x1 - x0 + 1, 1, tone)
+    for y, x0, x1 in inner:
+        c.r(x0, y, x1 - x0 + 1, 1, inner_tone)
+        c.r(39 - x1, y, x1 - x0 + 1, 1, inner_tone)
+
+
+def _mirror_rows(c: Canvas, rows: list[tuple[int, int, int]], tone: str) -> None:
+    for y, x0, x1 in rows:
+        c.r(x0, y, x1 - x0 + 1, 1, tone)
+        c.r(39 - x1, y, x1 - x0 + 1, 1, tone)
+
+
+#: The cat's ear, the left one (the right is its mirror): six rows, the tip at the outer corner.
+CAT_EAR = [(4, 12, 12), (5, 12, 13), (6, 12, 14), (7, 12, 15), (8, 11, 16), (9, 11, 16)]
+CAT_EAR_INNER = [(6, 13, 13), (7, 13, 14), (8, 13, 15), (9, 13, 15)]
+
+
+def _cat_head(c: Canvas, kind: str) -> None:
+    """The cat bust: the head box, ears, cheek fluff, the lit muzzle and whisker lines; `kind` marks it."""
+    c.r(11, 10, 18, 18, "skin")
+    c.clear(11, 10)
+    c.clear(28, 10)
+    _cat_ear(c, CAT_EAR, CAT_EAR_INNER, "skin", "bl")
+    c.r(10, 21, 1, 4, "skin")
+    c.r(29, 21, 1, 4, "skin")
+    # The jaw and the neck, as the sprout's.
+    c.r(11, 27, 18, 1, "skin_d")
+    c.r(13, 28, 14, 1, "skin_d")
+    c.r(16, 29, 8, 3, "skin_d")
+    _torso(c)
+    # The muzzle: the lighter tone round the nose and mouth, the chin.
+    muzzle = "wh" if kind == "chef" else "skin_l"
+    for y, x0, x1 in ((22, 17, 22), (23, 16, 23), (24, 16, 23), (25, 16, 23), (26, 17, 22)):
+        c.r(x0, y, x1 - x0 + 1, 1, muzzle)
+    # Whisker lines on the cheeks.
+    for y in (22, 24):
+        c.r(11, y, 3, 1, "skin_d")
+        c.r(26, y, 3, 1, "skin_d")
+    if kind == "knight":
+        # A tabby: the M on the brow, two bars on each cheek, dark ear tips.
+        for x, y0, y1 in ((17, 10, 12), (19, 10, 13), (20, 10, 13), (22, 10, 12)):
+            c.r(x, y0, 1, y1 - y0 + 1, "skin_d")
+        for y in (14, 16):
+            c.r(11, y, 3, 1, "skin_d")
+            c.r(26, y, 3, 1, "skin_d")
+        c.r(12, 4, 1, 2, "skin_d")
+        c.r(27, 4, 1, 2, "skin_d")
+    elif kind == "cowboy":
+        # A pointed cat: the dark mask on the nose and mouth, dark ear tips.
+        c.r(19, 15, 2, 5, "skin_d")
+        for y, x0, x1 in ((21, 18, 21), (22, 17, 22), (23, 17, 22), (24, 17, 22), (25, 18, 21)):
+            c.r(x0, y, x1 - x0 + 1, 1, "skin_d")
+        c.r(12, 4, 1, 3, "skin_d")
+        c.r(27, 4, 1, 3, "skin_d")
+    elif kind == "chef":
+        # A bicolour: a white blaze down the nose and a dark patch over the left eye.
+        c.r(19, 12, 2, 9, "wh")
+        c.r(11, 11, 3, 7, "skin_d")
+
+
+@part("body.cat_gamer", "Gamer Cat", "eh_cat_gamer", ("skin",))
+def _body_cat_gamer(c: Canvas, _f: str) -> None:
+    _cat_head(c, "gamer")
+
+
+@part("body.cat_knight", "Knight Cat", "eh_cat_knight", ("skin",))
+def _body_cat_knight(c: Canvas, _f: str) -> None:
+    _cat_head(c, "knight")
+
+
+@part("body.cat_cowboy", "Cowboy Cat", "eh_cat_cowboy", ("skin",))
+def _body_cat_cowboy(c: Canvas, _f: str) -> None:
+    _cat_head(c, "cowboy")
+
+
+@part("body.cat_chef", "Chef Cat", "eh_cat_chef", ("skin",))
+def _body_cat_chef(c: Canvas, _f: str) -> None:
+    _cat_head(c, "chef")
+
+
+# Gamer Cat: cat-ear headband, headset, hoodie, console pendant (the accent is the glow).
+
+@part("hat.cat_gamer_ears", "Cat-ear headband", "eh_cat_gamer", ("accent",))
+def _hat_cat_gamer_ears(c: Canvas, _f: str) -> None:
+    c.r(10, 8, 20, 2, "accent")
+    c.r(10, 9, 20, 1, "accent_d")
+    ear = [(3, 11, 11), (4, 11, 12), (5, 11, 13), (6, 10, 14), (7, 10, 14)]
+    _mirror_rows(c, ear, "accent")
+    for y, x0, x1 in ((5, 12, 12), (6, 12, 13), (7, 12, 13)):
+        c.r(x0, y, x1 - x0 + 1, 1, "accent_l")
+        c.r(39 - x1, y, x1 - x0 + 1, 1, "accent_l")
+    c.r(15, 8, 3, 1, "accent_l")
+    c.r(22, 8, 3, 1, "accent_l")
+
+
+@part("accessory.cat_gamer_headset", "Gamer headset", "eh_cat_gamer", ("accent",))
+def _accessory_cat_gamer_headset(c: Canvas, _f: str) -> None:
+    for x in (8, 29):
+        c.r(x, 14, 3, 8, "accent")
+        c.r(x + 1, 16, 1, 4, "accent_l")
+        c.r(x if x == 8 else x + 2, 14, 1, 8, "accent_d")
+    for x in (9, 30):
+        c.r(x, 10, 1, 4, "accent_d")
+    # The mic boom: down from the left can, round the cheek, its capsule by the mouth.
+    c.r(9, 22, 1, 3, "dk")
+    c.r(10, 25, 2, 1, "dk")
+    c.r(12, 26, 2, 1, "dk")
+    c.r(14, 26, 2, 2, "accent")
+    c.p(14, 26, "accent_l")
+
+
+@part("outfit.cat_gamer_hoodie", "Gamer hoodie", "eh_cat_gamer", ("outfit", "accent"))
+def _outfit_cat_gamer_hoodie(c: Canvas, _f: str) -> None:
+    c.r(5, 35, 30, 9, "outfit")
+    c.r(7, 32, 26, 3, "outfit")
+    c.r(10, 30, 20, 4, "outfit_d")
+    c.r(13, 34, 14, 1, "outfit_d")
+    c.r(17, 34, 1, 5, "accent")
+    c.r(22, 34, 1, 5, "accent")
+    c.r(6, 35, 1, 9, "outfit_l")
+    c.r(13, 40, 14, 4, "outfit_d")
+    c.r(13, 40, 14, 1, "outfit_l")
+    # A d-pad on the chest and two buttons.
+    c.r(9, 37, 3, 1, "accent")
+    c.r(10, 36, 1, 3, "accent")
+    c.p(28, 37, "accent")
+    c.p(30, 36, "accent_l")
+
+
+@part("neck.cat_gamer_pendant", "Console pendant", "eh_cat_gamer", ("accent",))
+def _neck_cat_gamer_pendant(c: Canvas, _f: str) -> None:
+    for x, y in ((16, 31), (17, 32), (18, 33), (19, 34), (23, 31), (22, 32), (21, 33), (20, 34)):
+        c.p(x, y, "accent_d")
+    c.r(16, 35, 8, 5, "accent_d")
+    c.r(17, 36, 6, 3, "dk")
+    c.r(18, 37, 4, 1, "accent_l")
+    c.p(17, 39, "accent_l")
+    c.p(22, 39, "accent_l")
+
+
+# Knight Cat: cat-ear helm, armour, steel collar (the outfit is the steel, the accent the crest).
+
+@part("hat.cat_knight_helm", "Cat-ear helm", "eh_cat_knight", ("outfit", "accent"))
+def _hat_cat_knight_helm(c: Canvas, _f: str) -> None:
+    c.r(10, 6, 20, 7, "outfit")
+    c.r(10, 12, 20, 1, "outfit_d")
+    c.r(9, 13, 2, 8, "outfit")
+    c.r(29, 13, 2, 8, "outfit")
+    c.r(9, 19, 2, 2, "outfit_d")
+    c.r(29, 19, 2, 2, "outfit_d")
+    ear = [(1, 11, 11), (2, 11, 12), (3, 11, 13), (4, 10, 14), (5, 10, 14)]
+    _mirror_rows(c, ear, "outfit")
+    for y, x0, x1 in ((3, 12, 12), (4, 12, 13), (5, 12, 13)):
+        c.r(x0, y, x1 - x0 + 1, 1, "accent")
+        c.r(39 - x1, y, x1 - x0 + 1, 1, "accent")
+    # The crest between the ears, a gold line along the brow, a glint on the dome.
+    c.r(19, 1, 2, 5, "accent")
+    c.r(11, 11, 18, 1, "yl")
+    c.r(12, 7, 5, 1, "outfit_l")
+    c.r(11, 8, 1, 2, "outfit_l")
+
+
+@part("outfit.cat_knight_armor", "Knight armour", "eh_cat_knight", ("outfit", "accent"))
+def _outfit_cat_knight_armor(c: Canvas, _f: str) -> None:
+    c.r(10, 33, 20, 11, "outfit_d")
+    # Pauldrons: rounded plates with a lit top and a gold rim.
+    for x in (2, 31):
+        c.r(x, 33, 7, 7, "outfit")
+        c.r(x + 1, 32, 5, 1, "outfit")
+        c.r(x + 1, 34, 4, 1, "outfit_l")
+        c.r(x, 39, 7, 1, "outfit_d")
+        c.r(x, 38, 7, 1, "yl")
+    # The breastplate and the red panel with the cat's badge.
+    c.r(11, 33, 18, 11, "outfit")
+    c.r(11, 33, 18, 1, "outfit_l")
+    c.r(14, 35, 12, 8, "accent")
+    c.r(14, 35, 12, 1, "accent_l")
+    c.r(14, 42, 12, 1, "accent_d")
+    # The cat's badge in gold: two ears, the head, the chin, two dark eyes.
+    for x, y in ((17, 37), (18, 37), (21, 37), (22, 37)):
+        c.p(x, y, "yl")
+    c.r(17, 38, 6, 3, "yl")
+    c.r(18, 41, 4, 1, "yl")
+    c.p(18, 39, "accent_d")
+    c.p(21, 39, "accent_d")
+    c.r(14, 43, 12, 1, "yl")
+
+
+@part("neck.cat_knight_gorget", "Steel gorget", "eh_cat_knight", ("outfit",))
+def _neck_cat_knight_gorget(c: Canvas, _f: str) -> None:
+    c.r(14, 29, 12, 3, "outfit")
+    c.r(14, 29, 12, 1, "outfit_l")
+    c.r(14, 31, 12, 1, "outfit_d")
+    c.r(15, 32, 10, 1, "outfit_d")
+    c.p(16, 30, "yl")
+    c.p(23, 30, "yl")
+
+
+# Cowboy Cat: hat with cat ears through it, vest with the badge, bandana (the accent is the leather).
+
+@part("hat.cat_cowboy_hat", "Cowboy hat", "eh_cat_cowboy", ("outfit", "accent", "skin"))
+def _hat_cat_cowboy_hat(c: Canvas, _f: str) -> None:
+    # The ears come up through the crown, so they are drawn first and the crown over their feet.
+    for y, x0, x1 in ((1, 13, 13), (2, 13, 14), (3, 12, 15), (4, 12, 15)):
+        c.r(x0, y, x1 - x0 + 1, 1, "skin")
+        c.r(39 - x1, y, x1 - x0 + 1, 1, "skin")
+    c.r(14, 3, 1, 2, "bl")
+    c.r(25, 3, 1, 2, "bl")
+    c.r(11, 5, 18, 6, "outfit")
+    c.r(17, 5, 6, 1, "outfit_d")
+    c.r(12, 6, 3, 1, "outfit_l")
+    # The band, and the brim: wide, its ends curled up.
+    c.r(11, 9, 18, 2, "accent")
+    c.r(19, 9, 2, 2, "yl")
+    c.r(4, 11, 32, 2, "outfit")
+    c.r(5, 12, 30, 1, "outfit_d")
+    for x in (3, 4, 35, 36):
+        c.p(x, 10, "outfit_d")
+    c.r(5, 11, 3, 1, "outfit_l")
+
+
+@part("outfit.cat_cowboy_vest", "Cowboy vest", "eh_cat_cowboy", ("outfit",))
+def _outfit_cat_cowboy_vest(c: Canvas, _f: str) -> None:
+    c.r(4, 33, 32, 11, "outfit")
+    c.r(4, 33, 4, 11, "outfit_l")
+    c.r(32, 33, 4, 11, "outfit_l")
+    # The shirt showing through the open front, the vest's edges, the belt and its buckle.
+    for y, x0, x1 in ((32, 15, 24), (33, 16, 23), (34, 16, 23), (35, 17, 22), (36, 17, 22), (37, 17, 22), (38, 18, 21), (39, 18, 21), (40, 18, 21), (41, 18, 21)):
+        c.r(x0, y, x1 - x0 + 1, 1, "wh")
+    for y in range(33, 42):
+        c.p(15 + (1 if y > 34 else 0) + (1 if y > 36 else 0), y, "outfit_d")
+        c.p(24 - (1 if y > 34 else 0) - (1 if y > 36 else 0), y, "outfit_d")
+    c.r(4, 42, 32, 1, "outfit_d")
+    c.r(18, 42, 4, 2, "yl")
+    c.p(19, 43, "outfit_d")
+    # The sheriff's star on the chest.
+    for x, y in ((29, 36), (28, 37), (29, 37), (30, 37), (29, 38), (28, 39), (30, 39)):
+        c.p(x, y, "yl")
+
+
+@part("neck.cat_cowboy_bandana", "Bandana", "eh_cat_cowboy", ("accent",))
+def _neck_cat_cowboy_bandana(c: Canvas, _f: str) -> None:
+    for y, x0, x1 in ((29, 14, 25), (30, 14, 25), (31, 15, 24), (32, 16, 23), (33, 17, 22), (34, 18, 21), (35, 19, 20)):
+        c.r(x0, y, x1 - x0 + 1, 1, "accent")
+    c.r(14, 29, 12, 1, "accent_l")
+    c.r(14, 30, 2, 1, "accent_d")
+    c.r(24, 30, 2, 1, "accent_d")
+    for x, y in ((18, 32), (21, 33), (19, 31), (22, 31), (20, 34)):
+        c.p(x, y, "wh")
+    c.r(19, 28, 2, 2, "accent_d")
+
+
+# Chef Cat: toque with cat ears, double-breasted jacket with a red apron, neckerchief (the outfit is the white, the accent the red).
+
+@part("hat.cat_chef_toque", "Chef toque", "eh_cat_chef", ("outfit",))
+def _hat_cat_chef_toque(c: Canvas, _f: str) -> None:
+    for y, x0, x1 in ((2, 13, 26), (3, 11, 28), (4, 10, 29), (5, 10, 29), (6, 10, 29), (7, 10, 29), (8, 11, 28)):
+        c.r(x0, y, x1 - x0 + 1, 1, "outfit")
+    # The ears on the puff's top corners.
+    for y, x0, x1 in ((0, 11, 11), (1, 11, 12), (2, 10, 12)):
+        c.r(x0, y, x1 - x0 + 1, 1, "outfit")
+        c.r(39 - x1, y, x1 - x0 + 1, 1, "outfit")
+    c.p(12, 2, "bl")
+    c.p(27, 2, "bl")
+    c.p(11, 1, "bl")
+    c.p(28, 1, "bl")
+    # The folds of the puff, then the band round the head.
+    for x in (14, 19, 24):
+        c.r(x, 4, 1, 4, "outfit_d")
+    c.r(12, 4, 2, 1, "outfit_l")
+    c.r(16, 3, 2, 1, "outfit_l")
+    c.r(10, 9, 20, 4, "outfit")
+    c.r(10, 9, 20, 1, "outfit_d")
+    c.r(10, 12, 20, 1, "outfit_d")
+    c.r(12, 10, 4, 1, "outfit_l")
+
+
+@part("outfit.cat_chef_jacket", "Chef jacket", "eh_cat_chef", ("outfit", "accent"))
+def _outfit_cat_chef_jacket(c: Canvas, _f: str) -> None:
+    c.r(5, 33, 30, 11, "outfit")
+    c.r(11, 31, 18, 3, "outfit_l")
+    c.r(6, 34, 1, 10, "outfit_l")
+    c.r(19, 33, 2, 11, "outfit_d")
+    # Two columns of buttons.
+    for x in (16, 23):
+        for y in (35, 38):
+            c.p(x, y, "dk")
+    # The apron: a bib in the accent, a pocket, the tie.
+    c.r(9, 40, 22, 4, "accent")
+    c.r(9, 40, 22, 1, "accent_l")
+    c.r(12, 41, 5, 3, "accent_d")
+    c.r(24, 41, 5, 3, "accent_d")
+    c.r(19, 40, 2, 4, "accent_d")
+
+
+@part("neck.cat_chef_neckerchief", "Neckerchief", "eh_cat_chef", ("accent",))
+def _neck_cat_chef_neckerchief(c: Canvas, _f: str) -> None:
+    for y, x0, x1 in ((30, 15, 24), (31, 16, 23), (32, 17, 22), (33, 18, 21), (34, 19, 20)):
+        c.r(x0, y, x1 - x0 + 1, 1, "accent")
+    c.r(15, 30, 10, 1, "accent_l")
+    c.r(16, 31, 1, 1, "accent_d")
+    c.r(23, 31, 1, 1, "accent_d")
+    c.r(19, 29, 2, 2, "accent_d")
+
+
 # ---- the stores: pieces drawn elsewhere -----------------------------------------
 # looks/store/<store>.json, written by scripts/looks_store.py from a shop's own
 # shelf (the Ether Hollow clothing store: Gion's items, ER Studio v2's art).

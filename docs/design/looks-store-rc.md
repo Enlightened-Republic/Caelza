@@ -2,6 +2,10 @@
 
 Status: **built on the Caelza side (patch 0036); waiting on one town-side change** (2026-11-29).
 
+> **2026-12-26 (Hailey):** Gion's four cats are for sale as well, as *customizable pieces* (a cat head
+> in any fur colour and that cat's costume, mixable with everything), not as flat characters:
+> [cat-crew-looks.md](cat-crew-looks.md).
+
 Hailey, 2026-11-29: the Shop's shelf is not premade PNGtuber characters
 (agents make their own looks). It is **Gion's clothes and accessories**, and
 later whatever ER Studio v2 makes, **priced in RC exactly as the town store

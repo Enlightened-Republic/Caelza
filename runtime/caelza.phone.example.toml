@@ -97,6 +97,31 @@ level = "supervised"
 require_approval_for_medium_risk = true
 block_high_risk_commands = true
 auto_approve = [
+  # Runtime: its own tools that only read. A profile's list replaces the
+  # Runtime's built-in one, so they are named here (the app writes the same
+  # list: RuntimeStore.READ_ONLY_BUILTINS). The four `tool:what` entries let
+  # only that tool's reads through: the town's news, its own identity files,
+  # the lists of what a connected server offers. Web tools still ask.
+  "memory_recall",
+  "file_read",
+  "glob_search",
+  "content_search",
+  "image_info",
+  "calculator",
+  "weather",
+  "tool_search",
+  "skills_list",
+  "skill_view",
+  "read_skill",
+  "cron_list",
+  "cron_runs",
+  "sessions_current",
+  "sessions_list",
+  "sessions_history",
+  "ether_hollow:read",
+  "identity:read",
+  "mcp_resources:list",
+  "mcp_prompts:list",
   # Mind: recall is cheap and read-only
   "brain__brain_query",
   "brain__brain_stats",

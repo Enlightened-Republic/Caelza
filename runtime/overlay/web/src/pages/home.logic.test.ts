@@ -185,13 +185,15 @@ test('sessions, due dates and sleep read tidily', () => {
   ];
   assert.deepEqual(recentSessions(sessions, NOW).map((s) => s.session_id), ['new', 'named']);
   assert.equal(recentSessions(sessions, NOW, undefined, 1).length, 1);
-  assert.equal(sessionLabel(sessions[1]!), 'main on telegram.home');
+  // The channel by its name, never its id (`telegram.home`, `telegram.default`).
+  assert.equal(sessionLabel(sessions[1]!), 'main on Telegram (home)');
+  assert.equal(sessionLabel({ ...sessions[1]!, channel_id: 'telegram.default' }, 'Lio'), 'Lio on Telegram');
   assert.equal(sessionLabel(sessions[2]!), 'Grandma');
   assert.equal(sessionLabel({ ...sessions[0]!, agent_alias: null }), 'agent');
   // One name everywhere: the agent's own name beats its alias.
-  assert.equal(sessionLabel(sessions[1]!, 'Lio'), 'Lio on telegram.home');
+  assert.equal(sessionLabel(sessions[1]!, 'Lio'), 'Lio on Telegram (home)');
   assert.equal(sessionLabel(sessions[2]!, 'Lio'), 'Grandma');
-  assert.equal(sessionLabel(sessions[1]!, ''), 'main on telegram.home');
+  assert.equal(sessionLabel(sessions[1]!, ''), 'main on Telegram (home)');
   assert.equal(dueLabel(null, NOW), null);
   assert.equal(dueLabel(NOW - 2 * 3600 * 1000, NOW), 'overdue by 2 h');
   assert.equal(dueLabel(NOW + 30 * 1000, NOW), 'due now');
@@ -266,7 +268,7 @@ test('the Town tile says where the agent is, its RC and the last wake', () => {
   assert.equal(home.sublabel, 'Moss · 1240 RC · woke 2 h ago: Ana named you on the feed: "hi Moss"');
   assert.equal(home.tone, 'neutral');
   const away = townTile({ ...resident, presence: { in_town: true } }, null, nowSecs);
-  assert.equal(away.value, 'In town · bank');
+  assert.equal(away.value, 'In town · Bank');
   assert.equal(away.tone, 'ok');
   assert.equal(townTile({ ...resident, presence: { in_town: true }, me: { passport: { rc: 5 } } }, null, nowSecs).value, 'In town');
   // Money trouble, a timeout and a failed wake turn it amber.
@@ -304,7 +306,11 @@ test('the Town tile says where the agent is, its RC and the last wake', () => {
   assert.equal(planned.value, 'At the bank: opening the shop, until 10:00');
   assert.equal(planned.tone, 'ok');
   assert.equal(townTile({ ...resident, presence: { in_town: false, plan: slot } }, null, nowSecs).value, 'At home', 'a slot over is not shown');
-  assert.equal(townTile({ ...resident, presence: { in_town: true, plan: null } }, null, nowSecs).value, 'In town · bank');
+  assert.equal(townTile({ ...resident, presence: { in_town: true, plan: null } }, null, nowSecs).value, 'In town · Bank');
+  // A place is never shown by the town's id, and the RC is read from `balance` when the town sends that.
+  const pond = townTile({ ...resident, presence: { in_town: true }, me: { agent: { place: 'the_pond' }, passport: { balance: 76 }, lease: null } }, null, nowSecs);
+  assert.equal(pond.value, 'In town · The Pond');
+  assert.match(pond.sublabel ?? '', /^Moss · 76 RC/);
   const busy = townTile({ ...resident, residents: [resident, { ...pip, presence: { in_town: true, plan: slot } }] }, null, nowSecs);
   assert.match(busy.sublabel, /^Moss at home · 1240 RC · Pip at the bank: opening the shop, until 10:00 · 40 RC/);
 });

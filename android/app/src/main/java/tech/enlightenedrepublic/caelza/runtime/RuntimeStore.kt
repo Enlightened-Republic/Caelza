@@ -152,6 +152,16 @@ class RuntimeStore(val home: File) {
             text = repaired
             changed = true
         }
+        // Once per install: a phone profile from before the read-only list gains it (see repairPhoneReads).
+        // After that the list is the owner's: taking a tool off it by hand holds.
+        val readsDone = readsMark.isFile
+        if (!readsDone) {
+            val reads = repairPhoneReads(text)
+            if (reads != text) {
+                text = reads
+                changed = true
+            }
+        }
         val add = StringBuilder()
         if (!BODY_SERVER_LINE.containsMatchIn(text)) add.append(bodyServerBlock(token, port))
         if (!text.contains("[mcp_bundles.body]")) add.append(BODY_BUNDLE)
@@ -163,8 +173,15 @@ class RuntimeStore(val home: File) {
             changed = true
         }
         if (changed) config.writeText(text)
+        if (!readsDone) {
+            root.mkdirs()
+            readsMark.writeText("$READS_VERSION\n")
+        }
         return changed
     }
+
+    /** Says the phone profile's read-only list was brought up to date once ([repairPhoneReads]). */
+    private val readsMark: File get() = File(root, READS_MARK)
 
     /**
      * The profiles the local door names ([LOCAL_PROFILE]) and the key door goes back to
@@ -223,14 +240,103 @@ class RuntimeStore(val home: File) {
             return text.substring(0, lineEnd) + missing + text.substring(lineEnd)
         }
 
+        /**
+         * The Runtime's own tools that only read, by name: the agent's memory, its files, its
+         * skills, its schedule and its chats, a sum, the weather, and the read-only calls of
+         * tools that also change things (`ether_hollow:read` is the town's news, feed, mail and
+         * map; `identity:read` its own identity files; the two `mcp_*:list` entries the lists of
+         * what a connected server offers; the Runtime's `approval/caelza_read_only.rs` has the
+         * rule). These run without asking. The list is explicit on purpose: a tool that is not
+         * here asks the owner, and so does everything that changes the phone, spends RC or money,
+         * posts, sends, deletes or installs. Tools that reach the web (`web_fetch`,
+         * `web_search_tool`, `http_request`, `browser_open`) are left out: they still ask.
+         *
+         * A profile's own `auto_approve` replaces the Runtime's built-in list rather than adding
+         * to it, which is why the phone's profile has to name these itself: up to v0.8.15 it
+         * named only the Body's reads, so reading its own memory asked for a tap every time.
+         */
+        val READ_ONLY_BUILTINS = listOf(
+            "memory_recall",
+            "file_read",
+            "glob_search",
+            "content_search",
+            "image_info",
+            "calculator",
+            "weather",
+            "tool_search",
+            "skills_list",
+            "skill_view",
+            "read_skill",
+            "cron_list",
+            "cron_runs",
+            "sessions_current",
+            "sessions_list",
+            "sessions_history",
+            "ether_hollow:read",
+            "identity:read",
+            "mcp_resources:list",
+            "mcp_prompts:list",
+        )
+
+        /** What the phone's profile lets run without asking: the Body's reads, then [READ_ONLY_BUILTINS]. */
+        fun phoneAutoApprove(): List<String> =
+            BodyTools.names(BodyTools.Safety.READ_ONLY).map { "body__$it" } + READ_ONLY_BUILTINS
+
+        /**
+         * Entries the dashboard's own switches add to the list (the town's wake switch, "Let it be
+         * itself"): the owner's yes through the app, kept as they are by [repairPhoneReads].
+         */
+        val SWITCH_TOOLS = listOf("ether_hollow", "memory_recall", "memory_store", "look", "identity", "voice")
+
+        /** The marker file under the runtime's root, and what it holds. */
+        const val READS_MARK = "phone-reads"
+        const val READS_VERSION = 1
+
+        // The list may be written over several lines (this app) or on one (the Runtime, after a save).
+        private val AUTO_APPROVE_LIST = Regex("""^([ \t]*)auto_approve[ \t]*=[ \t]*\[([^\]]*)]""", RegexOption.MULTILINE)
+        private val LIST_ENTRY = Regex(""""([^"\\]*)"""")
+        private val LIST_NOISE = Regex("""[\s,]+""")
+
+        /**
+         * A `[risk_profiles.phone]` this app (or the dashboard's switches) wrote gains the reads it
+         * lacks: [phoneAutoApprove] less what is already there, added at the end. Up to v0.8.15 the
+         * list held only the Body's reads as they were when the profile was first written, so the
+         * agent's own memory, the town's news and a sensor added later (the battery) all asked.
+         *
+         * A list the owner changed by hand is left exactly as it is: one that holds anything this
+         * app never writes (a tool of her own, `*`), an empty one (she wants every tool to ask),
+         * or one this method cannot read. So is a profile with no list. `always_ask` is never
+         * touched, and it wins over this list.
+         */
+        fun repairPhoneReads(text: String): String {
+            val header = RISK_PHONE.find(text) ?: return text
+            val lineEnd = text.indexOf('\n', header.range.last + 1).let { if (it < 0) text.length else it }
+            val sectionEnd = NEXT_TABLE.find(text, lineEnd + 1)?.range?.first ?: text.length
+            val section = text.substring(lineEnd, sectionEnd)
+            val found = AUTO_APPROVE_LIST.find(section) ?: return text
+            val inner = found.groupValues[2]
+            val current = LIST_ENTRY.findAll(inner).map { it.groupValues[1] }.toList()
+            // Anything between the brackets that is not a plain quoted name: not ours to rewrite.
+            if (LIST_NOISE.replace(LIST_ENTRY.replace(inner, ""), "").isNotEmpty()) return text
+            val ours = phoneAutoApprove()
+            val known = (ours + SWITCH_TOOLS).toSet()
+            if (current.isEmpty() || current.any { it !in known }) return text
+            val missing = ours.filter { it !in current }
+            if (missing.isEmpty()) return text
+            val indent = found.groupValues[1]
+            val list = (current + missing).joinToString("\n") { "$indent  \"$it\"," }
+            val rewritten = section.replaceRange(found.range, "${indent}auto_approve = [\n$list\n$indent]")
+            return text.substring(0, lineEnd) + rewritten + text.substring(sectionEnd)
+        }
+
         /** The Body's own classes as the Runtime's gate: READ_ONLY auto-approved, DESTRUCTIVE always asked. */
         fun riskProfileBlock(): String {
-            fun list(names: List<String>) = names.joinToString("\n") { "  \"body__$it\"," }
+            fun list(names: List<String>) = names.joinToString("\n") { "  \"$it\"," }
             return "\n# The Body requires a `reason` on its DANGEROUS ops and audit-logs them; this is the\n" +
                 "# Runtime's second gate: reads run without a prompt, the rest asks the owner first.\n" +
                 "[risk_profiles.phone]\nlevel = \"supervised\"\nrequire_approval_for_medium_risk = true\nblock_high_risk_commands = true\n" +
-                "auto_approve = [\n" + list(BodyTools.names(BodyTools.Safety.READ_ONLY)) + "\n]\n" +
-                "always_ask = [\n" + list(BodyTools.names(BodyTools.Safety.DESTRUCTIVE)) + "\n]\n"
+                "auto_approve = [\n" + list(phoneAutoApprove()) + "\n]\n" +
+                "always_ask = [\n" + list(BodyTools.names(BodyTools.Safety.DESTRUCTIVE).map { "body__$it" }) + "\n]\n"
         }
 
         /** The local door's profiles: a small model gets a small prompt. */

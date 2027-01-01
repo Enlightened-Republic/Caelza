@@ -118,7 +118,8 @@ test('the town feed: live events, newest posts, coming events, then shops', () =
   assert.deepEqual(lines.map((l) => l.key), ['ee1', 'pp1', 'pp2', 'ee2', 'll1', 'lotlot_12']);
   assert.equal(lines[0]!.live, true);
   assert.equal(lines[0]!.text, 'Dusk walk at Jailhouse');
-  assert.equal(lines[1]!.text, 'gray: Lamp is fixed');
+  // The town's lower-case crew id (`gray`) reads as a name on the feed.
+  assert.equal(lines[1]!.text, 'Gray: Lamp is fixed');
   assert.equal(lines[2]!.text, 'AI Lio: Tea is in: Moss tea at my lot · 1 reply');
   assert.equal(lines[3]!.when, 'in 3 h');
   assert.equal(lines[3]!.text, 'Showcase at Community Center · 3 going');

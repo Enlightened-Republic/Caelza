@@ -61,8 +61,9 @@ def test_patch_touches_only_the_files_it_claims():
 
 def test_a_disabled_sop_engine_is_explained_not_shouted():
     assert "export function sopEngineOff" in LOGIC and "SOP subsystem not enabled" in LOGIC
-    for page in (HOME, PROCEDURES):
-        assert "sopEngineOff(" in page and ("SOP_OFF_TEXT" in page or "sopOffText(" in page)
+    # Home is the phone grid; Procedures still explains a disabled SOP engine.
+    assert "sopEngineOff(" in PROCEDURES and ("SOP_OFF_TEXT" in PROCEDURES or "sopOffText(" in PROCEDURES)
+    assert "data-phone-home" in HOME and "PHONE_APPS" in HOME
     # Procedures tells a standalone gateway (procedures listed, engine absent) from a config with the engine off.
     assert "sopOffText(" in PROCEDURES and "SOP_ENGINE_NOT_RUNNING_TEXT" in LOGIC and "caelza daemon" in LOGIC
 

@@ -71,6 +71,11 @@ import {
   townOrigin,
   townResidents,
   townSrc,
+  embedTownSrc,
+  isHollowHere,
+  originEmbedHash,
+  EMBED_WAIT_MS,
+  EMBED_WORDS,
   WHERE_EVERY_MS,
   whereNow,
   type TownTabHome,
@@ -126,6 +131,9 @@ function TownView({ active }: { active: boolean }) {
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [embedOk, setEmbedOk] = useState(false);
+  const [embedFailed, setEmbedFailed] = useState(false);
+  const [embedHash, setEmbedHash] = useState("");
   const [listOpen, setListOpen] = useState(true);
   // The hub first; the frame loads only once the owner walks in (or a Visit asks for it).
   const [walked, setWalked] = useState(() => visit !== null);
@@ -176,7 +184,10 @@ function TownView({ active }: { active: boolean }) {
 
   // The frame's address is chosen once (and again on Reload), so Watch does not load the town again.
   useEffect(() => {
-    if (goIn && frameSrc === null && cfgRead && (homeRead || homeError !== null)) setFrameSrc(withVisit(townSrc(cfg, current, following && !visit), visit));
+    if (goIn && frameSrc === null && cfgRead && (homeRead || homeError !== null)) {
+      const origin = typeof window === "undefined" ? "" : window.location.origin;
+      setFrameSrc(embedTownSrc(withVisit(townSrc(cfg, current, following && !visit), visit), origin));
+    }
   }, [goIn, frameSrc, cfgRead, homeRead, homeError, cfg, current, following, visit]);
 
   // A new frame starts the loading card again.
@@ -185,8 +196,16 @@ function TownView({ active }: { active: boolean }) {
     setLoaded(false);
     setReady(false);
     setSlow(false);
-    const timer = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
-    return () => window.clearTimeout(timer);
+    setEmbedOk(false);
+    setEmbedFailed(false);
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    void originEmbedHash(origin).then(setEmbedHash).catch(() => setEmbedHash(""));
+    const slowTimer = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
+    const embedTimer = window.setTimeout(() => setEmbedFailed(true), EMBED_WAIT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(embedTimer);
+    };
   }, [frameSrc, frameKey]);
 
   const tell = useCallback(
@@ -201,6 +220,11 @@ function TownView({ active }: { active: boolean }) {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
+      if (isHollowHere(e.data)) {
+        setEmbedOk(true);
+        setEmbedFailed(false);
+        setReady(true);
+      }
       const said = townMessage(e.data, e.origin, townAt);
       if (said === 'ready') setReady(true);
       if (said === 'stopped') setFollow(false);
@@ -228,7 +252,8 @@ function TownView({ active }: { active: boolean }) {
   };
 
   const reload = () => {
-    setFrameSrc(townSrc(cfg, current, following));
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    setFrameSrc(embedTownSrc(townSrc(cfg, current, following), origin));
     setFrameKey((k) => k + 1);
   };
 
@@ -238,6 +263,7 @@ function TownView({ active }: { active: boolean }) {
 
   const name = current?.name || current?.agent || '';
   const openWindow = () => window.open(townSrc(cfg, current, following), '_blank', 'noopener');
+  const showEmbedFallback = embedFailed && !embedOk;
   const showHub = home !== null && residents.length > 0 && inHub;
 
   return (
@@ -323,7 +349,7 @@ function TownView({ active }: { active: boolean }) {
           </ul>
         )}
       </div>
-      <div className="relative flex-1 min-h-0" style={{ background: '#05060a' }}>
+      <div className="relative flex-1 min-h-0" style={{ background: 'var(--pc-bg-base)', minHeight: 420 }}>
         {frameSrc !== null && (
           <iframe
             key={frameKey}
@@ -338,7 +364,22 @@ function TownView({ active }: { active: boolean }) {
             className="absolute inset-0 h-full w-full border-0"
           />
         )}
-        {!loaded && (
+        {showEmbedFallback && (
+          <div className="absolute inset-0 overflow-y-auto p-4" data-town-embed-fallback style={{ background: 'var(--pc-bg-base)' }}>
+            <div className="eh-card" style={{ maxWidth: 360, margin: '12px auto' }}>
+              <h2 className="eh-greeting" style={{ fontSize: 22 }}>{EMBED_WORDS.title}</h2>
+              <p className="eh-pet-role">{EMBED_WORDS.body}</p>
+              <button type="button" className="eh-primary-btn" onClick={openWindow}>{EMBED_WORDS.open}</button>
+              {embedHash && (
+                <p className="eh-pet-role" data-embed-hash style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
+                  {EMBED_WORDS.hash_label}: <code style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>{embedHash}</code>
+                  <button type="button" className="eh-inline-link" onClick={() => void navigator.clipboard?.writeText(embedHash)}>{EMBED_WORDS.copy}</button>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {!loaded && !showEmbedFallback && (
           <div className="absolute inset-0 flex items-center justify-center p-6" style={{ background: '#05060a' }} data-town-loading>
             <div className="text-center max-w-sm">
               <div

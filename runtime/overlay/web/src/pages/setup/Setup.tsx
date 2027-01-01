@@ -111,6 +111,15 @@ import catalogJson from "./models.json";
 
 const catalog = catalogJson as unknown as Catalog;
 
+/** A phone or tablet: a finger, not a mouse (the same test the phone-first stylesheet uses). */
+function touchScreen(): boolean {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  } catch {
+    return false;
+  }
+}
+
 const TAG_KEYS: Record<Tag, string> = {
   best: "setup.tag_best",
   fast: "setup.tag_fast",
@@ -674,7 +683,8 @@ export default function Setup() {
             autoCapitalize="words"
             autoCorrect="off"
             spellCheck={false}
-            autoFocus
+            // Not on a touch screen: the keyboard would come up over the page before it is read, and a stray swipe types a name.
+            autoFocus={!touchScreen()}
             data-setup-name
           />
           {agentLabel.trim() !== "" && !labelOk ? <p className="cz-note">{t("name.rule")}</p> : null}
@@ -1197,7 +1207,10 @@ export default function Setup() {
               {t("setup.back")}
             </button>
           ) : (
-            <span />
+            // The first screen has no Back: the way out is here at the top too, not only under everything else.
+            <Link to="/" onClick={notNow} className="cz-btn-text" data-setup-skip-top>
+              {t("setup.skip")}
+            </Link>
           )}
           {total > 0 ? <span className="cz-kicker">{fill(t("setup.step"), { n, total })}</span> : null}
         </div>

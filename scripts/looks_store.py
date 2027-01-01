@@ -378,15 +378,37 @@ def merge_catalog(catalog: dict, store: dict) -> dict:
     """The catalog with the store's block replaced: every other pack and part kept, in order."""
     packs, parts = catalog_entries(store)
     ours = {p["id"] for p in packs}
-    keep_packs = [p for p in catalog["packs"] if p.get("store") != store["store"] and p["id"] not in ours]
-    dropped = {p["id"] for p in catalog["packs"]} - {p["id"] for p in keep_packs}
-    keep_parts = [p for p in catalog["parts"] if p["pack"] not in dropped and p["pack"] not in ours]
+    theirs = {p["id"] for p in catalog["packs"] if p.get("store") == store["store"]} | ours
+    # The block goes where the old one was (the first of its packs, the first of its parts), so another
+    # store's packs after it (the Cat Crew) stay where they are; a first sync appends it.
+    out_packs: list[dict] = []
+    placed = False
+    for p in catalog["packs"]:
+        if p["id"] in theirs:
+            if not placed:
+                out_packs += packs
+                placed = True
+            continue
+        out_packs.append(p)
+    if not placed:
+        out_packs += packs
+    out_parts: list[dict] = []
+    placed = False
+    for p in catalog["parts"]:
+        if p["pack"] in theirs:
+            if not placed:
+                out_parts += parts
+                placed = True
+            continue
+        out_parts.append(p)
+    if not placed:
+        out_parts += parts
     out = dict(catalog)
     stores = dict(catalog.get("stores") or {})
     stores[store["store"]] = {k: store[k] for k in ("name", "maker", "blurb", "bay")}
     out["stores"] = stores
-    out["packs"] = keep_packs + packs
-    out["parts"] = keep_parts + parts
+    out["packs"] = out_packs
+    out["parts"] = out_parts
     return out
 
 

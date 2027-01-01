@@ -45,6 +45,8 @@ SUITES = [
     LIB / "errorReports.logic.test.ts",
     LIB / "modelPicker.logic.test.ts",
     LIB / "plus.logic.test.ts",
+    LIB / "brainScreen.logic.test.ts",
+    LIB / "openrouterOauth.logic.test.ts",
 ]
 
 

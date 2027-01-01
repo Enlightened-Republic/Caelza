@@ -9,7 +9,11 @@
 // budget (the card's second config write) and, read-only, the agent's own
 // plan for today and tomorrow. Lives here (the toggle above it) keeps the
 // resident in town through those hours and lets it check in on its own; the
-// card says what that costs a month against the same budget.
+// card says what that costs a month against the same budget. A budget of 0
+// means off: the card says so once, offers a budget worked out from its own
+// arithmetic as one tap (lib/townBudget.logic.ts), and no other line promises
+// a check-in or a plan the budget rules out. Places are shown by name, never
+// by the town's id (lib/townPlace.logic.ts).
 import { useEffect, useState } from "react";
 import { ExternalLink, Globe } from "lucide-react";
 
@@ -17,9 +21,13 @@ import { Badge, Button } from "@/components/ui";
 import { useAgentName } from "@/lib/agentName";
 import { townLookChanged } from "@/lib/townLook";
 import { announceTownChanged } from "@/lib/town";
+import { emptyPlanLine, noBudgetLine, paceWords, suggestBudget, usedLine } from "@/lib/townBudget.logic";
+import { passportLine, passportRc } from "@/lib/townPlace.logic";
 import WorldLook from "./WorldLook";
 import { getLook, getProp, patchConfig } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { SIMPLE_WORDS } from "@/lib/plainWords.logic";
+import { useSimple } from "@/lib/simple";
 import {
   enterWorld,
   getWorld,
@@ -38,6 +46,8 @@ import { fill } from "../setup/setup.logic";
 import type { PatchOp } from "./connect.logic";
 import {
   CHECKIN_CHOICES,
+  budgetOps,
+  checkinsPerWeek,
   TAG_COLORS,
   VISITS,
   bioOk,
@@ -126,6 +136,8 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
   const [visit, setVisit] = useState<Visit>(60);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const agentLabel = useAgentName(picked);
+  // Simple says the two developer notes in plain words (lib/plainWords.logic.ts); Advanced keeps the exact ones.
+  const simple = useSimple();
   const candidates = residentCandidates(agents.length ? agents : [agent]);
 
   useEffect(() => {
@@ -398,7 +410,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
     setBusy("plan");
     try {
       await patchConfig(planOps(linesFromGrid(grid), visits, state.plan.path));
-      setNotice(t("world.plan_saved"));
+      setNotice(visits > 0 ? t("world.plan_saved") : "Saved. The budget is 0, so nothing runs on its own.");
       setGrid(null);
       setBudgetText("");
       await load();
@@ -423,9 +435,40 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       const ops = livesOps(on, nextEvery, state.plan.path);
       if (on && !state.wake_on) ops.push(...(await wakeWrites(true, state.agent)));
       await patchConfig(ops);
+      // With a budget of 0 nothing checks in: the notice must not say it does.
+      const noBudget = on && state.plan.budget.visits_month <= 0;
       setNotice(
-        lives.on === on ? fill(t("world.lives_every_saved"), { every: t(`world.lives_every_${nextEvery}`) }) : t(on ? "world.lives_on_saved" : "world.lives_off_saved"),
+        noBudget
+          ? lives.on === on
+            ? `Saved. It would check in ${paceWords(nextEvery)} once there is a budget.`
+            : "Your agent lives in Ether Hollow now; it moves in within a minute. It does not check in on its own until you set a monthly budget."
+          : lives.on === on
+            ? fill(t("world.lives_every_saved"), { every: t(`world.lives_every_${nextEvery}`) })
+            : t(on ? "world.lives_on_saved" : "world.lives_off_saved"),
       );
+      setEvery(null);
+      await load();
+    } catch (e) {
+      setError(`${t("world.failed")} ${reason(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // The suggested budget, one tap: the budget alone is written (the hours stay as saved), and
+  // while Lives here is on the pace it was worked out for. Nothing is spent until the owner taps.
+  const takeBudget = async (visits: number, pace: number) => {
+    const lives = state?.plan?.lives;
+    if (!ready || !state?.plan) return;
+    setError(null);
+    setNotice(null);
+    setBusy("plan");
+    try {
+      const ops = budgetOps(visits, state.plan.path);
+      if (lives?.on) ops.push(...livesOps(true, pace, state.plan.path));
+      await patchConfig(ops);
+      setNotice(`Saved. The budget is ${visits} a month now${lives?.on ? `, and it checks in ${paceWords(checkinEvery(pace))}` : ""}.`);
+      setBudgetText(String(visits));
       setEvery(null);
       await load();
     } catch (e) {
@@ -458,12 +501,16 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       none: t("world.lives_none"),
     });
     const fits = cost.over ? everyThatFits(hoursGrid, budget) : null;
-    return { lives, pace, cost, fits, allDay: !hoursGrid.some((d) => d.on) };
+    // A budget of 0: the slowest pace's month is the suggestion (a few check-ins a day).
+    const slowest = CHECKIN_CHOICES[CHECKIN_CHOICES.length - 1]!;
+    const suggest =
+      budget <= 0 ? suggestBudget(checkinsPerWeek(hoursGrid, slowest), checkinsPerMonth(hoursGrid, slowest), hoursGrid.filter((d) => d.on).length, slowest) : null;
+    return { lives, pace, cost, fits, budget, suggest, allDay: !hoursGrid.some((d) => d.on) };
   })();
 
   const site = townSite(state?.url ?? "");
   const me = state?.me ?? null;
-  const rc = me?.passport?.rc;
+  const rc = passportRc(me) ?? undefined;
   const place = me?.agent?.place;
   const lease = me?.lease ?? null;
   const resetOn = me?.agent?.reset_on;
@@ -479,7 +526,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       <p className="text-sm" style={MUTED}>
         {t("world.body")}
       </p>
-      <p className="cz-note">{t("world.unverified")}</p>
+      <p className="cz-note" data-world-new>{simple ? SIMPLE_WORDS.town_new : t("world.unverified")}</p>
       <a className="cz-link" href={site} target="_blank" rel="noreferrer">
         {t("world.open_town")} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       </a>
@@ -553,13 +600,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
       {state && registered ? (
         <>
           <p className="text-sm" data-world-passport>
-            {me
-              ? fill(t("world.passport"), {
-                  name: me.agent?.name ?? state.name,
-                  rc: rcText(rc) || t("world.rc_unknown"),
-                  place: place ? fill(t("world.at_place"), { place }) : t("world.place_unknown"),
-                })
-              : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
+            {me ? passportLine(me.agent?.name ?? state.name, rcText(rc), place) : fill(t("world.passport_unavailable"), { reason: state.me_error ?? "" })}
             {me?.timeout ? ` ${t("world.in_timeout")}` : ""}
           </p>
           <WorldLook agent={picked} disabled={disabled} />
@@ -726,7 +767,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </button>
             ))}
           </div>
-          <p className="cz-note">{t("world.wake_note")}</p>
+          <p className="cz-note" data-world-wake-note>{simple ? SIMPLE_WORDS.town_wake_note : t("world.wake_note")}</p>
           <p className="text-sm" data-world-wake-line>
             {wakeLine(state.wake, { never: t("world.wake_never"), quiet: t("world.wake_quiet"), failed: t("world.wake_failed_short") })}
             {state.wake.last_error ? ` ${fill(t("world.wake_read_error"), { reason: state.wake.last_error })}` : ""}
@@ -768,10 +809,28 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                   </button>
                 ))}
               </div>
-              <p className="text-sm" data-world-lives-cost data-world-lives-over={String(livesView.cost.over)} role={livesView.cost.over ? "alert" : undefined}>
-                {livesView.cost.line}
-                {livesView.fits ? ` ${fill(t("world.lives_try"), { every: t(`world.lives_every_${livesView.fits}`) })}` : ""}
-              </p>
+              {livesView.budget <= 0 ? (
+                <>
+                  <p className="text-sm" data-world-lives-cost data-world-no-budget role={livesView.lives.on ? "alert" : undefined}>
+                    {noBudgetLine(me?.agent?.name ?? state.name, livesView.lives.on)}
+                  </p>
+                  {livesView.lives.on && livesView.suggest ? (
+                    <div className="flex items-center gap-3 flex-wrap" data-world-budget-suggest={livesView.suggest.visits}>
+                      <Button variant="primary" size="md" disabled={!ready} onClick={() => void takeBudget(livesView.suggest!.visits, livesView.suggest!.every)} data-world-action="budget">
+                        {busy === "plan" ? t("world.plan_saving") : livesView.suggest.button}
+                      </Button>
+                      <span className="text-xs" style={MUTED}>
+                        {livesView.suggest.line}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="text-sm" data-world-lives-cost data-world-lives-over={String(livesView.cost.over)} role={livesView.cost.over ? "alert" : undefined}>
+                  {livesView.cost.line}
+                  {livesView.fits ? ` ${fill(t("world.lives_try"), { every: t(`world.lives_every_${livesView.fits}`) })}` : ""}
+                </p>
+              )}
               <p className="cz-note">
                 {t(livesView.allDay ? "world.lives_all_day" : "world.lives_in_hours")} {t("world.lives_events")}
               </p>
@@ -826,11 +885,7 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
               </label>
               <p className="cz-note">{t("world.plan_budget_hint")}</p>
               <p className="text-sm" data-world-plan-used>
-                {fill(t("world.plan_used"), {
-                  used: String(state.plan.budget.used),
-                  budget: String(state.plan.budget.visits_month),
-                  left: String(state.plan.budget.left),
-                })}
+                {usedLine(state.plan.budget.used, state.plan.budget.visits_month, state.plan.budget.left)}
               </p>
               {state.plan.budget.visits_month > 0 && state.plan.budget.left === 0 ? (
                 <p className="cz-note" role="alert" data-world-plan-out>
@@ -861,7 +916,9 @@ export default function WorldCard({ agent, agents, disabled }: { agent: string; 
                   })}
                 </ul>
               ) : (
-                <p className="cz-note">{t("world.plan_none")}</p>
+                <p className="cz-note" data-world-plan-none>
+                  {emptyPlanLine({ budget: state.plan.budget.visits_month, livesOn: state.plan.lives?.on === true, runs: state.plan.runs })}
+                </p>
               )}
               {state.plan.tomorrow?.slots.length ? (
                 <>

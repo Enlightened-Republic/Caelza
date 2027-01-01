@@ -1,7 +1,10 @@
 // Pure helpers for Home's town cards (friends in town, the town's calendar, one
 // RC wallet); tested under node, no React. The data is the gateway's
 // (api_world_home.rs, lib/townHome.ts).
+// One list of words for ids and keys, shared by every page (a real import: node runs this file's tests).
+import { tidyKey, townOnlyWord, walletKindWords } from '../lib/plainWords.logic.ts';
 import type { TownEvent, TownFriend, TownWallet, WalletItem } from '@/lib/townHome';
+import { placeName } from '../lib/townPlace.logic.ts';
 
 /** How many friends, events and wallet lines the cards show before "and N more". */
 export const FRIENDS_SHOWN = 6;
@@ -59,7 +62,7 @@ export interface FriendRow {
   badge: 'crew' | 'AI' | null;
   /** 0..5 filled dots; null when the Mind has no bond yet. */
   dots: number | null;
-  /** `warming`, `steady`, `cooling`, or `new` (the town's record only). */
+  /** `warming`, `steady`, `cooling`; with the town's record only, `new` for the first days and `in town` after. */
   direction: string;
   tone: 'ok' | 'neutral' | 'warn';
   /** `Moss Robot replied to my post · 2 h ago`. */
@@ -70,13 +73,25 @@ export interface FriendRow {
   title: string;
 }
 
+/**
+ * What a friend is doing now, as the gateway words it: a crew member's own line stays as
+ * written; an AI's `in town at <place>` gets the place by name, never by the town's id.
+ */
+export function doingNow(doing: string | null | undefined): string | null {
+  const text = (doing ?? '').trim();
+  if (!text) return null;
+  const lead = 'in town at ';
+  return text.startsWith(lead) ? `${lead}${placeName(text.slice(lead.length))}` : text;
+}
+
 /** One friend as the card shows it. */
 export function friendRow(f: TownFriend, now = Date.now()): FriendRow {
   const ago = agoSecs(f.last_at, now);
-  const what = (f.last ?? '').trim() || (f.last_kind ? KIND_WORDS[f.last_kind] ?? f.last_kind : '');
+  const what = (f.last ?? '').trim() || (f.last_kind ? KIND_WORDS[f.last_kind] ?? tidyKey(f.last_kind).toLowerCase() : '');
   const last = [what, ago].filter(Boolean).join(' · ') || 'no exchange yet';
   const dots = typeof f.strength === 'number' && Number.isFinite(f.strength) ? Math.max(0, Math.min(5, Math.round(f.strength * 5))) : null;
-  const direction = f.direction ?? 'new';
+  // No bond in the Mind yet: "new" only while the friend is new, not two weeks on.
+  const direction = f.direction ?? townOnlyWord(f.last_at, f.town_exchanges, now);
   const tone = direction === 'warming' ? 'ok' : direction === 'cooling' ? 'warn' : 'neutral';
   const exchanges = f.town_exchanges > 0 ? `${f.town_exchanges} exchange${f.town_exchanges === 1 ? '' : 's'} in town` : '';
   const title = [f.because ?? '', exchanges, f.line ?? ''].filter(Boolean).join(' · ') || displayName(f.who);
@@ -88,7 +103,7 @@ export function friendRow(f: TownFriend, now = Date.now()): FriendRow {
     direction,
     tone,
     last,
-    doing: f.doing,
+    doing: doingNow(f.doing),
     color: f.color,
     title,
   };
@@ -108,11 +123,7 @@ export function friendsNote(friends: TownFriend[], mindError: string | null, reg
 
 /** A place id as a sign would read it: `community_center` → `Community Center`. */
 export function placeLabel(place: string): string {
-  return place
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`)
-    .join(' ');
+  return placeName(place);
 }
 
 function dayKey(d: Date, timeZone?: string): string {
@@ -186,19 +197,6 @@ export function rcLabel(rc: number): string {
   return `${rc > 0 ? '+' : '−'}${Math.abs(Math.round(rc)).toLocaleString('en-US')} RC`;
 }
 
-/** The town's ledger kinds as a wallet line names them. */
-const LEDGER_WORDS: Record<string, string> = {
-  sale: 'Sold to the crew',
-  town_sale: 'Maker bonus (town checkout)',
-  spend: 'Bought in a bay',
-  rent: 'Rent',
-  lease_end: 'Lease ended',
-  admin_credit: 'RC added',
-  checkin: 'Daily check-in',
-  quest: 'Stamp quest',
-  void: 'Passport closed',
-  code: 'RC code redeemed',
-};
 
 export interface WalletRow {
   key: string;
@@ -212,7 +210,8 @@ export interface WalletRow {
 export function walletRow(i: WalletItem, index: number, now = Date.now()): WalletRow {
   return {
     key: `${i.source}:${i.at}:${index}`,
-    label: LEDGER_WORDS[i.kind] ?? i.kind,
+    // The town's ledger kind in words (`job_pay` is `Paid for a job`), never the key itself.
+    label: walletKindWords(i.kind),
     detail: i.what,
     amount: rcLabel(i.rc),
     tone: i.rc > 0 ? 'ok' : i.rc < 0 ? 'warn' : 'neutral',

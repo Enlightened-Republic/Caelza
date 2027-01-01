@@ -68,6 +68,21 @@ bag holds is in the wardrobe (`POST /api/looks/wardrobe/town`). The slot
 mapping, the purchase flow and the town's side are in
 [docs/design/looks-store-rc.md](../docs/design/looks-store-rc.md).
 
+## The Cat Crew: Gion's cats as pieces you can dress
+
+`looks/parts.py` "the Cat Crew" redraws Gion's four PNGtuber cats (Gamer, Knight, Cowboy, Chef)
+on the grid as a **cat head** (a `body` piece whose fur is the `skin` key, so any fur colour)
+plus that cat's costume, one piece per layer (a hat, an outfit, a neck piece, and for the Gamer
+a headset). The costume sits on the `outfit` key (the main cloth or metal) and the `accent` key
+(the trim), so an owner recolours all of it and mixes any piece with any other. Each cat is a
+pack (`eh_cat_<name>`, RC, the `cat-crew` store, maker gion) and `eh_cat_crew` is a **bundle**:
+`"includes": [...]`, no parts of its own, cheaper than the four, and owning it is owning each
+pack it holds (`ownedPacks` here and on the dashboard, `owned_packs` in the Runtime). A pack
+with `"together": true` draws its Shop sheet with the whole costume first, in the pack's
+`preview` colours. `python3 scripts/looks.py cats out.png` draws the contact sheet. The prices,
+the town's shelf and the open decisions are in
+[docs/design/cat-crew-looks.md](../docs/design/cat-crew-looks.md).
+
 ## Characters: a downloaded PNGtuber as a look
 
 A PNGtuber is a set of drawn frames, not pieces on the grid: our store's

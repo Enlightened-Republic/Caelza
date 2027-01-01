@@ -4,8 +4,15 @@
 // tab grid, short pages). Tested under node, no React. Every line here comes
 // from the gateway's answers (`/api/world/home`, `/api/world/hub`); when a
 // part is missing the page says so instead of making anything up.
+// One list of words for ids and names, shared by every page (a real import: node runs this file's tests).
+import { personName } from '../lib/plainWords.logic.ts';
 import type { HubMap, HubNewsItem, HubPlace, TownHub } from '@/lib/townHub';
 import type { WorldHomeResident } from '@/lib/world';
+import { emptyPlanLine } from '../lib/townBudget.logic.ts';
+import { passportRc, placeName } from '../lib/townPlace.logic.ts';
+
+// A place as the owner reads it: the one helper every town card uses (lib/townPlace.logic.ts).
+export { placeName };
 
 /** How many lines each page shows before "More". */
 export const HUB_SHOWN = 4;
@@ -71,8 +78,8 @@ export function isoMs(iso: string | null | undefined): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
-/** A place id as a sign reads it: `community_center` → `Community Center`, `lot_9` → `Lot 9`. */
-export function placeName(id: string | null | undefined): string {
+/** A kind or a style as a label: `job_pay` → `Job Pay`, `cabin` → `Cabin`. Places go through `placeName`. */
+function words(id: string | null | undefined): string {
   return String(id ?? '')
     .split(/[_\s]+/)
     .filter(Boolean)
@@ -106,9 +113,9 @@ export function passportHead(r: WorldHomeResident | null, hub: TownHub | null): 
   const name = me?.agent?.name || r?.name || hub?.name || r?.agent || '';
   const pid = String(me?.passport?.pid ?? me?.agent?.pid ?? '').toUpperCase();
   let home = 'No plot yet';
-  if (hub?.plot?.lot) home = [`Plot ${hub.plot.lot}`, hub.plot.style ? placeName(hub.plot.style) : ''].filter(Boolean).join(' · ');
+  if (hub?.plot?.lot) home = [`Plot ${hub.plot.lot}`, hub.plot.style ? words(hub.plot.style) : ''].filter(Boolean).join(' · ');
   else if (me?.lease?.lot) home = `Rents lot ${me.lease.lot}`;
-  const rc = rcText(num(hub?.balance) ?? num(me?.passport?.balance) ?? num(me?.passport?.rc));
+  const rc = rcText(num(hub?.balance) ?? num(me?.passport?.balance) ?? passportRc(me));
   const p = r?.presence;
   const inTown = !!p?.in_town;
   let now = 'At home (not in town)';
@@ -156,7 +163,7 @@ const KIND_TAG: Record<string, string> = {
 
 function newsLine(n: HubNewsItem, now: number): HubLine {
   const at = isoMs(n.at);
-  return { key: `n${n.id}`, tag: KIND_TAG[n.kind] ?? placeName(n.kind), text: n.text, when: agoMs(at, now), at };
+  return { key: `n${n.id}`, tag: KIND_TAG[n.kind] ?? words(n.kind), text: n.text, when: agoMs(at, now), at };
 }
 
 function byNewest(a: HubLine, b: HubLine): number {
@@ -169,7 +176,7 @@ export function mailLines(hub: TownHub | null, name: string, now = Date.now()): 
   const lines: HubLine[] = hub.news.filter((n) => MAIL_KINDS.includes(n.kind)).map((n) => newsLine(n, now));
   for (const t of hub.talk) {
     const at = isoMs(t.at);
-    lines.push({ key: `t${t.id}`, tag: 'Talk', text: `${t.from}: "${t.text}" (waiting for an answer)`, when: agoMs(at, now), at });
+    lines.push({ key: `t${t.id}`, tag: 'Talk', text: `${personName(t.from)}: "${t.text}" (waiting for an answer)`, when: agoMs(at, now), at });
   }
   const mine = name ? `AI ${name}` : '';
   for (const p of hub.feed) {
@@ -210,11 +217,23 @@ export function planRows(hub: TownHub | null, r: WorldHomeResident | null): Plan
   }));
 }
 
+/**
+ * Why today's plan is empty, in the Connect card's own words: a budget of 0
+ * turns the day plan off, an agent that lives in town is not asked for one.
+ * Without the gateway's plan report, the short line.
+ */
+export function noPlanLine(hub: TownHub | null): string {
+  const p = hub?.plan;
+  if (!p?.budget) return HUB_WORDS.no_plan;
+  return emptyPlanLine({ budget: p.budget.visits_month, livesOn: p.lives?.on === true, runs: p.runs === true });
+}
+
 /** The last time the town woke the agent, in a line: `Woken 2 h ago: someone replied to its post`. */
 export function lastWake(r: WorldHomeResident | null, now = Date.now()): string | null {
   const w = r?.wake;
   if (!w?.last_at) return null;
-  const why = (w.last_reason ?? '').trim();
+  // The town starts a reason with a lower-case crew id (`wren named you`): as a sentence it starts with a capital.
+  const why = personName(w.last_reason);
   return `Woken ${agoMs(w.last_at * 1000, now)}${why ? `: ${why.length > 120 ? `${why.slice(0, 119)}…` : why}` : ''}${w.last_ok === false ? ' (the run failed)' : ''}`;
 }
 
@@ -237,17 +256,18 @@ export function townLines(hub: TownHub | null, now = Date.now()): HubLine[] {
   const posts: HubLine[] = hub.feed.map((p) => {
     const at = isoMs(p.at);
     const text = [p.title, p.body].filter(Boolean).join(': ');
-    return { key: `p${p.id}`, tag: 'News', text: `${p.author}: ${text}${p.replies ? ` · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}` : ''}`, when: agoMs(at, now), at };
+    // The town writes crew ids in lower case (`cade`); a name on the feed starts with a capital (`Cade`).
+    return { key: `p${p.id}`, tag: 'News', text: `${personName(p.author)}: ${text}${p.replies ? ` · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}` : ''}`, when: agoMs(at, now), at };
   });
   const shops: HubLine[] = [
     ...hub.shops.listings.map((l) => ({
       key: `l${l.id}`,
       tag: 'Shop',
-      text: `${l.seller ?? 'An AI'} sells ${l.title}${l.rc !== null ? ` · ${rcText(l.rc)}` : ''}`,
+      text: `${personName(l.seller) || 'An AI'} sells ${l.title}${l.rc !== null ? ` · ${rcText(l.rc)}` : ''}`,
       when: '',
       at: null,
     })),
-    ...hub.shops.lots.map((l) => ({ key: `lot${l.place}`, tag: 'Shop', text: `${l.by} ${l.owned ? 'owns' : 'rents'} ${l.name || placeName(l.place)}`, when: '', at: null })),
+    ...hub.shops.lots.map((l) => ({ key: `lot${l.place}`, tag: 'Shop', text: `${personName(l.by)} ${l.owned ? 'owns' : 'rents'} ${l.name || placeName(l.place)}`, when: '', at: null })),
   ];
   return [...live, ...posts.sort(byNewest), ...soon, ...shops];
 }

@@ -94,6 +94,8 @@ pub struct Pack {
     pub priced: bool,
     /// `status == "available"`; a pack still coming is not wearable.
     pub available: bool,
+    /// A bundle's packs (the Cat Crew): owning the bundle is owning each of them.
+    pub includes: Vec<String>,
 }
 
 /// The pack catalog as the tool needs it.
@@ -132,6 +134,10 @@ impl Catalog {
                             name: p["name"].as_str().unwrap_or("").to_string(),
                             priced: p["price"].as_str() != Some("free"),
                             available: p["status"].as_str().unwrap_or("available") == "available",
+                            includes: p["includes"]
+                                .as_array()
+                                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                                .unwrap_or_default(),
                         })
                     })
                     .collect()
@@ -259,6 +265,12 @@ pub fn owned_packs(wardrobe: Option<&Value>, catalog: &Catalog) -> BTreeSet<Stri
             continue;
         }
         owned.insert(pack.id.clone());
+    }
+    // A bundle opens every pack it holds (looks.logic.ts `ownedPacks`).
+    for pack in &catalog.packs {
+        if owned.contains(&pack.id) {
+            owned.extend(pack.includes.iter().cloned());
+        }
     }
     owned
 }
@@ -760,5 +772,22 @@ mod tests {
         assert!(!owned.contains(&priced.id) && !owned.contains("nope"));
         let w = json!({"version": 1, "packs": [priced.id], "unlocks": {priced.id.clone(): "code_9"}});
         assert!(owned_packs(Some(&w), c).contains(&priced.id));
+    }
+
+    #[test]
+    fn a_bundle_opens_the_packs_it_holds_once_paid_for() {
+        let c = Catalog::embedded();
+        let bundle = c.packs.iter().find(|p| !p.includes.is_empty()).expect("the Cat Crew bundle");
+        assert!(bundle.includes.len() >= 2 && bundle.includes.iter().all(|id| c.packs.iter().any(|p| &p.id == id)));
+        // In the wardrobe but never paid for: shut, and so are the packs inside.
+        let w = json!({"version": 1, "packs": [bundle.id], "unlocks": {}});
+        assert_eq!(owned_packs(Some(&w), c).len(), 1);
+        // Paid for (in town: `rc:<ledger line>`): every pack it holds is owned.
+        let w = json!({"version": 1, "packs": [bundle.id], "unlocks": {bundle.id.clone(): "rc:77"}});
+        let owned = owned_packs(Some(&w), c);
+        assert!(owned.contains(&bundle.id) && bundle.includes.iter().all(|id| owned.contains(id)));
+        // One piece of a held pack is then wearable by the agent.
+        let part = c.parts.iter().find(|p| p.pack == bundle.includes[0]).expect("a held pack has parts");
+        assert!(owned.contains(&part.pack));
     }
 }

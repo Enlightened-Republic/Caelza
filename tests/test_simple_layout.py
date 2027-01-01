@@ -68,7 +68,7 @@ def test_simple_is_the_default_and_the_storage_key_is_shared():
 def test_the_simple_menu_is_the_nine_places_and_advanced_keeps_every_page():
     labels = re.findall(r'\{ to: "([^"]+)", label: "([^"]+)"', LOGIC)
     assert labels == [
-        ("/", "Home"), ("/agents", "Chat"), ("/town", "Ether Hollow"), ("/memory", "Diary"), ("/skills", "Skills"),
+        ("/", "Home"), ("/agent", "Chat"), ("/town", "Ether Hollow"), ("/memory", "Diary"), ("/skills", "Skills"),
         ("/where", "Where I live"), ("/style", "Style"), ("/connections", "Connections"), ("/dashboard", "Dashboard"),
     ], labels
     side = _added("web/src/components/layout/Sidebar.tsx")
@@ -98,9 +98,8 @@ def test_the_switch_is_under_the_gear_and_on_the_dashboard():
 
 
 def test_switched_off_features_say_nothing_in_simple():
-    assert "simple ? null : <p className=\"text-sm text-pc-text-muted\">{SOP_OFF_TEXT}</p>" in HOME
-    assert "(!simple || waitingCount > 0)" in HOME
-    assert "simple && !(mind.data?.enabled && mind.data.healthy)" in HOME
+    assert "waitingCount > 0" in HOME
+    assert "data-waiting-pill" in HOME
     assert "useSimple() ? <Diary /> : <MindMemory />" in MEMORY
     for notice in ("Not active", "memory.backend", "not the active"):
         assert notice not in DIARY, notice
@@ -117,8 +116,8 @@ def test_back_on_home_leaves_the_app_not_the_pairing_page():
 
 
 def test_home_opens_on_the_agents_face():
-    assert "<Face alias={mine} name={mineName} sessions={sessions.data ?? []} />" in HOME
-    assert "moodFor(last, now)" in HOME and "upToLine(name, last, now)" in HOME
+    assert "data-home-face" in HOME
+    assert "moodFor(last, now)" in HOME and "needBars(" in HOME
     assert "<TownCards" in HOME, "the town cards stay"
 
 

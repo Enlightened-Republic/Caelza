@@ -100,6 +100,18 @@
                 android:layout_height="36dp"
                 android:text="@string/action_grant" />
         </LinearLayout>
+
+        <!-- What Update answered ("You are up to date (0.8.15)."), and in Simple the version (web/UpdateNote). -->
+        <TextView
+            android:id="@+id/updateNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="3"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="You are up to date (0.8.15)." />
     </LinearLayout>
 
     <!-- The dashboard, when the gateway answers. -->

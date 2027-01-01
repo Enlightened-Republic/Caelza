@@ -4,11 +4,20 @@
 // diagnostics are opt-in and shown before sending, the ticket id is shown on
 // success, and when sending fails the same report is offered as an email (or
 // copied, with the contact page, when no support address is set).
+//
+// The dialog is drawn on the page itself (a portal to <body>), not inside the
+// top bar that holds its button: the bar is its own layer, so a "whole screen"
+// box inside it was measured against the bar and came out squeezed under it,
+// with the bar's buttons on top. On a phone it is a full-height sheet; from a
+// tablet up it is the centred box it was. Android's Back closes it first
+// (lib/backClose.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LifeBuoy, X, Check, Copy, Mail } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import { Button } from '@/components/ui';
 import { getSupportInfo, OPEN_EVENT, recentErrors, sendTicket, type SupportInfo } from '@/lib/support';
+import { useBackCloses } from '@/lib/backClose';
 import {
   CATEGORIES,
   MAX_DETAILS,
@@ -24,6 +33,14 @@ import {
   type Diagnostics,
   type Ticket,
 } from '@/lib/support.logic';
+
+// Above the top bar and the menu (z-50) and level with the dashboard's own dialogs. On a phone
+// the box fills the screen edge to edge (100dvh: the keyboard and the browser bar do not hide
+// its Send button); from `sm` up it is centred with a margin.
+const REPORT_BACKDROP = 'fixed inset-0 z-[100] flex items-stretch justify-center sm:items-center';
+const REPORT_PANEL =
+  'relative flex flex-col w-full h-[100dvh] max-h-[100dvh] bg-pc-base animate-fade-in '
+  + 'sm:h-auto sm:max-h-[90vh] sm:max-w-lg sm:mx-4 sm:rounded-[var(--radius-xl)] sm:border sm:border-pc-border sm:shadow-[var(--pc-shadow-md)]';
 
 type Phase = { kind: 'form' } | { kind: 'sending' } | { kind: 'sent'; ticket: string } | { kind: 'failed'; reason: string; ticket: Ticket };
 
@@ -45,7 +62,9 @@ export function ReportProblemButton() {
       >
         <LifeBuoy className="h-[20px] w-[20px] shrink-0" />
       </Button>
-      {open && <ReportProblemDialog onClose={() => setOpen(false)} />}
+      {open && typeof document !== 'undefined'
+        ? createPortal(<ReportProblemDialog onClose={() => setOpen(false)} />, document.body)
+        : null}
     </>
   );
 }
@@ -63,6 +82,7 @@ export function ReportProblemDialog({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [touched, setTouched] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  useBackCloses(true, onClose);
 
   useEffect(() => {
     getSupportInfo().then(setInfo).catch(() => setInfo(null));
@@ -119,11 +139,11 @@ export function ReportProblemDialog({ onClose }: { onClose: () => void }) {
   const host = info ? endpointHost(info.endpoint) : '';
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('support.title')} className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={t('support.title')} className={REPORT_BACKDROP} onClick={onClose} data-report-problem>
       <div className="absolute inset-0 bg-pc-base/70 backdrop-blur-sm" />
       <div
         ref={panelRef}
-        className="relative flex flex-col w-full max-w-lg mx-4 max-h-[90vh] rounded-[var(--radius-xl)] border border-pc-border bg-pc-base shadow-[var(--pc-shadow-md)] animate-fade-in"
+        className={REPORT_PANEL}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-pc-border">

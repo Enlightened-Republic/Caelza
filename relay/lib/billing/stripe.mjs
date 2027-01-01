@@ -203,8 +203,8 @@ async function issueKey(ctx, { customerId, subscriptionId, email, revoke = false
   const key = mintKey();
   const hash = await sha256Hex(key);
   const prev = parse(await store.getStr(`stripe:cust:${customerId}`, nowMs));
-  await store.set(`stripe:key:${hash}`, JSON.stringify({ customerId, subscriptionId }), {}, nowMs);
-  await store.set(`stripe:cust:${customerId}`, JSON.stringify({ keyHash: hash, subscriptionId, email: email ?? prev?.email ?? null }), {}, nowMs);
+  await store.set(`stripe:key:${hash}`, JSON.stringify({ customerId, subscriptionId: subscriptionId ?? null }), {}, nowMs);
+  await store.set(`stripe:cust:${customerId}`, JSON.stringify({ keyHash: hash, subscriptionId: subscriptionId ?? prev?.subscriptionId ?? null, email: email ?? prev?.email ?? null }), {}, nowMs);
   if (revoke && prev?.keyHash && prev.keyHash !== hash) await store.del(`stripe:key:${prev.keyHash}`, `paid:dev:stripe:${prev.keyHash}`);
   return key;
 }
@@ -259,6 +259,22 @@ export const stripeProvider = {
     const notRecognised = () => fail(401, "That Caelza key wasn't recognised. Check it's copied in full from your Caelza email.", "invalid_key");
     const rec = await keyRecord(ctx.store, key, ctx.nowMs);
     if (!rec) return { error: notRecognised() };
+    if (!rec.subscriptionId) {
+      return {
+        info: {
+          provider: "stripe",
+          userId: rec.customerId,
+          accountId: rec.customerId,
+          tier: "credits",
+          status: "active",
+          periodStart: null,
+          periodEnd: null,
+          active: true,
+          packOnly: true,
+          message: null,
+        },
+      };
+    }
     let sub;
     try {
       sub = await subState(ctx, rec.subscriptionId);
@@ -327,15 +343,18 @@ export async function checkout(ctx) {
   } else {
     const price = s.packPrices[kind];
     if (!price) return fail(503, "That pack isn't set up here yet.", "not_configured");
-    // A pack lands on an existing plan, found from its key (never from an
-    // email: that would tell anyone whether an email has a plan).
+    // A pack can land on an existing key, or mint a new cz_ key with no subscription.
     const key = typeof b.key === "string" ? b.key.trim() : bearerOf(request);
     const rec = key ? await keyRecord(store, key, nowMs) : null;
-    if (!rec) return fail(400, "Paste your Caelza key so the pack lands on your plan.", "key_needed");
+    if (key && !rec) return fail(400, "That Caelza key wasn't recognised. Leave the key blank to buy a pack on its own.", "invalid_key");
     params.mode = "payment";
     params.line_items[0].price = price;
-    params.customer = rec.customerId;
     params.payment_intent_data = { metadata: { kind } };
+    if (rec) params.customer = rec.customerId;
+    else {
+      params.customer_creation = "always";
+      if (email) params.customer_email = email;
+    }
   }
   let session;
   try {
@@ -397,17 +416,22 @@ export async function lostKey(ctx) {
   }
   for (const c of customers) {
     const rec = parse(await store.getStr(`stripe:cust:${c.id}`, nowMs));
-    if (!rec?.subscriptionId) continue;
-    let sub;
-    try {
-      sub = await subState(ctx, rec.subscriptionId);
-    } catch {
-      return fail(503, "We couldn't do that just now. Try again in a minute.", "stripe_unreachable");
+    if (!rec) continue;
+    if (rec.subscriptionId) {
+      let sub;
+      try {
+        sub = await subState(ctx, rec.subscriptionId);
+      } catch {
+        return fail(503, "We couldn't do that just now. Try again in a minute.", "stripe_unreachable");
+      }
+      if (!sub || !GOOD_STATUS.has(sub.status)) continue;
+      const key = await issueKey(ctx, { customerId: c.id, subscriptionId: rec.subscriptionId, email: c.email ?? email, revoke: true });
+      const tier = tierOfPrice(sub.priceId, pcfg);
+      await sendKey(ctx, { to: c.email ?? email, key, tierName: tier ? pcfg.tiers[tier].name : null, lost: true });
+      break;
     }
-    if (!sub || !GOOD_STATUS.has(sub.status)) continue;
-    const key = await issueKey(ctx, { customerId: c.id, subscriptionId: rec.subscriptionId, email: c.email ?? email, revoke: true });
-    const tier = tierOfPrice(sub.priceId, pcfg);
-    await sendKey(ctx, { to: c.email ?? email, key, tierName: tier ? pcfg.tiers[tier].name : null, lost: true });
+    const key = await issueKey(ctx, { customerId: c.id, subscriptionId: null, email: c.email ?? email, revoke: true });
+    await sendKey(ctx, { to: c.email ?? email, key, tierName: "Caelza AI Credits", lost: true });
     break;
   }
   return generic;
@@ -468,6 +492,17 @@ async function onCheckoutDone(ctx, s, ev) {
     if (!customerId) return { ignored: "no_customer" };
     await store.set(`stripe:pi:${pi}`, JSON.stringify({ customerId, credits }), { ttl: PAYMENT_TTL }, nowMs);
     const added = await creditPack(store, { packKey: `paid:pack:stripe:${customerId}`, provider: "stripe", paymentId: pi, credits }, nowMs);
+    const prev = parse(await store.getStr(`stripe:cust:${customerId}`, nowMs));
+    if (!prev?.keyHash) {
+      const first = await store.set(`stripe:minted:${s.id}`, "1", { ttl: PAYMENT_TTL, nx: true }, nowMs);
+      if (first) {
+        const email = s.customer_details?.email ?? s.customer_email ?? null;
+        const key = await issueKey(ctx, { customerId, subscriptionId: null, email, revoke: false });
+        const sealed = await seal(`caelza-reveal:${s.id}`, JSON.stringify({ key, tier: "credits" }));
+        await store.set(`stripe:reveal:${await sha256Hex(s.id)}`, sealed, { ttl: pcfg.stripe.revealSeconds }, nowMs);
+        await sendKey(ctx, { to: email, key, tierName: "Caelza AI Credits" });
+      }
+    }
     return added ? { credited: asDollars(added) } : { duplicate: true };
   }
   return { ignored: "mode" };

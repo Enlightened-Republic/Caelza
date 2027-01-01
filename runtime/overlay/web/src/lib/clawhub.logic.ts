@@ -101,7 +101,7 @@ export type Layout = "simple" | "advanced";
 
 /** What Simple says when it won't install a skill from an unverified maker (the gateway's SIMPLE_UNVERIFIED). */
 export const SIMPLE_UNVERIFIED =
-  "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (gear, Appearance) if you want to decide for yourself.";
+  "In Simple, Caelza only installs skills from makers ClawHub has verified, and this maker isn't verified. You can switch to Advanced (on the Dashboard, or the gear's Appearance tab) if you want to decide for yourself.";
 
 /**
  * The gate as the owner's layout sees it. The gateway already answers the

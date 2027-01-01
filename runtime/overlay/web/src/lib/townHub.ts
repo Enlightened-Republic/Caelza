@@ -3,6 +3,7 @@
 // gateway's own record; a part that could not be read says why under
 // `errors`. The resident key stays in the gateway; nothing here moves RC.
 import { apiFetch } from './api';
+import { learnPlaces } from './townPlace.logic';
 import type { WorldPlan } from './world';
 
 /** One item of the town's `news` log for this resident. */
@@ -100,5 +101,9 @@ export interface TownHub {
 }
 
 export function getTownHub(agent?: string): Promise<TownHub> {
-  return apiFetch<TownHub>('/api/world/hub' + (agent ? `?agent=${encodeURIComponent(agent)}` : ''));
+  return apiFetch<TownHub>('/api/world/hub' + (agent ? `?agent=${encodeURIComponent(agent)}` : '')).then((hub) => {
+    // The town's own names for its places: every card that says where the agent is uses them from here on.
+    learnPlaces(hub?.map?.places);
+    return hub;
+  });
 }

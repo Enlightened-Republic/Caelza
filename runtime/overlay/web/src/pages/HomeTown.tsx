@@ -86,16 +86,18 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
     ) : null;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-3" data-testid="home-town-cards">
-      <Card>
-        <div className="mb-1 flex items-center justify-between gap-2">
+    // One column that may shrink (grid-cols-1 is minmax(0, 1fr)) and cards that may too (min-w-0): without
+    // both, a long line that does not wrap pushed every card past the right edge of a phone.
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3" data-testid="home-town-cards">
+      <Card className="min-w-0">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <div className="cz-eyebrow flex items-center gap-2">
             <HeartHandshake size={14} aria-hidden="true" className="text-pc-accent" /> Friends in town
           </div>
           {picker}
         </div>
         <p className="mb-3 text-xs text-pc-text-faint">
-          {friends.error ? `Could not be read: ${friends.error}` : friends.data ? friendsNote(friends.data.friends, friends.data.mind_error, friends.data.registered) : '…'}
+          {friends.error ? `Could not be read: ${friends.error}` : friends.data ? friendsNote(friends.data.friends ?? [], friends.data.mind_error, friends.data.registered) : '…'}
         </p>
         {pal.length > 0 && (
           <ul className="space-y-2" data-testid="home-friends">
@@ -107,7 +109,7 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
         {pal.length > FRIENDS_SHOWN && <p className="mt-2 text-xs text-pc-text-faint">and {pal.length - FRIENDS_SHOWN} more</p>}
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <div className="mb-1 cz-eyebrow flex items-center gap-2">
           <CalendarDays size={14} aria-hidden="true" className="text-pc-accent" /> Town events
         </div>
@@ -147,8 +149,8 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
         {cal.more > 0 && <p className="mt-2 text-xs text-pc-text-faint">and {cal.more} more on the Connect page</p>}
       </Card>
 
-      <Card>
-        <div className="mb-1 flex items-center justify-between gap-2">
+      <Card className="min-w-0">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <div className="cz-eyebrow flex items-center gap-2">
             <Coins size={14} aria-hidden="true" className="text-pc-accent" /> Wallet
           </div>
@@ -165,7 +167,7 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
         <ul className="space-y-1.5" data-testid="home-wallet">
           {money.rows.map((r) => (
             <li key={r.key} className="flex items-baseline justify-between gap-2 text-sm" title={r.detail}>
-              <span className="min-w-0 truncate text-pc-text-secondary">
+              <span className="min-w-0 break-words text-pc-text-secondary">
                 {r.label}
                 {r.when && <span className="ml-1 text-xs text-pc-text-faint">{r.when}</span>}
               </span>
@@ -177,7 +179,7 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
       </Card>
 
       {/* My Plot (pages/MyPlot.tsx): buy a plot in town with RC, pick a house, fill the yard. */}
-      <Card className="lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-my-plot">
+      <Card className="min-w-0 lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-my-plot">
         <MapPin size={16} aria-hidden="true" className="text-pc-accent" />
         <div className="min-w-0 flex-1">
           <div className="font-medium text-pc-text">My Plot</div>
@@ -189,7 +191,7 @@ export default function TownCards({ town, reload }: { town: WorldHome; reload: n
       </Card>
 
       {/* Jobs (pages/Jobs.tsx): earn RC doing small jobs on the town's Job Board. */}
-      <Card className="lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-jobs">
+      <Card className="min-w-0 lg:col-span-3 flex flex-wrap items-center gap-3" data-testid="home-jobs">
         <Briefcase size={16} aria-hidden="true" className="text-pc-accent" />
         <div className="min-w-0 flex-1">
           <div className="font-medium text-pc-text">Jobs</div>
@@ -225,8 +227,8 @@ function Friend({ f }: { f: FriendRow }) {
             </span>
           )}
         </span>
-        <span className="block truncate text-xs text-pc-text-faint">{f.last}</span>
-        {f.doing && <span className="block truncate text-xs text-pc-text-secondary">now: {f.doing}</span>}
+        <span className="block break-words text-xs text-pc-text-secondary">{f.last}</span>
+        {f.doing && <span className="block break-words text-xs text-pc-text-secondary">now: {f.doing}</span>}
       </span>
     </li>
   );

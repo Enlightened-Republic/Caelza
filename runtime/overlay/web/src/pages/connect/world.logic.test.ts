@@ -114,12 +114,18 @@ test("the last wake reads as one line", () => {
   const words = { never: "Never woken yet.", quiet: "nothing needed doing", failed: "the wake failed" };
   assert.equal(wakeLine({ last_at: null, last_reason: null, last_ok: null, last_output: null }, words), "Never woken yet.");
   const at = 0;
-  const line = wakeLine({ last_at: at, last_reason: "a new order came in (o2)", last_ok: true, last_output: "NO_REPLY" }, words, "en-GB");
+  // An hour later, the same day: the line has the time alone.
+  const soon = 3600 * 1000;
+  const line = wakeLine({ last_at: at, last_reason: "a new order came in (o2)", last_ok: true, last_output: "NO_REPLY" }, words, "en-GB", soon);
   assert.match(line, /^\d\d:\d\d · a new order came in \(o2\) · nothing needed doing$/);
   const said = wakeLine({ last_at: at, last_reason: "Ivy named you", last_ok: true, last_output: "I left Ivy a note." }, words, "en-GB");
   assert.ok(said.endsWith("· I left Ivy a note."));
   const failed = wakeLine({ last_at: at, last_reason: "x", last_ok: false, last_output: "no provider" }, words, "en-GB");
   assert.ok(failed.endsWith("· the wake failed"));
+  // Thirteen days later the line says which day it was, not just "08:08".
+  const old = wakeLine({ last_at: at, last_reason: "wren named you", last_ok: true, last_output: "NO_REPLY" }, words, "en-GB", 13 * 86400 * 1000);
+  assert.doesNotMatch(old, /^\d\d:\d\d ·/);
+  assert.match(old, /\d{1,2} \w{3}|\w{3} \d{1,2}/);
 });
 
 test("the words for RC, a visit and the town's address", () => {

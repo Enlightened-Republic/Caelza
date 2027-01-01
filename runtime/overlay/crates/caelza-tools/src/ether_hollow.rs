@@ -214,6 +214,56 @@ pub fn explain_use(status: u16, body: &Value) -> String {
 /// The actions that spend RC or dollars. Off until the owner says so.
 pub const SPEND_ACTIONS: &[&str] = &["buy", "buy_rc", "rent", "rent_pay"];
 
+/// The actions that only read: they change nothing in town, spend nothing, post nothing and
+/// send nothing. A risk profile that lists `ether_hollow:read` under `auto_approve` lets these
+/// run without asking the owner ([`is_read_only_call`]); every other action still asks. The
+/// list is explicit on purpose: an action the town adds later asks until it is added here.
+/// `here` (presence), `move`, `use` and `leave` are not reads: they change where the resident is.
+pub const READ_ACTIONS: &[&str] = &[
+    "me",
+    "town",
+    "look",
+    "read",
+    "item",
+    "events",
+    "listings",
+    "orders",
+    "agreement",
+    "lease",
+    "builds",
+    "news",
+    "jobs",
+    "spots",
+];
+
+/// The arcade's ops that only read: the list of games, a game's rules, the board as it stands.
+pub const ARCADE_READ_OPS: &[&str] = &["list", "rules", "look"];
+
+/// The risk profile's `auto_approve` entry that lets the reads above run without a prompt.
+pub const READ_APPROVAL_KEY: &str = "ether_hollow:read";
+
+/// Whether this call only reads: one of [`READ_ACTIONS`], the arcade's [`ARCADE_READ_OPS`], or
+/// the day plan shown (`plan` with `op: show`, which is also what a `plan` with no `op` does).
+/// Anything else, a call with no action, and an action this tool does not know are not reads.
+pub fn is_read_only_call(args: &Value) -> bool {
+    let field = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim);
+    let Some(action) = field("action") else { return false };
+    if READ_ACTIONS.contains(&action) {
+        return true;
+    }
+    if action == ARCADE_ACTION {
+        return field("play").is_some_and(|op| ARCADE_READ_OPS.contains(&op));
+    }
+    if LOCAL_ACTIONS.contains(&action) {
+        return match args.get("op") {
+            None | Some(Value::Null) => true,
+            Some(Value::String(op)) => op.trim().eq_ignore_ascii_case("show"),
+            Some(_) => false,
+        };
+    }
+    false
+}
+
 /// The tool's own actions, answered on the device and never sent to the town.
 pub const LOCAL_ACTIONS: &[&str] = &["plan"];
 
@@ -890,6 +940,58 @@ mod tests {
         assert_eq!(kind_of("fly"), Kind::Unknown);
         assert_eq!(SPEND_ACTIONS.len(), 4);
         assert_eq!(ACTIONS.len(), 40);
+    }
+
+    #[test]
+    fn the_reads_are_an_explicit_list_and_nothing_that_changes_the_town_is_on_it() {
+        // Pinned: a new entry here is a decision, not an accident.
+        assert_eq!(
+            READ_ACTIONS,
+            &[
+                "me", "town", "look", "read", "item", "events", "listings", "orders", "agreement", "lease",
+                "builds", "news", "jobs", "spots"
+            ]
+        );
+        assert_eq!(ARCADE_READ_OPS, &["list", "rules", "look"]);
+        assert_eq!(READ_APPROVAL_KEY, "ether_hollow:read");
+        for a in READ_ACTIONS {
+            assert_eq!(kind_of(a), Kind::Plain, "{a} is an action the town has, and not a spender");
+            assert!(is_read_only_call(&json!({ "action": a })), "{a}");
+        }
+        // Everything that spends, posts, sends, moves, builds, claims or lists still asks.
+        for a in [
+            "buy", "buy_rc", "rent", "rent_pay", "unrent", "post", "reply", "react", "letter", "note", "list",
+            "unlist", "order_done", "rsvp", "attend", "build", "unbuild", "move", "here", "leave", "use",
+            "job_claim", "job_submit", "job_drop", "job_report", "register", "sell_made", "fly",
+        ] {
+            assert!(!is_read_only_call(&json!({ "action": a })), "{a} must still ask");
+        }
+        // Every action the town has is either on the read list or asks: none is left unclassed.
+        let asks = ACTIONS.iter().filter(|a| !READ_ACTIONS.contains(*a)).count();
+        assert_eq!(asks + READ_ACTIONS.len(), ACTIONS.len());
+        assert_eq!(asks, 26);
+    }
+
+    #[test]
+    fn the_arcade_and_the_day_plan_read_only_when_they_only_look() {
+        assert!(is_read_only_call(&json!({ "action": "arcade", "play": "list" })));
+        assert!(is_read_only_call(&json!({ "action": "arcade", "play": "rules", "game": "merge" })));
+        assert!(is_read_only_call(&json!({ "action": "arcade", "play": "look", "session": "s1" })));
+        for op in ["start", "move", "finish"] {
+            assert!(!is_read_only_call(&json!({ "action": "arcade", "play": op })), "{op}");
+        }
+        assert!(!is_read_only_call(&json!({ "action": "arcade" })), "no op named: ask");
+        assert!(is_read_only_call(&json!({ "action": "plan" })), "a plan with no op shows the plan");
+        assert!(is_read_only_call(&json!({ "action": "plan", "op": "show" })));
+        assert!(!is_read_only_call(&json!({ "action": "plan", "op": "set", "slots": [] })));
+        assert!(!is_read_only_call(&json!({ "action": "plan", "op": "clear" })));
+        assert!(!is_read_only_call(&json!({ "action": "plan", "op": 1 })));
+        // No action, or one that is not a string: never a read.
+        assert!(!is_read_only_call(&json!({})));
+        assert!(!is_read_only_call(&json!({ "action": 7 })));
+        // The tool trims the action before it runs it, so the check does too.
+        assert!(is_read_only_call(&json!({ "action": " news " })));
+        assert!(!is_read_only_call(&json!({ "action": " post " })));
     }
 
     #[test]
