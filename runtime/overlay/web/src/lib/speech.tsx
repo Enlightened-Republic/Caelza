@@ -239,7 +239,8 @@ export async function speak(alias: string, text: string, override?: VoiceChoice 
 let listening = false;
 /** One listener for the replies the chat commits (AgentContext dispatches `caelza-agent-reply`). */
 function ensureListener(): void {
-  if (listening || typeof window === "undefined") return;
+  // A node test renders the chat with a stub window that has no listeners.
+  if (listening || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   listening = true;
   window.addEventListener("caelza-agent-reply", (e: Event) => {
     const detail = (e as CustomEvent<{ alias?: string; content?: string }>).detail;
